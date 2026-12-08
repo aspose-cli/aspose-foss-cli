@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Aspose.Foss.Cli.Core;
 using Aspose.Foss.Cli.TestKit;
 
 namespace Aspose.Foss.Cli.Host.Tests;
@@ -186,12 +187,12 @@ public class CommandLineTests
     }
 
     [Fact]
-    public void An_unknown_product_is_USAGE_ERROR_naming_it_and_the_products()
+    public void An_unknown_product_is_USAGE_ERROR_naming_it_and_every_top_level_name()
     {
         JsonObject error = Expect.Failure(Toy.Run("nope", "bind"), "USAGE_ERROR", 2);
 
         Assert.Equal("nope", (string?)error["details"]!["requested"]);
-        Assert.Equal(["schema", "toy"], Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+        Assert.Equal(["schema", "skill", "toy"], Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -203,6 +204,37 @@ public class CommandLineTests
         Assert.Equal(
             Toy.Commands.Select(command => command.Name).Order(StringComparer.Ordinal),
             Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+    }
+
+    public static TheoryData<string[], string[]> IncompleteLines => new()
+    {
+        { [], ["schema", "skill", "toy"] },
+        { ["toy"], [.. Toy.Commands.Select(command => command.Name)] },
+        { ["skill"], ["install"] },
+    };
+
+    [Theory]
+    [MemberData(nameof(IncompleteLines))]
+    public void A_line_that_stops_before_a_command_is_USAGE_ERROR_naming_what_can_follow(string[] args, string[] names)
+    {
+        JsonObject error = Expect.Failure(Toy.Run(args), "USAGE_ERROR", 2);
+
+        Assert.Equal(names.Order(StringComparer.Ordinal), Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+        Assert.False(error["details"]!.AsObject().ContainsKey("requested"));
+    }
+
+    [Fact]
+    public void A_product_without_commands_has_nothing_that_can_follow_but_still_has_help()
+    {
+        ProductDefinition hollow = Toy.Product with { Commands = [] };
+
+        JsonObject error = Expect.Failure(InProcessCli.Run([hollow], "toy"), "USAGE_ERROR", 2);
+        CliRun help = InProcessCli.Run([hollow], "toy", "--help");
+
+        Assert.Empty(error["details"]!["available"]!.AsArray());
+        Assert.False(error["details"]!.AsObject().ContainsKey("requested"));
+        Assert.Equal(0, help.ExitCode);
+        Assert.Contains(hollow.Description, help.Stdout);
     }
 
     [Theory]
@@ -263,12 +295,45 @@ public class CommandLineTests
     [InlineData("toy", new[] { "--help" })]
     [InlineData("bind", new[] { "toy", "--help" })]
     [InlineData("--count", new[] { "toy", "bind", "--help" })]
+    [InlineData("skill", new[] { "--help" })]
+    [InlineData("install", new[] { "skill", "--help" })]
+    [InlineData("--dir", new[] { "skill", "install", "--help" })]
     public void Help_is_text_that_names_what_is_below_and_exits_0(string named, string[] args)
     {
         CliRun run = Toy.Run(args);
 
         Assert.Equal(0, run.ExitCode);
         Assert.Contains(named, run.Stdout);
+    }
+
+    private static readonly IReadOnlyList<Parameter> LimitedParameters =
+    [
+        new("both", "Help.", ParameterKind.Integer) { Min = 72, Max = 600, Default = 150 },
+        new("range", "Help.", ParameterKind.Number) { Min = 0.5, Max = 2 },
+        new("lower", "Help.", ParameterKind.Integer) { Min = 1 },
+        new("lower-default", "Help.", ParameterKind.Integer) { Min = 1, Default = 1 },
+        new("upper", "Help.", ParameterKind.Integer) { Max = 9 },
+        new("default", "Help.", ParameterKind.Choice) { Choices = ["red", "green"], Default = "green" },
+        new("none", "Help.", ParameterKind.Integer),
+    ];
+
+    [Theory]
+    [InlineData("both", "Help. (72 to 600; default 150)")]
+    [InlineData("range", "Help. (0.5 to 2)")]
+    [InlineData("lower", "Help. (min 1)")]
+    [InlineData("lower-default", "Help. (min 1; default 1)")]
+    [InlineData("upper", "Help. (max 9)")]
+    [InlineData("default", "Help. (default green)")]
+    [InlineData("none", "Help.")]
+    public void Help_states_the_range_and_default_of_a_parameter_after_its_text(string name, string expected)
+    {
+        var command = new CommandSpec<Done>("limits", "Has limited parameters.", LimitedParameters, OutputKind.None, _ => new Done());
+
+        CliRun run = InProcessCli.Run([Toy.Product with { Commands = [command] }], "toy", "limits", "--help");
+
+        // What follows the option and its value placeholder is all the help says about it.
+        string line = Assert.Single(run.Stdout.Split('\n'), text => text.TrimStart().StartsWith($"--{name} ", StringComparison.Ordinal)).TrimEnd();
+        Assert.Equal(expected, line[line.IndexOf("Help.", StringComparison.Ordinal)..]);
     }
 
     [Fact]
