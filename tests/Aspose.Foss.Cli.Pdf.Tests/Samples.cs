@@ -69,10 +69,10 @@ internal static class Samples
     /// <summary>
     /// One page of fields as real files hold them: "name" (value "Ann"), a field with no /T and one
     /// with an empty /T, "parent" holding the text field "child" (value "Kid"), and the radio group
-    /// "size" with two buttons, and "loose" (value "Free"), whose control is on no page.
+    /// "size" with two buttons, "loose" (value "Free"), whose merged field and control is on no page, and "bare" (value "Initial"), a field with no control at all.
     /// </summary>
     public static string Fields(string path) => new RawPdf()
-        .Object(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R 11 0 R 12 0 R 13 0 R 15 0 R 19 0 R] {FormResources} >> >>")
+        .Object(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R 11 0 R 12 0 R 13 0 R 15 0 R 19 0 R 20 0 R] {FormResources} >> >>")
         .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
         .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {Font} >> /Contents 4 0 R /Annots [10 0 R 11 0 R 12 0 R 14 0 R 16 0 R 17 0 R] >>")
         .Stream(4, "", "BT /F1 12 Tf 72 750 Td (Form page) Tj ET")
@@ -85,7 +85,8 @@ internal static class Samples
         .Object(16, "<< /Type /Annot /Subtype /Widget /Parent 15 0 R /AS /S /Rect [72 500 92 520] /P 3 0 R /AP << /N << /S 18 0 R /Off 18 0 R >> >> >>")
         .Object(17, "<< /Type /Annot /Subtype /Widget /Parent 15 0 R /AS /Off /Rect [100 500 120 520] /P 3 0 R /AP << /N << /L 18 0 R /Off 18 0 R >> >> >>")
         .Stream(18, "/Type /XObject /Subtype /Form /BBox [0 0 20 20]", "")
-        .Object(19, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (loose) /V (Free) /Rect [300 700 500 720] /DA (/Helv 12 Tf 0 g) >>")        .Save(path);
+        .Object(19, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (loose) /V (Free) /Rect [300 700 500 720] /DA (/Helv 12 Tf 0 g) >>")
+        .Object(20, "<< /FT /Tx /T (bare) /V (Initial) >>")        .Save(path);
 
     /// <summary>
     /// Two pages of fields laid out to catch a redaction that reaches too far: "first" on page 1 and

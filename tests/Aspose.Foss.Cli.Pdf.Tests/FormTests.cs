@@ -124,7 +124,7 @@ public class FormTests
             {"ops": [{"set": "field/name", "props": {"value": "Zed Zulu"}}, {"do": "flatten_form"}]}
             """)["ops"]);
 
-        Assert.Equal(["field/loose", "field/name", "field/parent.child", "field/size"], fields.Select(field => (string)field["at"]!).Order(StringComparer.Ordinal));
+        Assert.Equal(["field/bare", "field/loose", "field/name", "field/parent.child", "field/size"], fields.Select(field => (string)field["at"]!).Order(StringComparer.Ordinal));
         Assert.Contains(hits, hit => (string?)hit["at"] == "field/name");
         Assert.Equal("field/name", (string?)reports[0]["at"]);
         Assert.False(reports[0].ContainsKey("now"));
@@ -189,20 +189,35 @@ public class FormTests
     }
 
     [Fact]
-    public void Flatten_field_on_a_field_on_no_page_is_FEATURE_UNSUPPORTED_and_flatten_form_removes_it()
+    public void Flatten_field_on_a_field_with_no_control_at_all_is_FEATURE_UNSUPPORTED_and_flatten_form_removes_it()
     {
         using var workspace = new Workspace();
         string input = Samples.Fields(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        CliRun run = Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"do": "flatten_field", "args": {"field": "field/loose"}}]}""", "--out", output);
-
-        Assert.False(File.Exists(output), $"published, and its fields are [{(File.Exists(output) ? string.Join(", ", Engine.FieldNames(output)) : "")}]");
-        Cli.Failure(run, "FEATURE_UNSUPPORTED", 6);
+        Cli.Failure(
+            Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"do": "flatten_field", "args": {"field": "field/bare"}}]}""", "--out", output),
+            "FEATURE_UNSUPPORTED",
+            6);
+        Assert.False(File.Exists(output));
 
         Edit(input, output, """{"ops": [{"do": "flatten_form"}]}""");
 
-        Assert.DoesNotContain("loose", Engine.FieldNames(output));
+        Assert.DoesNotContain("bare", Engine.FieldNames(output));
+    }
+
+    [Fact]
+    public void Flatten_field_on_a_field_whose_control_is_on_no_page_removes_it()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.Fields(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+
+        Edit(input, output, """{"ops": [{"do": "flatten_field", "args": {"field": "field/loose"}}]}""");
+
+        string[] fields = Engine.FieldNames(output);
+        Assert.DoesNotContain("loose", fields);
+        Assert.Contains("name", fields);
     }
 
     [Fact]
