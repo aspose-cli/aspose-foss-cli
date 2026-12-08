@@ -146,7 +146,14 @@ public sealed record Hit(string At, string Row, string Text, int? Offset, string
 public sealed record Item(string At, string Kind, JsonObject Props);
 
 /// <param name="Next">The address the next window starts at; null when nothing remains.</param>
-public sealed record Window<V>(IReadOnlyList<V> Items, string? Next);
+public sealed record Window<V>(IReadOnlyList<V> Items, string? Next)
+{
+    /// <summary>
+    /// The address forms of what was asked for but not looked at, because the table reaches it only by
+    /// address: nothing found does not mean nothing there.
+    /// </summary>
+    public IReadOnlyList<string> Skipped { get; init; } = [];
+}
 
 /// <summary>One operation as the saved file holds it.</summary>
 /// <param name="At">

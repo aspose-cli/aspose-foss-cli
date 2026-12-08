@@ -82,7 +82,7 @@ internal static class Description
 
         return model.Placements.Where(placement => placement.Child == kind).SelectMany(placement =>
         {
-            string step = string.Join('/', [placement.Segment, .. placement.Key.Select(static part => $"<{part.Schema["title"] ?? "key"}>")]);
+            string step = Addresses.Form(placement);
             if (placement.Parent == model.Root)
             {
                 return [step];

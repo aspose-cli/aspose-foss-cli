@@ -35,6 +35,7 @@ public static class TableCommands
             using ILease<T> lease = Open(access, call, call.Args.Get<string>("file"), Optional<Secret>(call, "password"));
             Window<Item> window = Table.Read(access.Table(), lease.Document, Optional<string>(call, "at"),
                 call.Args.All<string>("kind"), Optional<string>(call, "from"), call.Args.Get<int>("limit"));
+            WarnOfSkipped(window.Skipped, call.Warn);
             return new ReadResult(lease.Format.Id, lease.Encrypted, window.Items, window.Next);
         }) { Documents = Ops(access) };
 
@@ -49,6 +50,7 @@ public static class TableCommands
             var query = new Query(call.Args.Get<string>("pattern"), call.Args.Get<bool>("regex"), call.Args.Get<bool>("match-case"));
             Window<Hit> window = Table.Search(access.Table(), lease.Document, Optional<string>(call, "at"),
                 query, Optional<string>(call, "from"), call.Args.Get<int>("limit"));
+            WarnOfSkipped(window.Skipped, call.Warn);
             return new SearchResult(lease.Format.Id, lease.Encrypted, window.Items, window.Next);
         }) { Documents = Ops(access) };
 
@@ -82,6 +84,14 @@ public static class TableCommands
             Secret? password = Optional<Secret>(call, "password");
             return Write(access, call, table, plan, format, () => Open(access, call, input, password), password);
         }) { Documents = Ops(access) };
+
+    private static void WarnOfSkipped(IReadOnlyList<string> forms, Action<Warning> warn)
+    {
+        if (forms.Count > 0)
+        {
+            warn(new Warning("NOT_LISTED", $"Not looked at, because it is reached only by its address: {string.Join(", ", forms)}. Name one with --at."));
+        }
+    }
 
     /// <summary>Bind, apply, save into the stage, open the staged file again and read each operation back.</summary>
     /// <param name="password">What opened the input; the output keeps it when the input was encrypted.</param>

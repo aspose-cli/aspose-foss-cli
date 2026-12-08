@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 
 namespace Aspose.Foss.Cli.Core;
@@ -16,15 +17,41 @@ internal static class Reader
             throw Refusals.Error(ErrorCode.OPTION_INVALID, $"--kind: there is no kind '{unknown}'", requested: unknown, available: known);
         }
 
-        IEnumerable<Reached> selected = Walk(model, Start(model, document, at)).Where(found => kinds.Count == 0 || kinds.Contains(found.Trail.Kind.Name));
+        Reached start = Start(model, document, at);
+        IEnumerable<Reached> selected = Walk(model, start).Where(found => kinds.Count == 0 || kinds.Contains(found.Trail.Kind.Name));
         return Window<Item>(model, document, selected, from, limit,
-            found => [new Item(found.Address, found.Trail.Kind.Name, TableModel.ReadRows(found.Trail.Kind, found.Trail.Item))]);
+            found => [new Item(found.Address, found.Trail.Kind.Name, TableModel.ReadRows(found.Trail.Kind, found.Trail.Item))])
+            with { Skipped = Skipped(model, start, kind => kinds.Contains(kind.Name)) };
     }
 
     public static Window<Hit> Search(TableModel model, object document, string? at, Query query, string? from, int limit)
     {
         Regex pattern = Pattern(query);
-        return Window<Hit>(model, document, Walk(model, Start(model, document, at)), from, limit, found => [.. Hits(found, query, pattern)]);
+        Reached start = Start(model, document, at);
+        return Window<Hit>(model, document, Walk(model, start), from, limit, found => [.. Hits(found, query, pattern)])
+            with { Skipped = Skipped(model, start, static kind => kind.Rows.Any(static row => row.Searchable || row.SearchWith is not null)) };
+    }
+
+    private static IReadOnlyList<string> Skipped(TableModel model, Reached start, Func<IKind, bool> wanted) =>
+        [.. Unlisted(model, start.Trail.Kind, start.Address, null, wanted, []).Distinct()];
+
+    /// <param name="skipped">The last step on the way here that the walk cannot take by itself; null when it can take them all.</param>
+    private static IEnumerable<string> Unlisted(TableModel model, IKind kind, string at, string? skipped, Func<IKind, bool> wanted, ImmutableHashSet<IKind> above)
+    {
+        foreach (Placement placement in model.Below(kind).Where(placement => !above.Contains(placement.Child)))
+        {
+            string form = Addresses.Below(at, model.Root, Addresses.Form(placement));
+            string? last = placement.List is null ? form : skipped;
+            if (last is not null && wanted(placement.Child))
+            {
+                yield return last;
+            }
+
+            foreach (string deeper in Unlisted(model, placement.Child, form, last, wanted, above.Add(placement.Child)))
+            {
+                yield return deeper;
+            }
+        }
     }
 
     /// <summary>

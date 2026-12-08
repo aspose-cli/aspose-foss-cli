@@ -79,6 +79,10 @@ internal static class Addresses
 
     public static string Step(Placement placement, object parent, object item) => Step(placement.Segment, placement.KeyOf(parent, item));
 
+    /// <summary>A step as a description writes it: the segment, and each part of the key by its name.</summary>
+    public static string Form(Placement placement) =>
+        string.Join('/', [placement.Segment, .. placement.Key.Select(static part => $"<{part.Schema["title"] ?? "key"}>")]);
+
     /// <summary>The address as a trail writes it, so that the two can be compared as text.</summary>
     public static string Canonical(TableAddress address, IKind root) =>
         address.Steps.Count == 0 ? root.Name : string.Join('/', address.Steps.Select(static step => Step(step.Placement.Segment, step.Key)));
