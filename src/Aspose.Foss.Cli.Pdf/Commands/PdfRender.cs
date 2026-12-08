@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
@@ -45,22 +46,23 @@ internal static class PdfRender
     private static IReadOnlyList<int> Pages(string written, int count)
     {
         // The whole list is read before any page is looked for: a list that is not well formed is refused as such.
-        (int First, int Last)[] ranges = [.. written.Split(',').Select(part => Range(part, written))];
+        (BigInteger First, BigInteger Last)[] ranges = [.. written.Split(',').Select(part => Range(part, written))];
         var pages = new SortedSet<int>();
-        foreach ((int first, int last) in ranges)
+        foreach ((BigInteger first, BigInteger last) in ranges)
         {
             if (last > count)
             {
-                throw PageNotFound(Math.Max(first, count + 1), count);
+                throw PageNotFound(BigInteger.Max(first, count + 1), count);
             }
 
-            pages.UnionWith(Enumerable.Range(first, last - first + 1));
+            pages.UnionWith(Enumerable.Range((int)first, (int)(last - first) + 1));
         }
 
         return [.. pages];
     }
 
-    private static (int First, int Last) Range(string part, string written)
+    // A page number of any length is well formed; one past the document's pages is then a missing page, not a bad list.
+    private static (BigInteger First, BigInteger Last) Range(string part, string written)
     {
         string[] ends = part.Split('-');
         if (ends.Length <= 2 && ends.All(IsPageNumber) && Number(ends[0]) <= Number(ends[^1]))
@@ -72,11 +74,11 @@ internal static class PdfRender
             new JsonObject { ["requested"] = written });
     }
 
-    private static bool IsPageNumber(string text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number > 0;
+    private static bool IsPageNumber(string text) => text.Length > 0 && text[0] != '0' && text.All(char.IsAsciiDigit);
 
-    private static int Number(string text) => int.Parse(text, NumberStyles.None, CultureInfo.InvariantCulture);
+    private static BigInteger Number(string text) => BigInteger.Parse(text, NumberStyles.None, CultureInfo.InvariantCulture);
 
-    private static CliError PageNotFound(int page, int count) => new(
+    private static CliError PageNotFound(BigInteger page, int count) => new(
         ErrorCode.PAGE_NOT_FOUND,
         $"The document has no page {page}; it has {count} page(s).",
         new JsonObject { ["requested"] = page.ToString(CultureInfo.InvariantCulture), ["available"] = count == 0 ? "" : $"1-{count}" });
