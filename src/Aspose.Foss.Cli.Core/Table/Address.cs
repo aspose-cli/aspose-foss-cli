@@ -144,10 +144,14 @@ internal static class Addresses
         if (found.Length > 1)
         {
             return Refusals.Error(ErrorCode.ADDRESS_AMBIGUOUS, $"{step.Placement.Segment} '{requested}' in {where} names {found.Length} objects", index, at, requested,
-                found.Select(item => KeyText(step.Placement.KeyOf(parent.Item, item))));
+                Keys(step.Placement, parent.Item, found));
         }
 
-        IEnumerable<string>? available = step.Placement.List?.Invoke(parent.Item).Select(item => KeyText(step.Placement.KeyOf(parent.Item, item)));
+        IEnumerable<string>? available = step.Placement.List is { } list ? Keys(step.Placement, parent.Item, list(parent.Item)) : null;
         return Refusals.Error(ErrorCode.ADDRESS_NOT_FOUND, $"no {step.Placement.Segment} '{requested}' in {where}", index, at, requested, available);
     }
+
+    /// <summary>The keys of children, taken only for those a refusal lists: the others are only counted.</summary>
+    private static IEnumerable<string> Keys(Placement placement, object parent, IEnumerable<object> children) =>
+        children.Select((child, position) => position < Refusals.Listed ? KeyText(placement.KeyOf(parent, child)) : string.Empty);
 }

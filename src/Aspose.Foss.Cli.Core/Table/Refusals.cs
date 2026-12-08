@@ -30,9 +30,32 @@ internal static class Refusals
 
         if (available is not null)
         {
-            details["available"] = new JsonArray([.. available.Select(static name => (JsonNode)name)]);
+            List(details, available);
         }
 
         return new CliError(code, index is null ? message : $"ops[{index}]: {message}", details);
+    }
+
+    /// <summary>The most names one refusal lists: a range of cells can have thousands of keys.</summary>
+    public const int Listed = 50;
+
+    /// <summary>Lists the first names and counts the rest; a name past the list is never looked at.</summary>
+    private static void List(JsonObject details, IEnumerable<string> available)
+    {
+        var names = new JsonArray();
+        int count = 0;
+        foreach (string name in available)
+        {
+            if (count++ < Listed)
+            {
+                names.Add(name);
+            }
+        }
+
+        details["available"] = names;
+        if (count > Listed)
+        {
+            details["availableCount"] = count;
+        }
     }
 }

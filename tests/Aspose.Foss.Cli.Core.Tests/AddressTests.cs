@@ -112,6 +112,29 @@ public class AddressTests
     }
 
     [Fact]
+    public void A_refusal_lists_at_most_50_available_entries_and_then_gives_their_count()
+    {
+        ToyDoc doc = ToyTable.Sample();
+        doc.Pages.AddRange(Enumerable.Range(0, 57).Select(i => new Page { Width = i }));
+
+        CliError error = Batches.Refusal(doc, """{"ops": [{"set": "page/99", "props": {"width": 1}}]}""");
+
+        Assert.Equal(ErrorCode.ADDRESS_NOT_FOUND, error.Code);
+        Assert.Equal(50, error.Details!["available"].Strings().Length);
+        Assert.Equal(60, error.Details["availableCount"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void A_refusal_with_50_or_fewer_available_entries_lists_them_all_without_a_count()
+    {
+        CliError error = Batches.Refusal(ToyTable.Sample(), """{"ops": [{"set": "page/9", "props": {"width": 1}}]}""");
+
+        Assert.Equal(ErrorCode.ADDRESS_NOT_FOUND, error.Code);
+        Assert.Equal(3, error.Details!["available"].Strings().Length);
+        Assert.False(error.Details.ContainsKey("availableCount"));
+    }
+
+    [Fact]
     public void An_address_that_names_several_objects_is_ambiguous()
     {
         ToyDoc doc = ToyTable.Sample();
