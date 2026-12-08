@@ -241,8 +241,7 @@ public class TableTests
             """, "FEATURE_UNSUPPORTED", 6);
     }
 
-    // The contract says a rectangle that 挨着 (lies next to) a merged cell is unsupported too; the
-    // product refuses only overlap, and a merge sharing an edge with one saves consistently.
+    // Only overlap with a merged cell is refused; a merge sharing an edge with one saves consistently.
     [Fact]
     public void A_merge_sharing_an_edge_with_a_merged_cell_saves_both_spans()
     {

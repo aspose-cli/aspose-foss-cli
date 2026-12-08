@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
 
 namespace Aspose.Foss.Cli.Slides.Tests;
@@ -86,45 +85,10 @@ public class PersistenceTests
 
     [Theory]
     [MemberData(nameof(Settable))]
-    public void A_settable_row_lands_in_the_saved_file(string row)
-    {
-        SetCase item = Assert.Single(Cases, item => item.Row == row);
-        if (row.Count(c => c == '.') == 1)
-        {
-            Table.Check(item);
-        }
-        else
-        {
-            CheckDotted(item);
-        }
-    }
+    public void A_settable_row_lands_in_the_saved_file(string row) =>
+        Table.Check(Assert.Single(Cases, item => item.Row == row));
 
     [Fact]
     public void Every_declaration_has_a_case_and_every_case_a_declaration() =>
         Table.AssertCovered(Cases, CoversAttribute.In(typeof(PersistenceTests).Assembly));
-
-    /// <summary>
-    /// What <see cref="Persistence.Check"/> does, for a row whose own name holds a dot (<c>fill.color</c>):
-    /// the kit splits <c>kind.row</c> at every dot, so it cannot name these rows.
-    /// </summary>
-    private static void CheckDotted(SetCase item)
-    {
-        int dot = item.Row.IndexOf('.', StringComparison.Ordinal);
-        string row = item.Row[(dot + 1)..];
-        using var workspace = new Workspace();
-        string prepared = workspace.PathOf("prepared.pptx");
-        Slides.Success(Slides.Run("slides", "create", "--out", prepared, "--ops", $$$"""{"ops": [{{{string.Join(", ", item.Prepare)}}}]}"""));
-        JsonNode? before = Slides.Props(prepared, item.At!)[row];
-        string changed = workspace.PathOf("changed.pptx");
-
-        JsonObject result = Slides.Edit(prepared, changed, new JsonObject
-        {
-            ["ops"] = new JsonArray(new JsonObject { ["set"] = item.At, ["props"] = new JsonObject { [row] = item.Value.DeepClone() } }),
-        }.ToJsonString());
-
-        JsonObject after = Slides.Props(changed, item.At!);
-        Assert.True(JsonNode.DeepEquals(after[row], item.Value), $"{item.Row}: set {item.Value.ToJsonString()}, the saved file reads {after[row]?.ToJsonString()}");
-        Assert.False(JsonNode.DeepEquals(before, item.Value), $"{item.Row} already read {before?.ToJsonString()} before the set");
-        Assert.True(JsonNode.DeepEquals(Slides.Now(result, 0), after), $"{item.Row}: the read-back gives {Slides.Now(result, 0).ToJsonString()}, the saved file {after.ToJsonString()}");
-    }
 }
