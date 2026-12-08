@@ -1,0 +1,167 @@
+using System.Text.Json.Nodes;
+using Aspose.Foss.Cli.TestKit;
+
+namespace Aspose.Foss.Cli.Host.Tests;
+
+public class OutputTests
+{
+    [Fact]
+    public void An_existing_target_without_overwrite_is_OUTPUT_EXISTS_and_stays_as_it_was()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.Write("out.txt", "old");
+
+        Expect.Failure(Toy.Run("toy", "write", "--text", "new", "--out", target), "OUTPUT_EXISTS", 5);
+
+        Assert.Equal("old", File.ReadAllText(target));
+    }
+
+    [Fact]
+    public void An_existing_target_with_overwrite_is_replaced()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.Write("out.txt", "old");
+
+        Expect.Success(Toy.Run("toy", "write", "--text", "new", "--out", target, "--overwrite"));
+
+        Assert.Equal("new", File.ReadAllText(target));
+    }
+
+    [Fact]
+    public void An_existing_out_dir_is_OUTPUT_EXISTS()
+    {
+        using var workspace = new Workspace();
+        string target = Directory.CreateDirectory(workspace.PathOf("pages")).FullName;
+
+        Expect.Failure(Toy.Run("toy", "render", "--out-dir", target), "OUTPUT_EXISTS", 5);
+    }
+
+    [Fact]
+    public void A_target_in_a_directory_that_does_not_exist_is_OUTPUT_UNWRITABLE()
+    {
+        using var workspace = new Workspace();
+
+        Expect.Failure(Toy.Run("toy", "write", "--out", workspace.PathOf(Path.Combine("missing", "out.txt"))), "OUTPUT_UNWRITABLE", 5);
+    }
+
+    [Theory]
+    [InlineData("write")]
+    [InlineData("render")]
+    public void A_command_that_writes_requires_its_output_option(string command)
+    {
+        Expect.Failure(Toy.Run("toy", command), "USAGE_ERROR", 2);
+    }
+
+    [Fact]
+    public void A_file_command_writes_into_an_empty_stage_beside_the_target_under_the_target_name()
+    {
+        using var workspace = new Workspace();
+
+        JsonObject result = Expect.Success(Toy.Run("toy", "write", "--out", workspace.PathOf("report.txt")));
+
+        string stage = (string)result["stage"]!;
+        Assert.Equal(workspace.Root, Path.GetDirectoryName(stage));
+        Assert.StartsWith(".aspose-foss-", Path.GetFileName(stage), StringComparison.Ordinal);
+        Assert.True((bool)result["stageWasEmpty"]!);
+        Assert.Equal("report.txt", (string?)result["fileName"]);
+    }
+
+    [Fact]
+    public void A_directory_command_writes_into_an_empty_stage_beside_the_target_without_a_file_name()
+    {
+        using var workspace = new Workspace();
+
+        JsonObject result = Expect.Success(Toy.Run("toy", "render", "--out-dir", workspace.PathOf("pages")));
+
+        string stage = (string)result["stage"]!;
+        Assert.Equal(workspace.Root, Path.GetDirectoryName(stage));
+        Assert.StartsWith(".aspose-foss-", Path.GetFileName(stage), StringComparison.Ordinal);
+        Assert.True((bool)result["stageWasEmpty"]!);
+        Assert.False(result.ContainsKey("fileName"));
+    }
+
+    [Fact]
+    public void After_success_the_target_holds_what_the_command_staged_and_no_stage_remains()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.PathOf("out.txt");
+
+        Expect.Success(Toy.Run("toy", "write", "--text", "hello", "--out", target));
+
+        Assert.Equal("hello", File.ReadAllText(target));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Fact]
+    public void After_success_the_out_dir_holds_what_the_command_staged_and_no_stage_remains()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.PathOf("pages");
+
+        Expect.Success(Toy.Run("toy", "render", "--out-dir", target));
+
+        Assert.Equal(
+            ["a.bin", "b.bin", "c.bin", Path.Combine("sub", "d.bin")],
+            Directory.GetFiles(target, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(target, path)).Order(StringComparer.Ordinal));
+        Assert.Equal("4444", File.ReadAllText(Path.Combine(target, "sub", "d.bin")));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Fact]
+    public void A_format_that_is_a_file_set_writes_to_out_dir()
+    {
+        using var workspace = new Workspace();
+        string input = workspace.Write("in.txt", "x");
+        string target = workspace.PathOf("pages");
+
+        Expect.Success(Toy.Run("toy", "convert", input, "--to", "pages", "--out-dir", target));
+
+        Assert.Equal(["page-1.page", "page-2.page"], Directory.GetFiles(target).Select(Path.GetFileName).Order());
+    }
+
+    [Theory]
+    [InlineData("pages", "--out", "out.page")]
+    [InlineData("txt", "--out-dir", "out")]
+    public void An_output_option_that_does_not_fit_the_chosen_format_is_OPTION_INVALID(string format, string option, string target)
+    {
+        using var workspace = new Workspace();
+        string input = workspace.Write("in.txt", "x");
+
+        Expect.Failure(Toy.Run("toy", "convert", input, "--to", format, option, workspace.PathOf(target)), "OPTION_INVALID", 2);
+    }
+
+    [Fact]
+    public void After_a_failure_an_existing_target_is_byte_identical()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.PathOf("out.bin");
+        byte[] before = [0, 1, 2, 0xFF, 0xFE];
+        File.WriteAllBytes(target, before);
+
+        Expect.Failure(Toy.Run("toy", "fail", "--out", target, "--overwrite"), "ENGINE_ERROR", 6);
+
+        Assert.Equal(before, File.ReadAllBytes(target));
+    }
+
+    [Fact]
+    public void After_a_failure_a_target_that_did_not_exist_still_does_not()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.PathOf("out.txt");
+
+        Expect.Failure(Toy.Run("toy", "fail", "--out", target), "ENGINE_ERROR", 6);
+
+        Assert.False(File.Exists(target));
+        Assert.False(Directory.Exists(target));
+    }
+
+    [Fact]
+    public void After_a_failure_no_stage_remains()
+    {
+        using var workspace = new Workspace();
+
+        Expect.Failure(Toy.Run("toy", "fail", "--out", workspace.PathOf("out.txt")), "ENGINE_ERROR", 6);
+
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+}

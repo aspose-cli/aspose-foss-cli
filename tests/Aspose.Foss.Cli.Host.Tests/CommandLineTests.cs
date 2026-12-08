@@ -1,0 +1,231 @@
+using System.Text.Json.Nodes;
+using Aspose.Foss.Cli.TestKit;
+
+namespace Aspose.Foss.Cli.Host.Tests;
+
+public class CommandLineTests
+{
+    [Theory]
+    [InlineData("--text", "hi", "text", "\"hi\"")]
+    [InlineData("--count", "7", "count", "7")]
+    [InlineData("--ratio", "0.25", "ratio", "0.25")]
+    [InlineData("--loud", null, "loud", "true")]
+    [InlineData("--color", "green", "color", "\"green\"")]
+    [InlineData("--to", "csv", "to", "\"csv\"")]
+    public void Each_kind_binds_to_its_type_under_the_parameter_name(string option, string? value, string name, string expected)
+    {
+        string[] args = value is null ? ["toy", "bind", option] : ["toy", "bind", option, value];
+
+        JsonObject result = Expect.Success(Toy.Run(args));
+
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected), result[name]), result.ToJsonString());
+    }
+
+    [Fact]
+    public void An_input_file_binds_as_its_full_path_in_the_order_given()
+    {
+        using var workspace = new Workspace();
+        workspace.Write("b.txt", "b");
+        workspace.Write("a.txt", "a");
+
+        JsonObject result = Expect.Success(Toy.RunIn(workspace.Root, "toy", "take", "b.txt", "a.txt"));
+
+        Assert.Equal([workspace.PathOf("b.txt"), workspace.PathOf("a.txt")], Expect.Strings(result["files"]));
+    }
+
+    [Fact]
+    public void A_flag_not_given_is_false()
+    {
+        JsonObject result = Expect.Success(Toy.Run("toy", "bind"));
+
+        Assert.False((bool)result["loud"]!);
+    }
+
+    [Fact]
+    public void An_optional_parameter_not_given_without_a_default_is_absent()
+    {
+        JsonObject result = Expect.Success(Toy.Run("toy", "bind"));
+
+        Assert.Empty(Expect.Strings(result["present"]).Except(["loud", "level"]));
+    }
+
+    [Fact]
+    public void An_optional_parameter_not_given_takes_its_default()
+    {
+        JsonObject result = Expect.Success(Toy.Run("toy", "bind"));
+
+        Assert.Equal(3, (int)result["level"]!);
+    }
+
+    [Fact]
+    public void Repeated_values_keep_their_order()
+    {
+        JsonObject result = Expect.Success(Toy.Run("toy", "bind", "--tag", "b", "--tag", "a", "--tag", "c"));
+
+        Assert.Equal(["b", "a", "c"], Expect.Strings(result["tag"]));
+    }
+
+    [Fact]
+    public void A_secret_is_read_from_the_named_variable_and_never_shown()
+    {
+        string variable = "ASPOSE_FOSS_TEST_" + Guid.NewGuid().ToString("N");
+        string secret = "s3cret-" + Guid.NewGuid().ToString("N");
+        Environment.SetEnvironmentVariable(variable, secret);
+        CliRun run;
+        try
+        {
+            run = Toy.Run("toy", "bind", "--password-env", variable);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, null);
+        }
+
+        Assert.Equal(secret.Length, (int)Expect.Success(run)["passwordLength"]!);
+        Assert.DoesNotContain(secret, run.Stdout);
+        Assert.DoesNotContain(secret, run.Stderr);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Json_binds_from_a_path_or_from_inline_text(bool fromPath)
+    {
+        using var workspace = new Workspace();
+        string spec = """{"a":[1,"two"]}""";
+        string value = fromPath ? workspace.Write("spec.json", spec) : spec;
+
+        JsonObject result = Expect.Success(Toy.Run("toy", "bind", "--spec", value));
+
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(spec), result["spec"]), result.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData("--count", "seven")]
+    [InlineData("--ratio", "half")]
+    public void A_value_that_is_not_a_number_is_OPTION_INVALID(string option, string value)
+    {
+        Expect.Failure(Toy.Run("toy", "bind", option, value), "OPTION_INVALID", 2);
+    }
+
+    [Theory]
+    [InlineData("--count", "0")]
+    [InlineData("--count", "11")]
+    [InlineData("--ratio", "1.5")]
+    public void A_number_outside_min_and_max_is_OPTION_INVALID(string option, string value)
+    {
+        Expect.Failure(Toy.Run("toy", "bind", option, value), "OPTION_INVALID", 2);
+    }
+
+    [Fact]
+    public void A_choice_not_declared_is_OPTION_INVALID_naming_the_choices()
+    {
+        JsonObject error = Expect.Failure(Toy.Run("toy", "bind", "--color", "blue"), "OPTION_INVALID", 2);
+
+        Assert.Equal("blue", (string?)error["details"]!["requested"]);
+        Assert.Equal(["green", "red"], Expect.Strings(error["details"]!["available"]).Order());
+    }
+
+    [Fact]
+    public void A_format_not_declared_is_FORMAT_UNSUPPORTED_naming_the_formats()
+    {
+        JsonObject error = Expect.Failure(Toy.Run("toy", "bind", "--to", "pdf"), "FORMAT_UNSUPPORTED", 6);
+
+        Assert.Equal("pdf", (string?)error["details"]!["requested"]);
+        Assert.Equal(["csv", "txt"], Expect.Strings(error["details"]!["available"]).Order());
+    }
+
+    [Fact]
+    public void A_secret_variable_that_does_not_exist_is_OPTION_INVALID()
+    {
+        string variable = "ASPOSE_FOSS_TEST_" + Guid.NewGuid().ToString("N");
+
+        Expect.Failure(Toy.Run("toy", "bind", "--password-env", variable), "OPTION_INVALID", 2);
+    }
+
+    [Fact]
+    public void A_json_path_that_does_not_exist_is_FILE_NOT_FOUND()
+    {
+        using var workspace = new Workspace();
+
+        Expect.Failure(Toy.Run("toy", "bind", "--spec", workspace.PathOf("missing.json")), "FILE_NOT_FOUND", 3);
+    }
+
+    [Fact]
+    public void A_json_value_that_does_not_start_with_a_brace_is_read_as_a_path()
+    {
+        using var workspace = new Workspace();
+
+        Expect.Failure(Toy.RunIn(workspace.Root, "toy", "bind", "--spec", "[1]"), "FILE_NOT_FOUND", 3);
+    }
+
+    [Fact]
+    public void Inline_json_that_does_not_parse_is_OPTION_INVALID()
+    {
+        Expect.Failure(Toy.Run("toy", "bind", "--spec", "{\"a\":"), "OPTION_INVALID", 2);
+    }
+
+    [Theory]
+    [InlineData("take")]
+    [InlineData("admit")]
+    public void A_required_parameter_not_given_is_USAGE_ERROR(string command)
+    {
+        Expect.Failure(Toy.Run("toy", command), "USAGE_ERROR", 2);
+    }
+
+    [Fact]
+    public void An_unknown_product_is_USAGE_ERROR_naming_it_and_the_products()
+    {
+        JsonObject error = Expect.Failure(Toy.Run("nope", "bind"), "USAGE_ERROR", 2);
+
+        Assert.Equal("nope", (string?)error["details"]!["requested"]);
+        Assert.Equal(["schema", "toy"], Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void An_unknown_command_is_USAGE_ERROR_naming_it_and_the_commands()
+    {
+        JsonObject error = Expect.Failure(Toy.Run("toy", "nope"), "USAGE_ERROR", 2);
+
+        Assert.Equal("nope", (string?)error["details"]!["requested"]);
+        Assert.Equal(
+            Toy.Commands.Select(command => command.Name).Order(StringComparer.Ordinal),
+            Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("bind", new[] { "--text", "--count", "--ratio", "--loud", "--color", "--to", "--password-env", "--spec", "--tag", "--level" })]
+    [InlineData("write", new[] { "--text", "--out", "--overwrite" })]
+    [InlineData("render", new[] { "--out-dir" })]
+    [InlineData("convert", new[] { "--to", "--out", "--overwrite", "--out-dir" })]
+    public void An_unknown_option_is_USAGE_ERROR_naming_it_and_every_option_the_command_takes(string command, string[] options)
+    {
+        JsonObject error = Expect.Failure(Toy.Run("toy", command, "--nope", "1"), "USAGE_ERROR", 2);
+
+        Assert.Equal("--nope", (string?)error["details"]!["requested"]);
+        Assert.Equal(options.Order(StringComparer.Ordinal), Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("toy", new[] { "--help" })]
+    [InlineData("bind", new[] { "toy", "--help" })]
+    [InlineData("--count", new[] { "toy", "bind", "--help" })]
+    public void Help_is_text_that_names_what_is_below_and_exits_0(string named, string[] args)
+    {
+        CliRun run = Toy.Run(args);
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains(named, run.Stdout);
+    }
+
+    [Fact]
+    public void Version_is_one_line_holding_the_version_schema_reports_and_exits_0()
+    {
+        string version = (string)Expect.Success(Toy.Run("schema"))["version"]!;
+
+        CliRun run = Toy.Run("--version");
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Equal(version, run.Stdout.TrimEnd('\r', '\n'));
+    }
+}
