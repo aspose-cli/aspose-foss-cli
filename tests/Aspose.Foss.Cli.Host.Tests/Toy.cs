@@ -99,13 +99,15 @@ public static class Toy
     public static CliRun Run(params string[] args) => InProcessCli.Run([Product], args);
 
     /// <summary>Runs with the process's current directory set to <paramref name="directory"/>, and restores it.</summary>
-    public static CliRun RunIn(string directory, params string[] args)
+    public static CliRun RunIn(string directory, params string[] args) => RunIn(directory, [Product], args);
+
+    public static CliRun RunIn(string directory, IReadOnlyList<ProductDefinition> products, params string[] args)
     {
         string before = Environment.CurrentDirectory;
         Environment.CurrentDirectory = directory;
         try
         {
-            return Run(args);
+            return InProcessCli.Run(products, args);
         }
         finally
         {
