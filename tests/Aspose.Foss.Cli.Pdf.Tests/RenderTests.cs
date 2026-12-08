@@ -133,6 +133,37 @@ public class RenderTests
     }
 
     [Theory]
+    [InlineData("2147483648", "2147483648")]
+    [InlineData("1-99999999999999999999", null)]
+    public void A_page_number_of_any_length_out_of_range_is_PAGE_NOT_FOUND(string value, string? requested)
+    {
+        using var workspace = new Workspace();
+        string file = Engine.Make(workspace.PathOf("in.pdf"), "One", "Two", "Three");
+        string pages = workspace.PathOf("pages");
+
+        JsonObject error = Cli.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", value, "--out-dir", pages), "PAGE_NOT_FOUND", 4);
+
+        Assert.Equal("1-3", (string?)error["details"]!["available"]);
+        if (requested is not null)
+        {
+            Assert.Equal(requested, (string?)error["details"]!["requested"]);
+        }
+
+        Assert.False(Directory.Exists(pages));
+    }
+
+    [Fact]
+    public void A_range_whose_long_start_exceeds_its_end_is_OPTION_INVALID()
+    {
+        using var workspace = new Workspace();
+        string file = Engine.Make(workspace.PathOf("in.pdf"), "One", "Two", "Three");
+        string pages = workspace.PathOf("pages");
+
+        Cli.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", "99999999999999999999-1", "--out-dir", pages), "OPTION_INVALID", 2);
+        Assert.False(Directory.Exists(pages));
+    }
+
+    [Theory]
     [InlineData("5,bad")]
     [InlineData("bad,5")]
     public void A_malformed_part_is_OPTION_INVALID_even_beside_a_page_out_of_range(string value)

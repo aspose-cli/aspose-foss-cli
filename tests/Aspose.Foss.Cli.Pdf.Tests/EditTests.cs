@@ -24,6 +24,24 @@ public class EditTests
     }
 
     [Fact]
+    public void Characters_outside_the_basic_plane_are_saved_and_written_as_they_are()
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
+        string output = workspace.PathOf("out.pdf");
+        const string title = "𠮷野家 🍜 menu";
+
+        Edit(input, output, $$$"""{"ops": [{"set": "document", "props": {"title": {{{Cli.Json(title)}}}}}]}""");
+        CliRun read = Cli.Run("pdf", "read", output, "--at", "document");
+
+        using Document saved = Engine.Open(output);
+        Assert.Equal(title, saved.Info.Title);
+        Cli.Success(read);
+        Assert.Contains(title, read.Stdout);
+        Assert.DoesNotContain("\\u", read.Stdout);
+    }
+
+    [Fact]
     public void Set_rotation_lands_in_the_saved_file_and_is_read_back()
     {
         using var workspace = new Workspace();
