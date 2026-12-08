@@ -1,0 +1,159 @@
+using System.CommandLine;
+using System.CommandLine.Help;
+using System.CommandLine.Invocation;
+using System.CommandLine.Parsing;
+using Aspose.Foss.Cli.Core;
+
+namespace Aspose.Foss.Cli.Host;
+
+/// <summary>
+/// The command line, generated from the declarations: one command per product, one subcommand per
+/// <see cref="CommandSpec"/>, one option or argument per <see cref="Parameter"/>, the output options
+/// by <see cref="OutputKind"/>. Every value is read as words; <see cref="ParameterBinder"/> types them,
+/// so that a bad value is the binder's <c>OPTION_INVALID</c> rather than the parser's usage error.
+/// </summary>
+internal static class CommandTree
+{
+    public static RootCommand Build(IReadOnlyList<ProductDefinition> products, TextWriter output)
+    {
+        var root = new RootCommand("Read, edit and convert documents with the Aspose FOSS engines.") { SchemaCommand.Create(products, output) };
+        root.Options.OfType<VersionOption>().Single().Action = new PrintVersion(output);
+        foreach (ProductDefinition product in products)
+        {
+            root.Subcommands.Add(ProductCommand(product, output));
+        }
+
+        return root;
+    }
+
+    /// <summary>How a parameter is written on the command line.</summary>
+    public static string Spelling(Parameter parameter) =>
+        parameter.Positional ? $"<{parameter.Name}>"
+        : parameter.Kind == ParameterKind.Secret ? $"--{parameter.Name}-env"
+        : $"--{parameter.Name}";
+
+    /// <summary>Null when the command line is one the parser can act on: a command to run, help or the version.</summary>
+    public static CliError? UsageError(ParseResult parsed)
+    {
+        Command command = parsed.CommandResult.Command;
+        string? stray = StrayOption(parsed);
+        bool runs = parsed.Action == command.Action;
+        if (parsed.Action is not ParseErrorAction && !(runs && stray is not null))
+        {
+            return null;
+        }
+
+        string message = stray is not null ? $"Unrecognized option '{stray}'." : string.Join(" ", parsed.Errors.Select(error => error.Message));
+        string? requested = stray ?? parsed.UnmatchedTokens.FirstOrDefault();
+        if (requested is null)
+        {
+            return new CliError(ErrorCode.USAGE_ERROR, message);
+        }
+
+        IEnumerable<string> available = command.Subcommands.Select(subcommand => subcommand.Name)
+            .Concat(command.Options.Where(option => option is not (HelpOption or VersionOption)).Select(option => option.Name));
+        return Refusals.Undeclared(ErrorCode.USAGE_ERROR, message, requested, available);
+    }
+
+    // The parser takes an unknown --word as a positional value; a caller who wrote it meant an option.
+    private static string? StrayOption(ParseResult parsed) => parsed.CommandResult.Children.OfType<ArgumentResult>()
+        .SelectMany(argument => argument.Tokens)
+        .Select(token => token.Value)
+        .FirstOrDefault(word => word.StartsWith("--", StringComparison.Ordinal));
+
+    private static Command ProductCommand(ProductDefinition product, TextWriter output)
+    {
+        var command = new Command(product.Id, product.Description);
+        foreach (CommandSpec spec in product.Commands)
+        {
+            command.Subcommands.Add(SpecCommand(product, spec, output));
+        }
+
+        return command;
+    }
+
+    private static Command SpecCommand(ProductDefinition product, CommandSpec spec, TextWriter output)
+    {
+        var command = new Command(spec.Name, spec.Description);
+        var readers = spec.Parameters.ToDictionary(parameter => parameter.Name, parameter => AddParameter(command, parameter));
+        Func<ParseResult, OutputRequest> outputOptions = AddOutputOptions(command, spec);
+        command.SetAction(parsed => CommandRunner.Run(product, spec, new Given(
+            readers.ToDictionary(reader => reader.Key, reader => reader.Value(parsed)),
+            outputOptions(parsed)), output));
+        return command;
+    }
+
+    private static Func<ParseResult, IReadOnlyList<string>> AddParameter(Command command, Parameter parameter)
+    {
+        if (parameter.Positional)
+        {
+            System.CommandLine.Argument argument = parameter.Repeatable
+                ? new Argument<string[]>(parameter.Name) { Arity = parameter.Required ? ArgumentArity.OneOrMore : ArgumentArity.ZeroOrMore }
+                : new Argument<string>(parameter.Name) { Arity = parameter.Required ? ArgumentArity.ExactlyOne : ArgumentArity.ZeroOrOne };
+            argument.Description = parameter.Help;
+            command.Arguments.Add(argument);
+            return parsed => Words(parsed.GetResult(argument));
+        }
+
+        if (parameter.Kind == ParameterKind.Flag)
+        {
+            var flag = new Option<bool>(Spelling(parameter)) { Description = parameter.Help };
+            command.Options.Add(flag);
+            return parsed => parsed.GetValue(flag) ? [bool.TrueString] : [];
+        }
+
+        Option option = parameter.Repeatable ? new Option<string[]>(Spelling(parameter)) : new Option<string>(Spelling(parameter));
+        option.Description = parameter.Help;
+        option.Required = parameter.Required;
+        option.HelpName = ValueName(parameter);
+        command.Options.Add(option);
+        return parsed => Words(parsed.GetResult(option));
+    }
+
+    // A command whose format may be a file set takes either output option; which one applies is known only once the format is.
+    private static Func<ParseResult, OutputRequest> AddOutputOptions(Command command, CommandSpec spec)
+    {
+        bool file = spec.Output == OutputKind.File;
+        bool directory = spec.Output == OutputKind.Directory || (file && MayWriteFileSet(spec));
+        Option<string>? @out = file ? Add(command, new Option<string>("--out") { Required = !directory, HelpName = "path", Description = "The file to write." }) : null;
+        Option<bool>? overwrite = file ? Add(command, new Option<bool>("--overwrite") { Description = "Replace the file --out names when it exists." }) : null;
+        Option<string>? outDir = directory ? Add(command, new Option<string>("--out-dir") { Required = !file, HelpName = "path", Description = "The new directory to write the files into." }) : null;
+        return parsed => new OutputRequest(
+            @out is null ? null : parsed.GetValue(@out),
+            outDir is null ? null : parsed.GetValue(outDir),
+            overwrite is not null && parsed.GetValue(overwrite));
+    }
+
+    private static bool MayWriteFileSet(CommandSpec spec) =>
+        spec.Parameters.Any(parameter => parameter.Kind == ParameterKind.Format && parameter.Formats!.Any(format => format.FileSet));
+
+    private static T Add<T>(Command command, T option)
+        where T : Option
+    {
+        command.Options.Add(option);
+        return option;
+    }
+
+    private static IReadOnlyList<string> Words(SymbolResult? result) => result is null ? [] : [.. result.Tokens.Select(token => token.Value)];
+
+    private static string? ValueName(Parameter parameter) => parameter.Kind switch
+    {
+        ParameterKind.Choice => string.Join("|", parameter.Choices!),
+        ParameterKind.Format => string.Join("|", parameter.Formats!.Select(format => format.Id)),
+        ParameterKind.InputFile => "path",
+        ParameterKind.Secret => "variable",
+        ParameterKind.Json => "path|json",
+        ParameterKind.Integer or ParameterKind.Number => "number",
+        _ => "text",
+    };
+
+    // The version is the host's own, the one schema reports, whatever executable or test runner is the entry assembly.
+    private sealed class PrintVersion(TextWriter output) : SynchronousCommandLineAction
+    {
+        public override int Invoke(ParseResult parseResult)
+        {
+            output.WriteLine(CliHost.Version);
+            return 0;
+        }
+    }
+}

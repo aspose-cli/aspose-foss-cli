@@ -2,6 +2,10 @@
 
   <PropertyGroup>
     <Description>Everything with a side effect: the command line, the file system, JSON output and the process boundary. Knows commands; knows no table and no engine.</Description>
+    <!-- Switches over the contract's enums name every member, so a new member (a parameter kind, an
+         error code) fails the build where the host must handle it. CS8524 would demand a discard arm
+         for unnamed values, which would silence exactly that check. -->
+    <NoWarn>$(NoWarn);CS8524</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
