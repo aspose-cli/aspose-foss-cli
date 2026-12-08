@@ -242,7 +242,7 @@ public sealed class RichReadTests : IDisposable
         for (int i = 0; i < sheet.Hyperlinks.Count; i++)
         {
             Hyperlink link = sheet.Hyperlinks[i];
-            string at = $"sheet/{RichBook.Sheet}/hyperlink/{i + 1}";
+            string at = $"sheet/{RichBook.Sheet}/hyperlink/{link.Area}";
             Same(
                 Rows(("area", link.Area), ("address", link.Address), ("textToDisplay", link.TextToDisplay ?? ""), ("screenTip", link.ScreenTip ?? ""), ("linkType", link.LinkType.ToString())),
                 Props(at),
@@ -254,7 +254,7 @@ public sealed class RichReadTests : IDisposable
     public void A_validation_reads_its_areas_and_rule()
     {
         Validation validation = sheet.Validations[0];
-        string at = $"sheet/{RichBook.Sheet}/validation/1";
+        string at = $"sheet/{RichBook.Sheet}/validation/{Area(validation.Areas[0])}";
 
         Same(
             Rows(
@@ -271,17 +271,22 @@ public sealed class RichReadTests : IDisposable
     public void A_conditional_format_reads_its_areas_and_each_rule_its_test_and_formatting()
     {
         FormatConditionCollection format = sheet.ConditionalFormattings[0];
-        string at = $"sheet/{RichBook.Sheet}/conditionalFormatting/1";
+        string at = $"sheet/{RichBook.Sheet}/conditionalFormatting/{Area(format.GetCellArea(0))}";
         Same(Rows(("areas", string.Join(' ', Enumerable.Range(0, format.RangeCount).Select(i => Area(format.GetCellArea(i)))))), Props(at), at);
 
         for (int i = 0; i < format.Count; i++)
         {
             FormatCondition rule = format[i];
+            bool cellValue = rule.Type == FormatConditionType.CellValue;
+            bool colorScale = rule.Type == FormatConditionType.ColorScale;
+            bool dataBar = rule.Type == FormatConditionType.DataBar;
             Same(
                 Rows(
-                    ("type", rule.Type.ToString()), ("operator", rule.Operator.ToString()), ("formula1", rule.Formula1 ?? ""), ("formula2", rule.Formula2 ?? ""),
-                    ("stopIfTrue", rule.StopIfTrue), ("colorScaleCount", rule.ColorScaleCount), ("minColor", Hex(rule.MinColor)), ("midColor", Hex(rule.MidColor)),
-                    ("maxColor", Hex(rule.MaxColor)), ("barColor", Hex(rule.BarColor)), ("style.font.color", Hex(rule.Style.Font.Color)),
+                    ("type", rule.Type.ToString()), ("operator", cellValue ? rule.Operator.ToString() : null),
+                    ("formula1", cellValue || rule.Type == FormatConditionType.Expression ? rule.Formula1 ?? "" : null), ("formula2", cellValue ? rule.Formula2 ?? "" : null),
+                    ("stopIfTrue", rule.StopIfTrue), ("colorScaleCount", colorScale ? rule.ColorScaleCount : null),
+                    ("minColor", colorScale ? Hex(rule.MinColor) : null), ("midColor", colorScale ? Hex(rule.MidColor) : null),
+                    ("maxColor", colorScale ? Hex(rule.MaxColor) : null), ("barColor", dataBar ? Hex(rule.BarColor) : null), ("style.font.color", Hex(rule.Style.Font.Color)),
                     ("style.font.isBold", rule.Style.Font.IsBold), ("style.font.isItalic", rule.Style.Font.IsItalic), ("style.pattern", rule.Style.Pattern.ToString()),
                     ("style.foregroundColor", Hex(rule.Style.ForegroundColor))),
                 Props($"{at}/rule/{i + 1}"),

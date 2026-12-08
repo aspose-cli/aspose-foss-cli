@@ -31,7 +31,7 @@ internal static class Cli
     /// <summary>Runs <c>create</c> with these ops and returns the error, after checking nothing was written.</summary>
     public static JsonObject CreateFails(string code, string path, params string[] ops)
     {
-        JsonObject error = Failure(code, code == "OPS_INVALID" ? 4 : 6, "cells", "create", "--ops", OpsDocument(ops), "--out", path);
+        JsonObject error = Failure(code, code.StartsWith("OPS_", StringComparison.Ordinal) || code.StartsWith("ADDRESS_", StringComparison.Ordinal) ? 4 : 6, "cells", "create", "--ops", OpsDocument(ops), "--out", path);
         Assert.False(File.Exists(path), $"{path} was written by a create that failed");
         return error;
     }

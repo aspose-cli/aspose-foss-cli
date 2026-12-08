@@ -77,8 +77,8 @@ public sealed class SearchTests : IDisposable
             [
                 ($"{sheet}/name/Local", "formula", "Report", 0),
                 ($"{sheet}/comment/C3", "note", "total", 10),
-                ($"{sheet}/hyperlink/1", "address", "example", 8),
-                ($"{sheet}/hyperlink/1", "textToDisplay", "Report", 0),
+                ($"{sheet}/hyperlink/D2", "address", "example", 8),
+                ($"{sheet}/hyperlink/D2", "textToDisplay", "Report", 0),
                 ("name/Total", "formula", "Report", 0),
             ],
             hits.Select(Hit));

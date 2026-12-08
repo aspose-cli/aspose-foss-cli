@@ -20,7 +20,7 @@ public class PersistenceTests
     private const string AddValidation = """{"add": "validation", "in": "sheet/Sheet1", "args": {"area": "A2:A20"}}""";
     private const string AddTable = """{"add": "table", "in": "sheet/Sheet1", "args": {"area": "D1:E5", "hasHeaders": true}}""";
 
-    // The engine writes a table's style flags only with a style: under None a set of them is lost on save.
+    // A table has its four style flags only while it has a style.
     private const string AddStyledTable = """{"add": "table", "in": "sheet/Sheet1", "args": {"area": "D1:E5", "hasHeaders": true}, "props": {"tableStyleType": "TableStyleMedium2"}}""";
     private const string AddShape = """{"add": "shape", "in": "sheet/Sheet1", "args": {"type": "Ellipse", "area": "G6:H8"}}""";
     private static readonly string AddPicture = new JsonObject
@@ -30,12 +30,15 @@ public class PersistenceTests
         ["args"] = new JsonObject { ["image"] = Images.SharedPng, ["area"] = "G2:H4" },
     }.ToJsonString();
 
-    private static string Validation(string props) => """{"set": "sheet/Sheet1/validation/1", "props": {""" + props + "}}";
+    private static string Validation(string props) => """{"set": "sheet/Sheet1/validation/A2:A20", "props": {""" + props + "}}";
 
     private static string Rule(string type, string extra = "") =>
         $$"""{"add": "conditionalFormatting", "in": "sheet/Sheet1", "args": {"area": "B2:B20", "type": "{{type}}" """ + extra + "}}";
 
-    private static string RuleAt => "sheet/Sheet1/conditionalFormatting/1/rule/1";
+    private const string RuleAt = "sheet/Sheet1/conditionalFormatting/B2:B20/rule/1";
+
+    // The two select rows exist only while the sheet is protected.
+    private const string Protect = """{"set": "sheet/Sheet1/protection", "props": {"isProtected": true}}""";
 
     private static readonly string CellValueRule = Rule("CellValue", """, "operator": "GreaterThan", "formula1": "5" """);
 
@@ -134,7 +137,7 @@ public class PersistenceTests
         new("rule.stopIfTrue", true) { Prepare = [CellValueRule], At = RuleAt },
         new("rule.colorScaleCount", 3) { Prepare = [Rule("ColorScale")], At = RuleAt },
         new("rule.minColor", "#000000") { Prepare = [Rule("ColorScale")], At = RuleAt },
-        new("rule.midColor", "#808080") { Prepare = [Rule("ColorScale"), """{"set": "sheet/Sheet1/conditionalFormatting/1/rule/1", "props": {"colorScaleCount": 3}}"""], At = RuleAt },
+        new("rule.midColor", "#808080") { Prepare = [Rule("ColorScale"), """{"set": "sheet/Sheet1/conditionalFormatting/B2:B20/rule/1", "props": {"colorScaleCount": 3}}"""], At = RuleAt },
         new("rule.maxColor", "#FFFFFF") { Prepare = [Rule("ColorScale")], At = RuleAt },
         new("rule.barColor", "#123456") { Prepare = [Rule("DataBar")], At = RuleAt },
         new("rule.style.font.color", "#FF0000") { Prepare = [CellValueRule], At = RuleAt },
@@ -182,25 +185,16 @@ public class PersistenceTests
         new("pageSetup.centerVertically", true) { At = PageSetup },
 
         new("protection.isProtected", true) { At = Protection },
-        new("protection.selectLockedCells", true) { At = Protection },
-        new("protection.selectUnlockedCells", true) { At = Protection },
+        new("protection.selectLockedCells", true) { Prepare = [Protect], At = Protection },
+        new("protection.selectUnlockedCells", true) { Prepare = [Protect], At = Protection },
     ];
 
     public static TheoryData<string> Settable => [.. Table.Settable];
 
     [Theory]
     [MemberData(nameof(Settable))]
-    public void A_settable_row_lands_in_the_saved_file(string row)
-    {
-        SetCase item = Assert.Single(Cases, item => item.Row == row);
-        if (row == "sheet.name" || row.Count(c => c == '.') > 1)
-        {
-            Landing.Check(item);
-            return;
-        }
-
-        Table.Check(item);
-    }
+    public void A_settable_row_lands_in_the_saved_file(string row) =>
+        Table.Check(Assert.Single(Cases, item => item.Row == row));
 
     [Fact]
     public void Every_declaration_has_a_case_and_every_case_a_declaration() =>

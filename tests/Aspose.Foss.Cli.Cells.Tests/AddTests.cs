@@ -130,9 +130,9 @@ public sealed class AddTests : IDisposable
         JsonArray ops = Cli.Create(
             book,
             """{"add": "conditionalFormatting", "in": "sheet/Sheet1", "args": {"area": "B2:B20", "type": "Expression", "formula1": "B2>5"}}""",
-            """{"add": "rule", "in": "sheet/Sheet1/conditionalFormatting/1", "args": {"type": "DataBar"}}""");
+            """{"add": "rule", "in": "sheet/Sheet1/conditionalFormatting/B2:B20", "args": {"type": "DataBar"}}""");
 
-        Assert.Equal("sheet/Sheet1/conditionalFormatting/1/rule/2", (string?)ops[1]!["at"]);
+        Assert.Equal("sheet/Sheet1/conditionalFormatting/B2:B20/rule/2", (string?)ops[1]!["at"]);
         using var workbook = new Workbook(book);
         FormatConditionCollection format = workbook.Worksheets[0].ConditionalFormattings[0];
         Assert.Equal(
@@ -190,7 +190,7 @@ public sealed class AddTests : IDisposable
             ["args"] = new JsonObject { ["image"] = image, ["area"] = "B2:D8" },
         }.ToJsonString());
 
-        Assert.Equal(".svg", (string?)error["details"]!["requested"]);
+        Assert.Equal((0, ".svg"), ((int)error["details"]!["index"]!, (string?)error["details"]!["requested"]));
         Assert.Equal([".png", ".jpg", ".jpeg", ".gif", ".bmp"], Cli.Strings(error["details"]!["available"]));
     }
 

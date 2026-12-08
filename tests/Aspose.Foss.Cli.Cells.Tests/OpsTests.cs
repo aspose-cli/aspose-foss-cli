@@ -24,25 +24,85 @@ public sealed class OpsTests : IDisposable
         Assert.Equal((0, kind), ((int)error["details"]!["index"]!, (string?)error["details"]!["requested"]));
     }
 
-    // The second object lies above and left of the first, so an engine that orders by position would
-    // number it first; the contract numbers objects in the order they were added.
+    /// <summary>Each op's <c>at</c>, read in the saved file, must give that op's own <c>now</c>.</summary>
+    private void AssertEveryAtNamesItsOwnObject(JsonArray ops)
+    {
+        Assert.All(ops, op =>
+        {
+            JsonNode found = Cli.Objects(Cli.Success("cells", "read", book, "--at", (string)op!["at"]!))[0]!;
+            Assert.True(JsonNode.DeepEquals(op["now"], found["props"]), $"{op["at"]}: the op reports {op["now"]!.ToJsonString()}, the saved file {found["props"]!.ToJsonString()}");
+        });
+    }
+
+    // The engine reorders these by position on save, so the adds go in reverse and in mixed order.
     [Theory]
-    [InlineData("hyperlink", """{"area": "C3:C3", "address": "first"}""", """{"area": "A1:A1", "address": "second"}""", "area")]
-    [InlineData("validation", """{"area": "C3:C4"}""", """{"area": "A1:A2"}""", "areas")]
-    [InlineData("conditionalFormatting", """{"area": "C3:C4", "type": "Expression", "formula1": "1"}""", """{"area": "A1:A2", "type": "Expression", "formula1": "2"}""", "areas")]
-    [InlineData("table", """{"area": "C3:D4", "hasHeaders": true}""", """{"area": "A1:B2", "hasHeaders": true}""", "area")]
-    [InlineData("shape", """{"type": "Heart", "area": "C3:D4"}""", """{"type": "Moon", "area": "A1:B2"}""", "anchor")]
-    public void An_ordinal_object_is_numbered_from_one_and_appended_after_those_there_are(string kind, string first, string second, string area)
+    [InlineData("hyperlink", """{"area": "C3:C3", "address": "a"}""", """{"area": "B5:B5", "address": "b"}""", """{"area": "A1:A1", "address": "c"}""", "C3", "B5", "A1")]
+    [InlineData("validation", """{"area": "C3:C4"}""", """{"area": "A1:A2"}""", """{"area": "B5:B6"}""", "C3:C4", "A1:A2", "B5:B6")]
+    [InlineData("conditionalFormatting", """{"area": "C3:C4", "type": "Expression", "formula1": "1"}""", """{"area": "B5:B6", "type": "Expression", "formula1": "2"}""", """{"area": "A1:A2", "type": "Expression", "formula1": "3"}""", "C3:C4", "B5:B6", "A1:A2")]
+    public void An_object_on_a_sheet_is_named_by_its_area_and_found_there_after_the_save(string kind, string first, string second, string third, params string[] areas)
+    {
+        JsonArray ops = Cli.Create(book, [.. new[] { first, second, third }.Select(args => $$"""{"add": "{{kind}}", "in": "sheet/Sheet1", "args": """ + args + "}")]);
+
+        Assert.Equal(areas.Select(area => $"sheet/Sheet1/{kind}/{area}"), Cli.Ats(ops));
+        AssertEveryAtNamesItsOwnObject(ops);
+    }
+
+    [Theory]
+    [InlineData("table", """{"area": "C3:D4", "hasHeaders": true}""", """{"area": "A1:B2", "hasHeaders": true}""")]
+    [InlineData("shape", """{"type": "Heart", "area": "C3:D4"}""", """{"type": "Moon", "area": "A1:B2"}""")]
+    [InlineData("picture", null, null)]
+    [InlineData("chart", """{"type": "Pie", "data": "Sheet1!$A$1:$A$2", "area": "C3:D4"}""", """{"type": "Line", "data": "Sheet1!$A$1:$A$2", "area": "A1:B2"}""")]
+    public void An_ordinal_object_is_numbered_from_one_and_appended_after_those_there_are(string kind, string? first, string? second)
+    {
+        string Image(string area) => new JsonObject { ["image"] = Images.SharedPng, ["area"] = area }.ToJsonString();
+        string[] args = kind == "picture" ? [Image("C3:D4"), Image("A1:B2")] : [first!, second!];
+
+        JsonArray ops = Cli.Create(book, [.. args.Select(each => $$"""{"add": "{{kind}}", "in": "sheet/Sheet1", "args": """ + each + "}")]);
+
+        Assert.Equal([$"sheet/Sheet1/{kind}/1", $"sheet/Sheet1/{kind}/2"], Cli.Ats(ops));
+        AssertEveryAtNamesItsOwnObject(ops);
+    }
+
+    [Fact]
+    public void A_rule_is_numbered_within_its_conditional_format_and_appended()
     {
         JsonArray ops = Cli.Create(
             book,
-            $$"""{"add": "{{kind}}", "in": "sheet/Sheet1", "args": """ + first + "}",
-            $$"""{"add": "{{kind}}", "in": "sheet/Sheet1", "args": """ + second + "}");
+            """{"add": "conditionalFormatting", "in": "sheet/Sheet1", "args": {"area": "B2:B9", "type": "Expression", "formula1": "1"}}""",
+            """{"add": "rule", "in": "sheet/Sheet1/conditionalFormatting/B2:B9", "args": {"type": "DataBar"}}""",
+            """{"add": "rule", "in": "sheet/Sheet1/conditionalFormatting/B2:B9", "args": {"type": "Expression", "formula1": "2"}}""");
 
-        Assert.Equal([$"sheet/Sheet1/{kind}/1", $"sheet/Sheet1/{kind}/2"], Cli.Ats(ops));
-        Assert.StartsWith("C3", (string?)ops[0]!["now"]![area]);
-        JsonArray saved = Cli.Objects(Cli.Success("cells", "read", book, "--kind", kind));
-        Assert.Equal(ops.Select(op => (op!["at"]!.ToJsonString(), op["now"]!.ToJsonString())), saved.Select(found => (found!["at"]!.ToJsonString(), found["props"]!.ToJsonString())));
+        Assert.Equal(["", "/rule/2", "/rule/3"], Cli.Ats(ops).Select(at => at["sheet/Sheet1/conditionalFormatting/B2:B9".Length..]));
+        AssertEveryAtNamesItsOwnObject(ops);
+    }
+
+    [Fact]
+    public void Two_conditional_formats_with_the_same_first_area_are_ambiguous_and_nothing_is_written()
+    {
+        Cli.CreateFails("ADDRESS_AMBIGUOUS", book,
+            """{"add": "conditionalFormatting", "in": "sheet/Sheet1", "args": {"area": "B2:B9", "type": "Expression", "formula1": "1"}}""",
+            """{"add": "conditionalFormatting", "in": "sheet/Sheet1", "args": {"area": "B2:B9", "type": "Expression", "formula1": "2"}}""");
+    }
+
+    // Rows that hold only on some objects: absent elsewhere, and a set of them names the rows the object has.
+    [Theory]
+    [InlineData("""{"add": "table", "in": "sheet/Sheet1", "args": {"area": "D1:E5", "hasHeaders": true}}""", "sheet/Sheet1/table/1", "showTableStyleFirstColumn", "true")]
+    [InlineData("""{"add": "conditionalFormatting", "in": "sheet/Sheet1", "args": {"area": "B2:B9", "type": "DataBar"}}""", "sheet/Sheet1/conditionalFormatting/B2:B9/rule/1", "operator", "\"Equal\"")]
+    [InlineData("""{"add": "conditionalFormatting", "in": "sheet/Sheet1", "args": {"area": "B2:B9", "type": "Expression", "formula1": "1"}}""", "sheet/Sheet1/conditionalFormatting/B2:B9/rule/1", "barColor", "\"#000000\"")]
+    [InlineData("""{"set": "sheet/Sheet1/cell/A1", "props": {"value": 1}}""", "sheet/Sheet1/protection", "selectLockedCells", "true")]
+    public void A_row_the_object_does_not_have_is_absent_and_setting_it_is_refused_with_the_rows_it_has(string prepare, string at, string row, string value)
+    {
+        string prepared = workspace.PathOf("prepared.xlsx");
+        Cli.Create(prepared, prepare);
+        JsonObject props = Cli.Objects(Cli.Success("cells", "read", prepared, "--at", at))[0]!["props"]!.AsObject();
+
+        JsonObject error = Cli.CreateFails("OPS_INVALID", book, prepare, $$"""{"set": "{{at}}", "props": {"{{row}}": {{value}}""" + "}}");
+
+        Assert.False(props.ContainsKey(row), props.ToJsonString());
+        Assert.Equal((1, row), ((int)error["details"]!["index"]!, (string?)error["details"]!["requested"]));
+        string[] available = Cli.Strings(error["details"]!["available"]);
+        Assert.DoesNotContain(row, available);
+        Assert.Contains(available, props.ContainsKey);
     }
 
     [Fact]
