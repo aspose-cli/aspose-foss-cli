@@ -1,120 +1,123 @@
-using System.Text.Json;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
+using Aspose.Slides.Foss;
 
 namespace Aspose.Foss.Cli.Slides.Tests;
 
 public class ReadTests
 {
     [Fact]
-    public void Reading_a_presentation_lists_it_then_each_slide_followed_by_its_shapes_in_document_order()
+    public void Reading_lists_the_presentation_then_each_slide_with_what_it_holds_then_sections_authors_and_images()
     {
         using var workspace = new Workspace();
-        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
-        int title = Deck.IdOf(deck, 0, "Title");
-        int plain = Deck.IdOf(deck, 0, "Plain");
-        int body = Deck.IdOf(deck, 1, "Body");
+        string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "read", deck));
+        JsonObject result = Slides.Success(Slides.Run("slides", "read", deck, "--limit", "500"));
 
-        Assert.Equal("pptx", (string?)result["format"]);
-        Assert.False((bool)result["encrypted"]!);
-        Assert.Equal(
-            ["presentation", "slide/1", $"slide/1/shape/{title}", $"slide/1/shape/{plain}", "slide/2", $"slide/2/shape/{body}", "slide/3"],
-            Slides.Addresses(result));
-        Assert.Equal(
-            ["presentation", "slide", "shape", "shape", "slide", "shape", "slide"],
-            Slides.Objects(result).Select(item => (string?)item["kind"]));
+        Assert.Equal(("pptx", false), ((string?)result["format"], (bool)result["encrypted"]!));
         Assert.False(result.ContainsKey("next"));
-    }
-
-    [Fact]
-    public void Slides_are_addressed_from_one_in_the_order_of_the_file()
-    {
-        using var workspace = new Workspace();
-        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
-
-        JsonObject result = Slides.Success(Slides.Run("slides", "read", deck, "--kind", "slide"));
-
+        string title = Deck.At(deck, 0, "Title");
+        string grid = Deck.At(deck, 1, "Grid");
+        string[] addresses = Slides.Addresses(result);
         Assert.Equal(
-            [("slide/1", "First"), ("slide/2", "Second"), ("slide/3", "Third")],
-            Slides.Objects(result).Select(item => ((string?)item["at"], (string?)item["props"]!["name"])));
+            ["presentation", "slide/1", title, $"{title}/paragraph/1", $"{title}/paragraph/1/run/1", $"{title}/paragraph/2", $"{title}/paragraph/2/run/1",
+             Deck.At(deck, 0, "Link"), Deck.At(deck, 0, "Logo"), "slide/1/notes", "slide/1/notes/paragraph/1", "slide/1/notes/paragraph/1/run/1", "slide/1/comment/1",
+             "slide/2", grid, $"{grid}/row/1", $"{grid}/row/2", $"{grid}/row/3", $"{grid}/column/1", $"{grid}/column/2", $"{grid}/column/3",
+             $"{grid}/cell/1/1", $"{grid}/cell/1/1/paragraph/1", $"{grid}/cell/1/1/paragraph/1/run/1", $"{grid}/cell/1/3"],
+            addresses.Take(25));
+        Assert.Equal(["section/1", "section/2", "author/1", "author/2", "image/1", "image/2"], addresses[^6..]);
+    }
+
+    // The read-only rows against what the engine reads from the same file.
+    [Fact]
+    public void Read_only_rows_are_what_the_engine_reads()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
+        Dictionary<string, JsonObject> read = Slides.ReadAll(deck);
+        JsonObject Row(string at) => read[at]["props"]!.AsObject();
+        using Presentation presentation = Deck.Open(deck);
+
+        Assert.Equal(presentation.Slides.Count, (int)Row("presentation")["slideCount"]!);
+        Assert.Equal("Rich deck", (string?)Row("presentation")["title"]);
+        for (int index = 0; index < presentation.Slides.Count; index++)
+        {
+            foreach (IShape shape in Deck.Shapes(presentation.Slides[index]))
+            {
+                JsonObject props = Row($"slide/{index + 1}/shape/{shape.UniqueId}");
+                Assert.Equal(TypeOf(shape), (string?)props["type"]);
+                if (shape is IGeometryShape geometry)
+                {
+                    Assert.Equal((geometry.ShapeType.ToString(), geometry.FillFormat.FillType.ToString()), ((string?)props["shapeType"], (string?)props["fill.fillType"]));
+                }
+            }
+        }
+
+        string title = Deck.At(deck, 0, "Title");
+        IParagraph world = ((IAutoShape)Deck.Named(presentation.Slides[0], "Title")).TextFrame!.Paragraphs[1];
+        Assert.Equal(world.Text, (string?)Row($"{title}/paragraph/2")["text"]);
+        Assert.Equal(("Solid", "#FF0000", "Arial", 28.0), ((string?)Row($"{title}/paragraph/2/run/1")["fill.fillType"], (string?)Row($"{title}/paragraph/2/run/1")["fill.color"],
+            (string?)Row($"{title}/paragraph/2/run/1")["latinFont"], (double)Row($"{title}/paragraph/2/run/1")["fontHeight"]!));
+        Assert.True((bool)Row($"{title}/paragraph/2/run/1")["fontBold"]!);
+
+        string grid = Deck.At(deck, 1, "Grid");
+        ICell merged = ((ITable)Deck.Named(presentation.Slides[1], "Grid")).Rows[0][0];
+        Assert.Equal((merged.RowSpan, merged.ColSpan), ((int)Row($"{grid}/cell/1/1")["rowSpan"]!, (int)Row($"{grid}/cell/1/1")["columnSpan"]!));
+        Assert.Equal((1, 2), (merged.RowSpan, merged.ColSpan));
+        Assert.Equal(("#0000FF", "#008000", 2.0), ((string?)Row(Deck.At(deck, 1, "Oval"))["fill.color"], (string?)Row(Deck.At(deck, 1, "Oval"))["line.color"], (double)Row(Deck.At(deck, 1, "Oval"))["line.width"]!));
+
+        Assert.Equal(("Check this", "author/1", "2026-01-02T03:04:05"),
+            ((string?)Row("slide/1/comment/1")["text"], (string?)Row("slide/1/comment/1")["author"], (string?)Row("slide/1/comment/1")["createdTime"]));
+        Assert.Equal(presentation.CommentAuthors[0].Comments[0].CreatedTime,
+            DateTime.Parse((string)Row("slide/1/comment/1")["createdTime"]!, CultureInfo.InvariantCulture));
+        Assert.Equal([("Opening", "slide/1", 1), ("Body", "slide/2", 2)], new[] { "section/1", "section/2" }
+            .Select(at => ((string)Row(at)["name"]!, (string)Row(at)["firstSlide"]!, (int)Row(at)["slideCount"]!)));
+        Assert.Equal(presentation.Images.AsIEnumerable.Select(image => (image.ContentType, image.Width, image.Height, image.BinaryData.Length)),
+            new[] { "image/1", "image/2" }.Select(at => ((string)Row(at)["contentType"]!, (int)Row(at)["width"]!, (int)Row(at)["height"]!, (int)Row(at)["sizeBytes"]!)));
+        Assert.Equal(["image/1", "image/2"], new[] { Deck.At(deck, 0, "Logo"), Deck.At(deck, 1, "Photo") }.Select(at => (string?)Row(at)["image"]));
     }
 
     [Fact]
-    public void Every_row_of_every_kind_is_read_in_its_stated_form()
+    public void Every_row_read_is_declared_for_its_kind_and_has_the_declared_form()
     {
         using var workspace = new Workspace();
-        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
-        int title = Deck.IdOf(deck, 0, "Title");
+        string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
+        Dictionary<string, Dictionary<string, JsonNode>> declared = Slides.Success(Slides.Run("schema", "slides/ops"))["kinds"]!.AsArray()
+            .ToDictionary(kind => (string)kind!["name"]!, kind => kind!["rows"]!.AsArray().ToDictionary(row => (string)row!["name"]!, row => row!["value"]!));
 
-        JsonObject[] objects = Slides.Objects(Slides.Success(Slides.Run("slides", "read", deck)));
-
-        JsonObject presentation = Props(objects, "presentation");
-        Assert.Equal(["slideCount"], presentation.Select(row => row.Key).Order(StringComparer.Ordinal));
-        Assert.Equal(JsonValueKind.Number, presentation["slideCount"]!.GetValueKind());
-        Assert.Equal(3, (int)presentation["slideCount"]!);
-
-        JsonObject slide = Props(objects, "slide/1");
-        Assert.Equal(["hidden", "name"], slide.Select(row => row.Key).Order(StringComparer.Ordinal));
-        Assert.Equal("First", (string?)slide["name"]);
-        Assert.Equal(JsonValueKind.False, slide["hidden"]!.GetValueKind());
-
-        JsonObject shape = Props(objects, $"slide/1/shape/{title}");
-        Assert.Equal(["height", "name", "text", "width", "x", "y"], shape.Select(row => row.Key).Order(StringComparer.Ordinal));
-        Assert.Equal("Title", (string?)shape["name"]);
-        Assert.Equal("Hello world", (string?)shape["text"]);
-        Assert.Equal([72.0, 36.0, 288.0, 54.0], new[] { "x", "y", "width", "height" }.Select(row => (double)shape[row]!));
+        foreach (JsonObject item in Slides.ReadAll(deck).Values)
+        {
+            Dictionary<string, JsonNode> rows = declared[(string)item["kind"]!];
+            foreach ((string name, JsonNode? value) in item["props"]!.AsObject())
+            {
+                Assert.True(rows.ContainsKey(name), $"{item["at"]} reads {name}, which its kind does not declare");
+                Assert.Empty(ResultSchemaTests.Violations(rows[name], value, $"{item["at"]}.{name}"));
+            }
+        }
     }
 
     [Fact]
-    public void Only_an_auto_shape_with_a_text_frame_has_a_text_row()
+    public void Reading_at_a_shape_gives_that_shape_and_what_lies_below_it()
     {
         using var workspace = new Workspace();
-        string deck = Deck.MakeFrameless(workspace.PathOf("deck.pptx"));
+        string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
+        string oval = Deck.At(deck, 1, "Oval");
 
-        JsonObject[] shapes = Slides.Objects(Slides.Success(Slides.Run("slides", "read", deck, "--kind", "shape")));
+        JsonObject result = Slides.Success(Slides.Run("slides", "read", deck, "--at", oval));
 
-        Assert.Equal(
-            [("Label", true), ("Bare", false), ("Link", false)],
-            shapes.Select(shape => ((string?)shape["props"]!["name"], shape["props"]!.AsObject().ContainsKey("text"))));
-    }
-
-    [Fact]
-    public void Reading_at_a_slide_gives_that_slide_and_its_shapes_only()
-    {
-        using var workspace = new Workspace();
-        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
-        int body = Deck.IdOf(deck, 1, "Body");
-
-        JsonObject result = Slides.Success(Slides.Run("slides", "read", deck, "--at", "slide/2"));
-
-        Assert.Equal(["slide/2", $"slide/2/shape/{body}"], Slides.Addresses(result));
-    }
-
-    [Fact]
-    public void Reading_at_a_shape_gives_that_shape_only()
-    {
-        using var workspace = new Workspace();
-        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
-        int plain = Deck.IdOf(deck, 0, "Plain");
-
-        JsonObject result = Slides.Success(Slides.Run("slides", "read", deck, "--at", $"slide/1/shape/{plain}"));
-
-        JsonObject only = Assert.Single(Slides.Objects(result));
-        Assert.Equal("shape", (string?)only["kind"]);
-        Assert.Equal("Plain", (string?)only["props"]!["name"]);
+        Assert.Equal([oval, $"{oval}/paragraph/1", $"{oval}/paragraph/1/run/1"], Slides.Addresses(result));
     }
 
     [Fact]
     public void Kind_keeps_only_the_named_kinds()
     {
         using var workspace = new Workspace();
-        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
+        string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "read", deck, "--kind", "shape"));
+        JsonObject result = Slides.Success(Slides.Run("slides", "read", deck, "--kind", "slide", "--kind", "notes"));
 
-        Assert.Equal(["shape", "shape", "shape"], Slides.Objects(result).Select(item => (string?)item["kind"]));
+        Assert.Equal(["slide/1", "slide/1/notes", "slide/2", "slide/3"], Slides.Addresses(result));
     }
 
     [Fact]
@@ -122,19 +125,24 @@ public class ReadTests
     {
         using var workspace = new Workspace();
         string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
-        int title = Deck.IdOf(deck, 0, "Title");
-        int plain = Deck.IdOf(deck, 0, "Plain");
-        int body = Deck.IdOf(deck, 1, "Body");
+        string[] all = Slides.Addresses(Slides.Success(Slides.Run("slides", "read", deck)));
 
         JsonObject first = Slides.Success(Slides.Run("slides", "read", deck, "--limit", "3"));
         JsonObject rest = Slides.Success(Slides.Run("slides", "read", deck, "--from", (string)first["next"]!));
 
-        Assert.Equal(["presentation", "slide/1", $"slide/1/shape/{title}"], Slides.Addresses(first));
-        Assert.Equal($"slide/1/shape/{plain}", (string?)first["next"]);
-        Assert.Equal([$"slide/1/shape/{plain}", "slide/2", $"slide/2/shape/{body}", "slide/3"], Slides.Addresses(rest));
+        Assert.Equal(all[..3], Slides.Addresses(first));
+        Assert.Equal(all[3], (string?)first["next"]);
+        Assert.Equal(all[3..], Slides.Addresses(rest));
         Assert.False(rest.ContainsKey("next"));
     }
 
-    private static JsonObject Props(JsonObject[] objects, string at) =>
-        objects.Single(item => (string?)item["at"] == at)["props"]!.AsObject();
+    private static string TypeOf(IShape shape) => shape switch
+    {
+        IPictureFrame => "pictureFrame",
+        IConnector => "connector",
+        IAutoShape => "autoShape",
+        ITable => "table",
+        IGroupShape => "group",
+        _ => throw new ArgumentException($"no type for {shape.GetType()}"),
+    };
 }

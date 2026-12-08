@@ -51,16 +51,30 @@ public class SearchTests
         using var workspace = new Workspace();
         string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
         int title = Deck.IdOf(deck, 0, "Title");
-        int plain = Deck.IdOf(deck, 0, "Plain");
         int body = Deck.IdOf(deck, 1, "Body");
 
         JsonObject first = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "world", "--limit", "1"));
         JsonObject rest = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "world", "--from", (string)first["next"]!));
 
         Assert.Equal([($"slide/1/shape/{title}", "text", "world", 6)], Hits(first));
-        Assert.Equal($"slide/1/shape/{plain}", (string?)first["next"]);
+        string[] order = Slides.Addresses(Slides.Success(Slides.Run("slides", "read", deck)));
+        Assert.Equal(order[Array.IndexOf(order, $"slide/1/shape/{title}") + 1], (string?)first["next"]);
         Assert.Equal([($"slide/2/shape/{body}", "text", "world", 0)], Hits(rest));
         Assert.False(rest.ContainsKey("next"));
+    }
+
+    [Fact]
+    public void Search_looks_in_the_text_of_cells_notes_and_comments_too()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
+        string grid = Deck.At(deck, 1, "Grid");
+
+        JsonObject result = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "note|Agreed|r3c3", "--regex"));
+
+        Assert.Equal(
+            [("slide/1/notes", "text", "note", 8), ($"{grid}/cell/3/3", "text", "r3c3", 0), ("slide/2/comment/1", "text", "Agreed", 0)],
+            Hits(result));
     }
 
     private static (string?, string?, string?, int)[] Hits(JsonObject result) =>

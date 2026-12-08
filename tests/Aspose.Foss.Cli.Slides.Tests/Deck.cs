@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Xml.Linq;
 using Aspose.Slides.Foss;
+using Aspose.Slides.Foss.Drawing;
 using Aspose.Slides.Foss.Export;
 
 namespace Aspose.Foss.Cli.Slides.Tests;
@@ -9,18 +10,11 @@ namespace Aspose.Foss.Cli.Slides.Tests;
 internal static class Deck
 {
     /// <summary>A presentation whose slides are exactly these, in this order, saved in the format of the path's extension.</summary>
-    public static string Make(string path, params SlideSpec[] slides)
+    public static string Make(string path, params SlideSpec[] slides) => Build(path, presentation =>
     {
-        using var presentation = new Presentation();
-        while (presentation.Slides.Count > 0)
-        {
-            presentation.Slides.RemoveAt(0);
-        }
-
         foreach (SlideSpec spec in slides)
         {
-            ISlide slide = presentation.Slides.AddEmptySlide(presentation.LayoutSlides[0]);
-            slide.Name = spec.Name;
+            ISlide slide = AddSlide(presentation, spec.Name);
             foreach (BoxSpec box in spec.Boxes)
             {
                 IAutoShape shape = slide.Shapes!.AddAutoShape(ShapeType.Rectangle, box.X, box.Y, box.Width, box.Height);
@@ -31,9 +25,28 @@ internal static class Deck
                 }
             }
         }
+    });
 
+    /// <summary>A presentation that starts without slides and is filled by <paramref name="fill"/>, then saved.</summary>
+    public static string Build(string path, Action<Presentation> fill)
+    {
+        using var presentation = new Presentation();
+        _ = presentation.Images.Count;
+        while (presentation.Slides.Count > 0)
+        {
+            presentation.Slides.RemoveAt(0);
+        }
+
+        fill(presentation);
         presentation.Save(path, SaveFormatOf(path));
         return path;
+    }
+
+    public static ISlide AddSlide(Presentation presentation, string name)
+    {
+        ISlide slide = presentation.Slides.AddEmptySlide(presentation.LayoutSlides[0]);
+        slide.Name = name;
+        return slide;
     }
 
     /// <summary>
@@ -46,12 +59,95 @@ internal static class Deck
         new SlideSpec("Second", new BoxSpec("Body", 36, 36, 108, 54, "world again")),
         new SlideSpec("Third"));
 
+    /// <summary>
+    /// A deck that holds one of everything the table knows:
+    /// <list type="bullet">
+    /// <item>Intro: Title, a rectangle with two paragraphs ("Hello" and "world", the second run bold, 28 points,
+    /// Arial, red); Link, a connector; Logo, a picture of <see cref="LogoBytes"/>; notes "Speaker note".</item>
+    /// <item>Data: Grid, a 3 by 3 table, each cell "r&lt;row&gt;c&lt;column&gt;", its first two cells of row 1 merged;
+    /// Oval, an ellipse "Round" filled blue and outlined green 2 points wide; Photo, a picture of <see cref="PhotoBytes"/>.</item>
+    /// <item>End: Closing, a rectangle "Thanks".</item>
+    /// <item>Authors Ann (A) and Bob (B); comments "Check this" by Ann on Intro, "Numbers?" by Bob and "Agreed" by Ann on Data.</item>
+    /// <item>Sections Opening (from Intro) and Body (from Data); title "Rich deck".</item>
+    /// </list>
+    /// </summary>
+    public static string MakeRich(string path) => Build(path, presentation =>
+    {
+        presentation.DocumentProperties.Title = "Rich deck";
+        IPPImage logo = presentation.Images.AddImage(LogoBytes);
+        IPPImage photo = presentation.Images.AddImage(PhotoBytes);
+
+        ISlide intro = AddSlide(presentation, "Intro");
+        IAutoShape title = intro.Shapes!.AddAutoShape(ShapeType.Rectangle, 36, 36, 288, 72);
+        title.Name = "Title";
+        title.AddTextFrame("Hello");
+        title.TextFrame!.Paragraphs.Add(Paragraph("world"));
+        IBasePortionFormat format = title.TextFrame.Paragraphs[1].Portions[0].PortionFormat!;
+        format.FontBold = NullableBool.True;
+        format.FontHeight = 28;
+        format.LatinFont = new FontData("Arial");
+        format.FillFormat!.FillType = FillType.Solid;
+        format.FillFormat.SolidFillColor.Color = Color.FromArgb(255, 255, 0, 0);
+        intro.Shapes.AddConnector(ShapeType.StraightConnector1, 36, 150, 200, 0).Name = "Link";
+        intro.Shapes.AddPictureFrame(ShapeType.Rectangle, 360, 36, 60, 40, logo).Name = "Logo";
+        intro.NotesSlideManager.AddNotesSlide().NotesTextFrame.Text = "Speaker note";
+
+        ISlide data = AddSlide(presentation, "Data");
+        ITable grid = data.Shapes!.AddTable(36, 36, [100, 120, 80], [30, 30, 30]);
+        grid.Name = "Grid";
+        for (int row = 0; row < 3; row++)
+        {
+            for (int column = 0; column < 3; column++)
+            {
+                grid.Rows[row][column].TextFrame!.Text = $"r{row + 1}c{column + 1}";
+            }
+        }
+
+        grid.MergeCells(grid.Rows[0][0], grid.Rows[0][1], false);
+        IAutoShape oval = data.Shapes.AddAutoShape(ShapeType.Ellipse, 360, 36, 100, 60);
+        oval.Name = "Oval";
+        oval.AddTextFrame("Round");
+        oval.FillFormat.FillType = FillType.Solid;
+        oval.FillFormat.SolidFillColor.Color = Color.FromArgb(255, 0, 0, 255);
+        oval.LineFormat.FillFormat.FillType = FillType.Solid;
+        oval.LineFormat.FillFormat.SolidFillColor.Color = Color.FromArgb(255, 0, 128, 0);
+        oval.LineFormat.Width = 2;
+        data.Shapes.AddPictureFrame(ShapeType.Rectangle, 360, 200, 80, 40, photo).Name = "Photo";
+
+        ISlide end = AddSlide(presentation, "End");
+        IAutoShape closing = end.Shapes!.AddAutoShape(ShapeType.Rectangle, 36, 36, 200, 50);
+        closing.Name = "Closing";
+        closing.AddTextFrame("Thanks");
+
+        ICommentAuthor ann = presentation.CommentAuthors.AddAuthor("Ann", "A");
+        ICommentAuthor bob = presentation.CommentAuthors.AddAuthor("Bob", "B");
+        ann.Comments.AddComment("Check this", intro, new PointF(10, 10), new DateTime(2026, 1, 2, 3, 4, 5));
+        bob.Comments.AddComment("Numbers?", data, new PointF(20, 20), new DateTime(2026, 2, 3, 4, 5, 6));
+        ann.Comments.AddComment("Agreed", data, new PointF(30, 30), new DateTime(2026, 3, 4, 5, 6, 7));
+
+        presentation.Sections.AddSection("Opening", intro);
+        presentation.Sections.AddSection("Body", data);
+    });
+
+    public static readonly byte[] LogoBytes = Pictures.Png(3, 2);
+    public static readonly byte[] PhotoBytes = Pictures.Jpeg(16, 8);
+
+    public static Paragraph Paragraph(string text)
+    {
+        var paragraph = new Paragraph();
+        paragraph.Portions.Add(new Portion(text));
+        return paragraph;
+    }
+
     /// <summary>The engine's id of the named shape on a slide (from 0), read from the file.</summary>
     public static int IdOf(string path, int slideIndex, string shapeName)
     {
         using Presentation presentation = Open(path);
         return IdOf(presentation, slideIndex, shapeName);
     }
+
+    /// <summary>The address of the named shape on a slide (from 0), as the CLI writes it.</summary>
+    public static string At(string path, int slideIndex, string shapeName) => $"slide/{slideIndex + 1}/shape/{IdOf(path, slideIndex, shapeName)}";
 
     /// <summary>
     /// One slide with three shapes, all holding the word "frame" where they can: Label, an auto shape with
@@ -70,7 +166,7 @@ internal static class Deck
         }
 
         File.Delete(draft);
-        RemoveTextBody(path, "Bare");
+        ChangeShape(path, "Bare", shape => shape.Element(P + "txBody")!.Remove());
         return path;
     }
 
@@ -102,28 +198,18 @@ internal static class Deck
         return path;
     }
 
-    /// <summary>
-    /// Removes the text body of the named auto shape from the package, which leaves an auto shape without
-    /// a text frame; the engine's API cannot take a text frame away.
-    /// </summary>
-    public static void RemoveTextBody(string path, string shapeName) =>
-        ChangeShape(path, shapeName, shape => shape.Element(P + "txBody")!.Remove());
-
-    private const int EmuPerPoint = 12700;
-    private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
-    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    public const int EmuPerPoint = 12700;
+    public static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
+    public static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    public static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    public static readonly XNamespace Rels = "http://schemas.openxmlformats.org/package/2006/relationships";
+    public static readonly XNamespace Types = "http://schemas.openxmlformats.org/package/2006/content-types";
 
     /// <summary>Changes the auto shape of this name in whichever slide part holds it.</summary>
     private static void ChangeShape(string path, string shapeName, Action<XElement> change)
     {
-        string[] slides;
-        using (ZipArchive zip = ZipFile.OpenRead(path))
-        {
-            slides = [.. zip.Entries.Select(entry => entry.FullName)
-                .Where(name => name.StartsWith("ppt/slides/slide", StringComparison.Ordinal) && name.EndsWith(".xml", StringComparison.Ordinal))];
-        }
-
-        foreach (string slide in slides)
+        foreach (string slide in PartNames(path).Where(name => name.StartsWith("ppt/slides/slide", StringComparison.Ordinal)
+            && name.EndsWith(".xml", StringComparison.Ordinal)))
         {
             bool found = false;
             ChangePart(path, slide, part =>
@@ -145,7 +231,20 @@ internal static class Deck
         throw new ArgumentException($"no auto shape {shapeName} in {path}");
     }
 
-    private static void ChangePart(string path, string partName, Action<XDocument> change)
+    public static string[] PartNames(string path)
+    {
+        using ZipArchive zip = ZipFile.OpenRead(path);
+        return [.. zip.Entries.Select(entry => entry.FullName)];
+    }
+
+    public static XDocument ReadPart(string path, string partName)
+    {
+        using ZipArchive zip = ZipFile.OpenRead(path);
+        using Stream stream = zip.GetEntry(partName)!.Open();
+        return XDocument.Load(stream);
+    }
+
+    public static void ChangePart(string path, string partName, Action<XDocument> change)
     {
         using ZipArchive zip = ZipFile.Open(path, ZipArchiveMode.Update);
         ZipArchiveEntry entry = zip.GetEntry(partName)!;
@@ -163,6 +262,77 @@ internal static class Deck
         part.Save(writer);
     }
 
+    /// <summary>Puts a part into the package with a default content type for its extension.</summary>
+    public static void AddPart(string path, string partName, byte[] bytes, string contentType)
+    {
+        using (ZipArchive zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            using Stream stream = zip.CreateEntry(partName).Open();
+            stream.Write(bytes);
+        }
+
+        ChangePart(path, "[Content_Types].xml", types => types.Root!.AddFirst(
+            new XElement(Types + "Default", new XAttribute("Extension", Path.GetExtension(partName).TrimStart('.')), new XAttribute("ContentType", contentType))));
+    }
+
+    /// <summary>Adds a relationship to the relationships part of <paramref name="partName"/> and returns its id.</summary>
+    public static string AddRelationship(string path, string partName, string type, string target, bool external)
+    {
+        string rels = $"{Path.GetDirectoryName(partName)!.Replace('\\', '/')}/_rels/{Path.GetFileName(partName)}.rels";
+        string id = "rIdTest" + Guid.NewGuid().ToString("N")[..8];
+        ChangePart(path, rels, document => document.Root!.Add(new XElement(Rels + "Relationship",
+            new XAttribute("Id", id), new XAttribute("Type", type), new XAttribute("Target", target),
+            external ? new XAttribute("TargetMode", "External") : null)));
+        return id;
+    }
+
+    /// <summary>
+    /// Every internal relationship of the package whose target part is missing, as "source -> target".
+    /// </summary>
+    public static string[] DanglingRelationships(string path)
+    {
+        HashSet<string> parts = [.. PartNames(path)];
+        var dangling = new List<string>();
+        foreach (string rels in parts.Where(name => name.EndsWith(".rels", StringComparison.Ordinal)))
+        {
+            string sourceDirectory = rels[..rels.IndexOf("_rels/", StringComparison.Ordinal)];
+            foreach (XElement relationship in ReadPart(path, rels).Root!.Elements(Rels + "Relationship"))
+            {
+                if ((string?)relationship.Attribute("TargetMode") == "External")
+                {
+                    continue;
+                }
+
+                string target = (string)relationship.Attribute("Target")!;
+                string resolved = target.StartsWith('/') ? target[1..] : Normalize(sourceDirectory + target);
+                if (!parts.Contains(resolved))
+                {
+                    dangling.Add($"{rels} -> {target}");
+                }
+            }
+        }
+
+        return [.. dangling];
+    }
+
+    private static string Normalize(string path)
+    {
+        var segments = new List<string>();
+        foreach (string segment in path.Split('/'))
+        {
+            if (segment == "..")
+            {
+                segments.RemoveAt(segments.Count - 1);
+            }
+            else if (segment is not ("." or ""))
+            {
+                segments.Add(segment);
+            }
+        }
+
+        return string.Join('/', segments);
+    }
+
     // Pictures resolve only after Presentation.Images has been touched once (sdk-survey, Slides trap 11).
     public static Presentation Open(string path)
     {
@@ -175,8 +345,10 @@ internal static class Deck
 
     public static IShape Shape(ISlide slide, int id) => Shapes(slide).Single(shape => shape.UniqueId == id);
 
+    public static IShape Named(ISlide slide, string name) => Shapes(slide).Single(shape => shape.Name == name);
+
     public static int IdOf(Presentation presentation, int slideIndex, string shapeName) =>
-        Shapes(presentation.Slides[slideIndex]).Single(shape => shape.Name == shapeName).UniqueId;
+        Named(presentation.Slides[slideIndex], shapeName).UniqueId;
 
     public static string? TextOf(IShape shape) => (shape as IAutoShape)?.TextFrame?.Text;
 
@@ -184,15 +356,9 @@ internal static class Deck
     /// The content type of the package's main part. The engine reports every one of the three formats
     /// as Pptx once opened (sdk-survey, Slides trap 12), so only the package tells them apart.
     /// </summary>
-    public static string MainContentType(string path)
-    {
-        using ZipArchive zip = ZipFile.OpenRead(path);
-        using Stream stream = zip.GetEntry("[Content_Types].xml")!.Open();
-        XNamespace types = "http://schemas.openxmlformats.org/package/2006/content-types";
-        return XDocument.Load(stream).Root!.Elements(types + "Override")
-            .Single(part => (string?)part.Attribute("PartName") == "/ppt/presentation.xml")
-            .Attribute("ContentType")!.Value;
-    }
+    public static string MainContentType(string path) => ReadPart(path, "[Content_Types].xml").Root!.Elements(Types + "Override")
+        .Single(part => (string?)part.Attribute("PartName") == "/ppt/presentation.xml")
+        .Attribute("ContentType")!.Value;
 
     public const string PptxType = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
     public const string PpsxType = "application/vnd.openxmlformats-officedocument.presentationml.slideshow.main+xml";

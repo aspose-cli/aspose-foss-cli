@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Aspose.Foss.Cli\Aspose.Foss.Cli.csproj" />
     <ProjectReference Include="..\..\src\Aspose.Foss.Cli.Slides\Aspose.Foss.Cli.Slides.csproj" />
     <ProjectReference Include="..\Aspose.Foss.Cli.TestKit\Aspose.Foss.Cli.TestKit.csproj" />
   </ItemGroup>
