@@ -1,3 +1,149 @@
-# pdf
+# PDF files: `aspose-foss pdf`
 
-To be written in M3.
+This page holds what is special to `.pdf` files. The rules for every product are in `SKILL.md`. The examples run from top to bottom in one directory. Save each JSON block under the name that the command after it gives to `--ops`.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `read`, `search` | Lists objects with their rows; finds text, with its page and rectangle |
+| `create`, `edit` | Makes a new file; writes a changed copy of a file |
+| `merge`, `split` | Joins files in the order given; writes one file for each `--pages` list |
+| `render` | One PNG or JPEG picture for each page, so that you can look at it |
+| `convert` | To `pdf`, `html`, `txt`, `tiff`, `pdfa-1b`, `pdfa-2b` or `pdfa-3b` with `--out`; to `md` or `svg` with `--out-dir`. Also a `.txt` file to `pdf` |
+| `extract` | Page images, attachments or form data, as files |
+| `sign`, `validate` | Adds a digital signature; checks a file against PDF/A |
+
+## Objects
+
+| Address | Object | Changes |
+|---|---|---|
+| `document` | The file: page count, title, author | set |
+| `page/1` | A page: size, `rotation`, `text` | set `rotation`, add, delete |
+| `page/1/annotation/1` | A note, link or highlight | set, delete, add `link` |
+| `field/applicant` | A form field by its full name, such as `field/person.name` | set `value`, `checked`, `readOnly` |
+| `bookmark/1`, `bookmark/1/bookmark/1` | A bookmark, and one below it | set, add, delete |
+| `signature/Signature1` | A digital signature | read only |
+| `attachment/1` | An embedded file | read only; `extract` writes it |
+
+Actions write on pages (`stamp_text`, `stamp_image`), append another file's pages (`insert_pages`), turn fields into page content (`flatten_form`), remove content (`redact_area`), and `encrypt` or `decrypt`. Positions on a page are points from its lower left corner; an A4 page is 595 wide and 842 high. A rectangle is `"left bottom right top"`.
+
+## Read and search
+
+`form.pdf` is a form of one page with the line "Application form", the text field `applicant`, the check box `approved` and the drop-down `city` (options Berlin and Paris).
+
+```sh
+aspose-foss pdf read form.pdf
+aspose-foss pdf read form.pdf --kind field
+aspose-foss pdf search form.pdf --pattern "application"
+```
+
+- The text of a page is its row `text`. The value of a field is not in it: read `field/…`.
+- A page with an empty `text` is usually a scan. `render` it and look at the picture.
+
+## Create
+
+A new file has no pages: add them first. `logo.png` is any picture.
+
+```json
+{"ops": [
+  {"add": "page", "in": "document"},
+  {"add": "page", "in": "document"},
+  {"do": "stamp_text", "args": {"page": "page/1", "text": "Annual report", "x": 72, "y": 760, "fontSize": 24}},
+  {"do": "stamp_text", "args": {"page": "page/1", "text": "Account 4711", "x": 72, "y": 700, "fontSize": 12}},
+  {"do": "stamp_text", "args": {"page": "page/2", "text": "- 2 -", "horizontalAlignment": "Center", "y": 20}},
+  {"do": "stamp_image", "args": {"page": "page/1", "image": "logo.png", "x": 460, "y": 750}},
+  {"add": "bookmark", "in": "document", "args": {"title": "Start", "page": "page/1"}},
+  {"set": "document", "props": {"title": "Annual report"}}
+]}
+```
+
+```sh
+aspose-foss pdf create --ops report.json --out report.pdf
+aspose-foss pdf render report.pdf --to png --pages "1-2" --out-dir report-pictures
+```
+
+`stamp_text` does not wrap: a long line runs off the page. For running text, write a `.txt` file and convert it; that wraps lines and adds pages.
+
+```sh
+aspose-foss pdf convert report.pdf --to txt --out report.txt
+aspose-foss pdf convert report.txt --to pdf --out from-text.pdf
+```
+
+## Edit
+
+Fill a form. A check box takes `checked`; a drop-down or a radio group takes one of its options as `value`.
+
+```json
+{"ops": [
+  {"set": "field/applicant", "props": {"value": "Li Lei"}},
+  {"set": "field/approved", "props": {"checked": true}},
+  {"set": "field/city", "props": {"value": "Paris"}}
+]}
+```
+
+```sh
+aspose-foss pdf edit form.pdf --ops fill.json --out filled.pdf
+```
+
+Remove content for good (redact). Flatten the form first, in the same batch. The rectangle here is the `rect` of `field/applicant`. Then search the output: there must be no hit.
+
+```json
+{"ops": [
+  {"do": "flatten_form"},
+  {"do": "redact_area", "args": {"page": "page/1", "rect": "72 660 272 680"}}
+]}
+```
+
+```sh
+aspose-foss pdf edit filled.pdf --ops redact.json --out redacted.pdf
+aspose-foss pdf search redacted.pdf --pattern "Li Lei"
+```
+
+Replace text on a page: search for it, redact the `rect` of the hit in white, and stamp the new text there. Here the same batch also protects the file. The variable `PDF_PASSWORD` holds the password.
+
+```json
+{"ops": [
+  {"do": "redact_area", "args": {"page": "page/1", "rect": "72 700 145.38 713.2", "color": "#FFFFFF"}},
+  {"do": "stamp_text", "args": {"page": "page/1", "text": "Account 5822", "x": 72, "y": 700, "fontSize": 12}},
+  {"do": "encrypt", "args": {"passwordEnv": "PDF_PASSWORD"}}
+]}
+```
+
+```sh
+aspose-foss pdf search report.pdf --pattern "Account 4711"
+aspose-foss pdf edit report.pdf --ops replace.json --out locked.pdf
+aspose-foss pdf read locked.pdf --password-env PDF_PASSWORD --kind page
+```
+
+## Other commands
+
+Pages cannot be moved. To reorder them, split into parts and merge the parts in the new order. `signer.pfx` is a certificate with its key, and `PFX_PASSWORD` holds its password.
+
+```sh
+aspose-foss pdf merge report.pdf filled.pdf --out merged.pdf
+aspose-foss pdf split merged.pdf --pages 3 --pages "1-2" --out-dir parts
+aspose-foss pdf merge parts/part-1.pdf parts/part-2.pdf --out reordered.pdf
+aspose-foss pdf extract filled.pdf --what form-json --out-dir form-data
+aspose-foss pdf convert report.pdf --to pdfa-2b --out archive.pdf
+aspose-foss pdf validate archive.pdf --profile pdfa-2b
+aspose-foss pdf sign archive.pdf --certificate signer.pfx --certificate-password-env PFX_PASSWORD --rect "72 72 272 122" --out signed.pdf
+aspose-foss pdf read signed.pdf --kind signature
+```
+
+## Limits
+
+- **A form blocks redaction.** Put `flatten_form` before `redact_area` in the batch. The output has no form any more: keep the original.
+- **On a rotated page a hit's `rect` is the wrong place to redact**, and the text stays. When `rotation` is not `None`, set it to `None` in one edit, search that output for the `rect`, then redact and set the rotation back in a second edit.
+- **Deleting is not erasing.** The text of a deleted annotation or bookmark stays in the file, and so does a deleted page that a bookmark or link leads to. Redact first, then delete; a whole page is `"0 0 <width> <height>"`. Before you delete a bookmark, set its `title` to something else. A part from `split` can still hold images of other pages.
+- **`redact_area` clears one area of one page.** The title, bookmarks, attachments and other pages keep their text. Search the output.
+- **Only `sign` keeps signatures valid.** `edit`, `merge`, `split` and `convert --to pdf` write the file anew, and its signatures do not hold in the output (warning `SIGNATURES_INVALIDATED`). Ask the user before you change a signed file. Fill, redact and convert first, sign last. A signed file cannot be converted to PDF/A.
+- `valid` on a signature says that the signed content is unchanged. It does not say that the signer can be trusted.
+- **Text the system has no font for is lost, with exit code 0.** This happens to Chinese, Japanese or Korean text on a Linux system without such a font. `add_text` and a converted `.txt` store `?`: read the page's `text`. A stamp or a filled field reads back correctly but is drawn blank: `render` the page and look. If text is missing, ask the user to install a font.
+- Use `stamp_text` rather than `add_text`, which has no font size or color. Text already on a page cannot be edited, only redacted and stamped again.
+- A drop-down or list takes only Western European (Latin-1) text. Fields cannot be added or deleted. For a field inside another field, use `flatten_form`, not `flatten_field`.
+- When a form lists no fields, it can be an XFA form: `extract --what form-json` gives its data, but it cannot be filled.
+- Add at most one `link` to a page in one batch, after any flatten, redact and delete. Put the next link for that page into another `edit`. Other annotations cannot be added.
+- New and inserted pages go to the end. `split` drops the title and the bookmarks, and `merge` keeps only those of its first file: set them again. After deleting a page, delete the bookmarks that have lost their `page`.
+- `merge` takes no password: write an open copy with the action `decrypt` first. Parts from `split` keep the password. `convert` writes files without a password, except `--to pdf`.
+- Not possible: Word, Excel or PowerPoint files in or out; HTML, Markdown or SVG in; text recognition in scans; table extraction (read the page's `text`); adding attachments. Tell the user.
