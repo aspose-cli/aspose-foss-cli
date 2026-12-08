@@ -1,4 +1,3 @@
-using System.Globalization;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
 using Aspose.Pdf.Text;
@@ -20,11 +19,6 @@ internal static class PageText
     {
         var absorber = new TextFragmentAbsorber(query.Text, new TextSearchOptions(query.Regex) { CaseSensitive = query.MatchCase });
         page.Accept(absorber);
-        return [.. absorber.TextFragments.Select(static fragment => new Match(fragment.Text, Rect: Corners(fragment.Rectangle)))];
+        return [.. absorber.TextFragments.Select(static fragment => new Match(fragment.Text, Rect: PdfValues.Corners(fragment.Rectangle)))];
     }
-
-    /// <summary>Written "left bottom right top", in points.</summary>
-    private static string? Corners(Rectangle? rectangle) => rectangle is null
-        ? null
-        : string.Create(CultureInfo.InvariantCulture, $"{rectangle.LLX} {rectangle.LLY} {rectangle.URX} {rectangle.URY}");
 }
