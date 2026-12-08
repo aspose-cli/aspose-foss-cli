@@ -36,9 +36,11 @@ public class ExtractTests
             ("../../y.sh", "hostile too\n"u8.ToArray()),
             ("report.t-x", "odd extension\n"u8.ToArray()),
             ("empty.bin", []),
+            ("long." + new string('a', 11), "long extension\n"u8.ToArray()),
+            ("ten." + new string('b', 10), "ten letters\n"u8.ToArray()),
         ];
-        // Only an extension of ASCII letters and digits is kept.
-        string[] expected = ["attachment-1.txt", "attachment-2.exe", "attachment-3.sh", "attachment-4", "attachment-5.bin"];
+        // Only an extension of 1 to 10 ASCII letters and digits is kept.
+        string[] expected = ["attachment-1.txt", "attachment-2.exe", "attachment-3.sh", "attachment-4", "attachment-5.bin", "attachment-6", "attachment-7.bbbbbbbbbb"];
         string input = Samples.Attachments(workspace.PathOf("in.pdf"), attached);
         string target = Path.Combine(workspace.PathOf("deep"), "attachments");
         Assert.Equal(

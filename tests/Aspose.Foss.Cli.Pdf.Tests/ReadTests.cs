@@ -40,7 +40,7 @@ public class ReadTests
               {"at": "page/2/annotation/1", "kind": "annotation", "props": {"type": "Highlight", "rect": "72 680 200 700", "contents": "", "author": ""}},
               {"at": "field/name", "kind": "field", "props": {"type": "TextBoxField", "value": "Ann", "readOnly": false, "required": false, "page": 1, "rect": "72 500 272 520"}},
               {"at": "field/agree", "kind": "field", "props": {"type": "CheckboxField", "value": "", "readOnly": false, "required": false, "page": 1, "rect": "72 460 92 480", "checked": false}},
-              {"at": "field/color", "kind": "field", "props": {"type": "ComboBoxField", "selection": "Green", "readOnly": false, "required": false, "page": 1, "rect": "72 420 272 440", "options": ["Red", "Green", "Blue"]}},
+              {"at": "field/color", "kind": "field", "props": {"type": "ComboBoxField", "value": "Green", "readOnly": false, "required": false, "page": 1, "rect": "72 420 272 440", "options": ["Red", "Green", "Blue"]}},
               {"at": "bookmark/1", "kind": "bookmark", "props": {"title": "Chapter 1", "page": 1}},
               {"at": "bookmark/1/bookmark/1", "kind": "bookmark", "props": {"title": "Section 1.1", "page": 2}},
               {"at": "bookmark/2", "kind": "bookmark", "props": {"title": "Chapter 2", "page": 2}},

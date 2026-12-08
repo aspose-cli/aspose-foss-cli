@@ -53,6 +53,25 @@ public class StampTests
         Assert.Equal("page/1", (string?)report["at"]);
     }
 
+    [Theory]
+    [InlineData("missing.png", "FILE_NOT_FOUND", 3)]
+    [InlineData("mark.gif", "FORMAT_UNSUPPORTED", 6)]
+    public void An_image_that_cannot_be_taken_is_refused_naming_the_op_and_writes_nothing(string name, string code, int exitCode)
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
+        Engine.Png(workspace.PathOf("mark.gif"), 4, 4);
+        string output = workspace.PathOf("out.pdf");
+        string ops = $$$"""
+            {"ops": [{"set": "document", "props": {"title": "T"}}, {"do": "stamp_image", "args": {"page": "page/1", "image": {{{Cli.Json(workspace.PathOf(name))}}}}}]}
+            """;
+
+        JsonObject error = Cli.Failure(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output), code, exitCode);
+
+        Assert.Equal(1, (int)error["details"]!["index"]!);
+        Assert.False(File.Exists(output));
+    }
+
     private static JsonObject Edit(string input, string output, string ops) =>
         Cli.Success(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output));
 }

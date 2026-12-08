@@ -60,6 +60,14 @@ internal static class Samples
         return pdf.Object(1, $"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [{string.Join(' ', names)}] >> >> >>").Save(path);
     }
 
+    /// <summary>One page with a drop-down "city" offering "Paris" and "東京", the second written in UTF-16, which the engine's API would store as question marks.</summary>
+    public static string CityDropDown(string path) => new RawPdf()
+        .Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >> >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [4 0 R] >>")
+        .Object(4, $"<< /Type /Annot /Subtype /Widget /FT /Ch /Ff 131072 /T (city) /Rect [72 420 272 440] /P 3 0 R /DA (/Helv 12 Tf 0 g) /Opt [(Paris) <FEFF{Convert.ToHexString(System.Text.Encoding.BigEndianUnicode.GetBytes("東京"))}>] /V (Paris) >>")
+        .Save(path);
+
     public const string SecretText = "TOPSECRET-4711";
 
     /// <summary>One page with the secret line at 72, 700 and a public line at 72, 600, in a standard font and an uncompressed stream.</summary>

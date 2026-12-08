@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
 using Aspose.Pdf;
 using Aspose.Pdf.Forms;
+using Aspose.Pdf.Text;
 
 namespace Aspose.Foss.Cli.Pdf.Tests;
 
@@ -25,7 +26,7 @@ public class FormTests
     }
 
     [Fact]
-    public void Setting_the_value_of_a_drop_down_selects_that_option()
+    public void Setting_a_drop_down_to_one_of_its_options_selects_it_and_its_control_shows_it()
     {
         using var workspace = new Workspace();
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
@@ -33,9 +34,92 @@ public class FormTests
 
         JsonObject report = Assert.Single(Cli.Objects(Edit(input, output, """{"ops": [{"set": "field/color", "props": {"value": "Blue"}}]}""")["ops"]));
 
+        Assert.Equal("Blue", (string?)report["now"]!["value"]);
         using Document saved = Engine.Open(output);
         Assert.Equal("Blue", saved.Form.FindByName("color")!.Value);
-        Assert.Equal("Blue", (string?)report["now"]!["selection"]);
+        // Flattening draws each control's appearance as page content, so the page text is what it shows.
+        saved.Form.Flatten();
+        var absorber = new TextAbsorber();
+        saved.Pages[1].Accept(absorber);
+        Assert.Contains("Blue", absorber.Text);
+        Assert.DoesNotContain("Green", absorber.Text);
+    }
+
+    [Fact]
+    public void A_value_that_is_not_one_of_a_drop_downs_options_is_OPS_INVALID_naming_them_and_writes_nothing()
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Rich(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+
+        JsonObject error = Cli.Failure(
+            Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "field/color", "props": {"value": "Purple"}}]}""", "--out", output),
+            "OPS_INVALID",
+            4);
+
+        Assert.Equal("Purple", (string?)error["details"]!["requested"]);
+        Assert.Equal(["Red", "Green", "Blue"], Cli.Strings(error["details"]!["available"]));
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void An_editable_drop_down_takes_any_text()
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Alpha")], also: document =>
+            document.Form.Add(DropDown(document.Pages[1], "size", editable: true, "Small", "Large"), 1));
+        string output = workspace.PathOf("out.pdf");
+
+        Edit(input, output, """{"ops": [{"set": "field/size", "props": {"value": "Medium"}}]}""");
+
+        using Document saved = Engine.Open(output);
+        Assert.Equal("Medium", saved.Form.FindByName("size")!.Value);
+    }
+
+    [Fact]
+    public void An_option_that_Latin_1_cannot_write_is_FEATURE_UNSUPPORTED_and_writes_nothing()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.CityDropDown(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+        JsonObject city = Cli.Success(Cli.Run("pdf", "read", input, "--at", "field/city"))["objects"]![0]!["props"]!.AsObject();
+        Assert.Equal(["Paris", "東京"], Cli.Strings(city["options"]));
+
+        Cli.Failure(
+            Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "field/city", "props": {"value": "東京"}}]}""", "--out", output),
+            "FEATURE_UNSUPPORTED",
+            6);
+
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void A_field_whose_control_is_on_no_page_reads_without_a_page()
+    {
+        using var workspace = new Workspace();
+        // The engine's FormFieldBuilder leaves the control where the engine finds no page for it.
+        string input = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Alpha")], also: document =>
+            new FormFieldBuilder(document).AddTextField(document.Pages[1], "loose", new Rectangle(72, 500, 272, 520), "x"));
+        using (Document document = Engine.Open(input))
+        {
+            Assert.Equal(-1, document.Form.FindByName("loose")!.PageIndex);
+        }
+
+        JsonObject props = Cli.Success(Cli.Run("pdf", "read", input, "--at", "field/loose"))["objects"]![0]!["props"]!.AsObject();
+
+        Assert.False(props.ContainsKey("page"), props.ToJsonString());
+        Assert.Equal("x", (string?)props["value"]);
+    }
+
+    private static ComboBoxField DropDown(Page page, string name, bool editable, params string[] options)
+    {
+        var field = new ComboBoxField(page, new Rectangle(72, 420, 272, 440)) { PartialName = name, Editable = editable };
+        foreach (string option in options)
+        {
+            field.AddOption(option);
+        }
+
+        return field;
     }
 
     [Fact]
