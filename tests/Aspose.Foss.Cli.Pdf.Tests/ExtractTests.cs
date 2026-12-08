@@ -57,6 +57,20 @@ public class ExtractTests
     }
 
     [Fact]
+    public void An_attachments_extension_comes_from_the_name_read_shows()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.Attachments(workspace.PathOf("in.pdf"), [("archive.BIN", "", "zipped\n"u8.ToArray())]);
+        string target = workspace.PathOf("out");
+
+        string name = (string)Cli.Success(Cli.Run("pdf", "read", input, "--at", "attachment/1"))["objects"]![0]!["props"]!["name"]!;
+        JsonObject result = Extract(input, "attachments", target);
+
+        Assert.Equal("archive.BIN", name);
+        Assert.Equal([("attachment-1.BIN", "attachment/1")], Items(result));
+    }
+
+    [Fact]
     public void Form_json_is_the_engines_export_of_every_field_with_its_value()
     {
         using var workspace = new Workspace();

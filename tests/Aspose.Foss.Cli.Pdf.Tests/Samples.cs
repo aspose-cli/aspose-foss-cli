@@ -41,7 +41,11 @@ internal static class Samples
     /// One page and these embedded files, named exactly as given: the engine's own API would strip a
     /// path from a name, and a test needs names that try to escape the output directory.
     /// </summary>
-    public static string Attachments(string path, params (string Name, byte[] Bytes)[] files)
+    public static string Attachments(string path, params (string Name, byte[] Bytes)[] files) =>
+        Attachments(path, [.. files.Select(file => (file.Name, file.Name, file.Bytes))]);
+
+    /// <summary>Embedded files whose plain name (<c>/F</c>) and Unicode name (<c>/UF</c>) are given apart.</summary>
+    public static string Attachments(string path, (string Plain, string Unicode, byte[] Bytes)[] files)
     {
         var pdf = new RawPdf()
             .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
@@ -49,9 +53,9 @@ internal static class Samples
         var names = new List<string>();
         for (int index = 0; index < files.Length; index++)
         {
-            (string name, byte[] bytes) = files[index];
+            (string plain, string unicode, byte[] bytes) = files[index];
             int spec = 10 + (2 * index);
-            pdf.Object(spec, $"<< /Type /Filespec /F {RawPdf.Literal(name)} /UF {RawPdf.Literal(name)} /EF << /F {spec + 1} 0 R >> >>")
+            pdf.Object(spec, $"<< /Type /Filespec /F {RawPdf.Literal(plain)} /UF {RawPdf.Literal(unicode)} /EF << /F {spec + 1} 0 R >> >>")
                 .Stream(spec + 1, $"/Type /EmbeddedFile /Params << /Size {bytes.Length} >>", bytes);
             // Keys in file order, so that the name tree lists the files in the order given.
             names.Add($"({index:D3}) {spec} 0 R");
@@ -59,6 +63,54 @@ internal static class Samples
 
         return pdf.Object(1, $"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [{string.Join(' ', names)}] >> >> >>").Save(path);
     }
+
+    private const string FormResources = "/DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>";
+
+    /// <summary>
+    /// One page of fields as real files hold them: "name" (value "Ann"), a field with no /T and one
+    /// with an empty /T, "parent" holding the text field "child" (value "Kid"), and the radio group
+    /// "size" with two buttons.
+    /// </summary>
+    public static string Fields(string path) => new RawPdf()
+        .Object(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R 11 0 R 12 0 R 13 0 R 15 0 R] {FormResources} >> >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {Font} >> /Contents 4 0 R /Annots [10 0 R 11 0 R 12 0 R 14 0 R 16 0 R 17 0 R] >>")
+        .Stream(4, "", "BT /F1 12 Tf 72 750 Td (Form page) Tj ET")
+        .Object(10, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ann) /Rect [72 700 272 720] /P 3 0 R /DA (/Helv 12 Tf 0 g) >>")
+        .Object(11, "<< /Type /Annot /Subtype /Widget /FT /Tx /V (Nameless) /Rect [72 650 272 670] /P 3 0 R /DA (/Helv 12 Tf 0 g) >>")
+        .Object(12, "<< /Type /Annot /Subtype /Widget /FT /Tx /T () /V (Empty name) /Rect [72 600 272 620] /P 3 0 R /DA (/Helv 12 Tf 0 g) >>")
+        .Object(13, "<< /T (parent) /Kids [14 0 R] >>")
+        .Object(14, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (child) /V (Kid) /Parent 13 0 R /Rect [72 550 272 570] /P 3 0 R /DA (/Helv 12 Tf 0 g) >>")
+        .Object(15, "<< /FT /Btn /Ff 49152 /T (size) /V /S /Kids [16 0 R 17 0 R] >>")
+        .Object(16, "<< /Type /Annot /Subtype /Widget /Parent 15 0 R /AS /S /Rect [72 500 92 520] /P 3 0 R /AP << /N << /S 18 0 R /Off 18 0 R >> >> >>")
+        .Object(17, "<< /Type /Annot /Subtype /Widget /Parent 15 0 R /AS /Off /Rect [100 500 120 520] /P 3 0 R /AP << /N << /L 18 0 R /Off 18 0 R >> >> >>")
+        .Stream(18, "/Type /XObject /Subtype /Form /BBox [0 0 20 20]", "")
+        .Save(path);
+
+    /// <summary>One page with a note that has a pop-up, and a link after them.</summary>
+    public static string NoteWithPopup(string path) => new RawPdf()
+        .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [4 0 R 5 0 R 6 0 R] >>")
+        .Object(4, "<< /Type /Annot /Subtype /Text /Rect [400 700 420 720] /Contents (Note one) /T (Reviewer) /Popup 5 0 R >>")
+        .Object(5, "<< /Type /Annot /Subtype /Popup /Rect [420 600 560 700] /Parent 4 0 R >>")
+        .Object(6, "<< /Type /Annot /Subtype /Link /Rect [72 600 200 620] /A << /S /URI /URI (https://example.invalid/) >> >>")
+        .Save(path);
+
+    /// <summary>
+    /// Page 1 draws the noise picture; page 2 has an empty content stream; both pages share one
+    /// resource dictionary that holds the picture.
+    /// </summary>
+    public static string BlankBesideNoise(string path) => new RawPdf()
+        .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+        .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources 5 0 R /Contents 6 0 R >>")
+        .Object(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources 5 0 R /Contents 7 0 R >>")
+        .Object(5, "<< /XObject << /Im1 8 0 R >> >>")
+        .Stream(6, "", "q 300 0 0 300 72 400 cm /Im1 Do Q")
+        .Stream(7, "", "")
+        .Stream(8, "/Type /XObject /Subtype /Image /Width 300 /Height 300 /ColorSpace /DeviceRGB /BitsPerComponent 8", NoiseData)
+        .Save(path);
 
     /// <summary>One page with a drop-down "city" offering "Paris" and "東京", the second written in UTF-16, which the engine's API would store as question marks.</summary>
     public static string CityDropDown(string path) => new RawPdf()

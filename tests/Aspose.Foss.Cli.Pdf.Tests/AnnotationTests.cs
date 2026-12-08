@@ -88,6 +88,19 @@ public class AnnotationTests
     }
 
     [Fact]
+    public void Deleting_a_note_removes_its_pop_up_with_it()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.NoteWithPopup(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+
+        Edit(input, output, """{"ops": [{"delete": "page/1/annotation/1"}]}""");
+
+        using Document saved = Engine.Open(output);
+        Assert.IsType<LinkAnnotation>(Assert.Single(saved.Pages[1].Annotations));
+    }
+
+    [Fact]
     public void A_change_to_an_annotation_on_another_page_does_not_order_an_add()
     {
         using var workspace = new Workspace();

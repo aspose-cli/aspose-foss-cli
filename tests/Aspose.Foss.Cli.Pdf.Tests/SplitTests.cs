@@ -29,7 +29,7 @@ public class SplitTests
     }
 
     [Fact]
-    public void A_part_leaves_out_a_picture_that_only_an_unselected_page_shows()
+    public void In_the_ordinary_case_a_part_leaves_out_a_picture_that_only_an_unselected_page_shows()
     {
         using var workspace = new Workspace();
         string input = Samples.Noise(workspace.PathOf("in.pdf"));
@@ -46,6 +46,22 @@ public class SplitTests
         Assert.DoesNotContain(RawPdf.Streams(textOnly), stream => RawPdf.IndexOf(stream, sample) >= 0);
         Assert.Equal([0], Engine.PicturesPerPage(textOnly));
         Assert.Equal([1], Engine.PicturesPerPage(withPicture));
+    }
+
+    // The contract names this case as one where the engine may keep the other page's picture in the
+    // file; what a part must still do is show only its page. A future engine that prunes it changes nothing here.
+    [Fact]
+    public void A_blank_page_sharing_resources_with_a_picture_page_splits_into_a_part_that_shows_only_the_blank_page()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.BlankBesideNoise(workspace.PathOf("in.pdf"));
+        string parts = workspace.PathOf("parts");
+
+        Cli.Success(Cli.Run("pdf", "split", input, "--pages", "2", "--out-dir", parts));
+
+        string part = Path.Combine(parts, "part-1.pdf");
+        Assert.Equal([""], Engine.PageTexts(part));
+        Assert.Equal([0], Engine.PicturesPerPage(part));
     }
 
     [Fact]

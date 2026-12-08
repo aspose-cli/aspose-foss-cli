@@ -91,6 +91,19 @@ public sealed class SignTests : IDisposable
     }
 
     [Fact]
+    public void Flattening_away_the_signature_field_still_warns_SIGNATURES_INVALIDATED()
+    {
+        string signed = workspace.PathOf("signed.pdf");
+        string flat = workspace.PathOf("flat.pdf");
+        Cli.Success(Sign(input, signed, "--rect", "100 100 300 150"));
+
+        JsonObject result = Cli.Success(Cli.Run("pdf", "edit", signed, "--ops", """{"ops": [{"do": "flatten_form"}]}""", "--out", flat));
+
+        Assert.Contains(Cli.Objects(result["warnings"]), item => (string?)item["code"] == "SIGNATURES_INVALIDATED");
+        Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", flat, "--kind", "signature"))["objects"]));
+    }
+
+    [Fact]
     public void An_edit_of_an_unsigned_document_has_no_signature_warning()
     {
         JsonObject result = Cli.Success(Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "document", "props": {"author": "Later"}}]}""", "--out", workspace.PathOf("edited.pdf")));
