@@ -37,15 +37,19 @@ internal static class CommandTree
     {
         Command command = parsed.CommandResult.Command;
         string? stray = StrayOption(parsed, args);
+        bool group = command.Action is null;
         bool runs = parsed.Action == command.Action;
-        if (parsed.Action is not ParseErrorAction && !(runs && stray is not null))
+        if (parsed.Action is not ParseErrorAction && !(runs && (group || stray is not null)))
         {
             return null;
         }
 
-        string message = stray is not null ? $"Unrecognized option '{stray}'." : string.Join(" ", parsed.Errors.Select(error => error.Message));
+        string message = stray is not null ? $"Unrecognized option '{stray}'."
+            : parsed.Errors.Count > 0 ? string.Join(" ", parsed.Errors.Select(error => error.Message))
+            // The parser finds no error in stopping at a group that has no commands.
+            : "Required command was not provided.";
         string? requested = stray ?? parsed.UnmatchedTokens.FirstOrDefault();
-        if (requested is null)
+        if (requested is null && !group)
         {
             return new CliError(ErrorCode.USAGE_ERROR, message);
         }

@@ -7,13 +7,15 @@ namespace Aspose.Foss.Cli.Host;
 internal static class Refusals
 {
     /// <summary>Something undeclared was asked for: the caller learns what was requested and what exists.</summary>
-    public static CliError Undeclared(ErrorCode code, string message, string requested, IEnumerable<string> available)
+    /// <param name="requested">Null when the caller named nothing where a name is needed.</param>
+    public static CliError Undeclared(ErrorCode code, string message, string? requested, IEnumerable<string> available)
     {
         string[] names = [.. available];
         var details = new JsonObject();
         Core.Undeclared.Describe(details, requested, names);
+        string listed = names.Length == 0 ? "none" : string.Join(", ", names.Take(Core.Undeclared.Listed));
         string more = names.Length > Core.Undeclared.Listed ? $" and {names.Length - Core.Undeclared.Listed} more" : "";
-        return new CliError(code, $"{message} Available: {string.Join(", ", names.Take(Core.Undeclared.Listed))}{more}.", details);
+        return new CliError(code, $"{message} Available: {listed}{more}.", details);
     }
 
     /// <summary>The file system said no: the system's own words go in <c>details.os</c>.</summary>
