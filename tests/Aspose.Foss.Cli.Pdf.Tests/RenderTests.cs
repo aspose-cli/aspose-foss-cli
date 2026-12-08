@@ -133,6 +133,20 @@ public class RenderTests
     }
 
     [Theory]
+    [InlineData("5,bad")]
+    [InlineData("bad,5")]
+    public void A_malformed_part_is_OPTION_INVALID_even_beside_a_page_out_of_range(string value)
+    {
+        using var workspace = new Workspace();
+        string file = Engine.Make(workspace.PathOf("in.pdf"), "One", "Two", "Three");
+        string pages = workspace.PathOf("pages");
+
+        Cli.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", value, "--out-dir", pages), "OPTION_INVALID", 2);
+        Assert.False(Directory.Exists(pages));
+        Assert.Empty(Cli.Stages(workspace.Root));
+    }
+
+    [Theory]
     [InlineData("71")]
     [InlineData("601")]
     public void A_dpi_outside_72_to_600_is_OPTION_INVALID(string dpi)
