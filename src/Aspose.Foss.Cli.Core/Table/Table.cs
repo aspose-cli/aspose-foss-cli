@@ -39,7 +39,7 @@ public static class Table
         }
         catch (CliError refused) when (refused.Details?["index"] is null)
         {
-            throw Refusals.OfOperation(refused, reference.Index);
+            throw OperationFailure.Name(refused, reference.Index);
         }
     }
 

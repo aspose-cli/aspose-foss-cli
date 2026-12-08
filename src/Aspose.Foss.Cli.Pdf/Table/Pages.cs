@@ -28,18 +28,7 @@ internal static class Pages
     }
 
     /// <summary>The four rotations a page can have; the engine's enumeration also names a full turn, which it stores as none.</summary>
-    private static ValueKind<Rotation> Rotations { get; } = RotationKind(Rotation.None, Rotation.on90, Rotation.on180, Rotation.on270);
-
-    private static ValueKind<Rotation> RotationKind(params Rotation[] rotations)
-    {
-        string[] names = [.. rotations.Select(static rotation => rotation.ToString())];
-        return new(
-            new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. names.Select(static name => (JsonNode)name)]) },
-            written => written.ValueKind == JsonValueKind.String && names.Contains(written.GetString(), StringComparer.Ordinal)
-                ? Enum.Parse<Rotation>(written.GetString()!)
-                : throw new FormatException($"{written.GetRawText()} is not one of {string.Join(", ", names)}"),
-            static rotation => rotation.ToString());
-    }
+    private static ValueKind<Rotation> Rotations { get; } = ValueKinds.Enum(Rotation.None, Rotation.on90, Rotation.on180, Rotation.on270);
 
     private static Locator<Document, Page> Locator() => new(
         "page",

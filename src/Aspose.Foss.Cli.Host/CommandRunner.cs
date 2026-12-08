@@ -56,11 +56,14 @@ internal static class CommandRunner
         }
         catch (Exception thrown) when (thrown is not CliError)
         {
-            throw product.Translate(thrown) ?? new CliError(ErrorCode.ENGINE_ERROR, thrown.Message, new JsonObject
+            var failed = thrown as OperationFailure;
+            Exception cause = failed?.InnerException ?? thrown;
+            CliError error = product.Translate(cause) ?? new CliError(ErrorCode.ENGINE_ERROR, cause.Message, new JsonObject
             {
-                ["type"] = thrown.GetType().FullName,
-                ["message"] = thrown.Message,
+                ["type"] = cause.GetType().FullName,
+                ["message"] = cause.Message,
             });
+            throw failed is null ? error : OperationFailure.Name(error, failed.Index);
         }
     }
 

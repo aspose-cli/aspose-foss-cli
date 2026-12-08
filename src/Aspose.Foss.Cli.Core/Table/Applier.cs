@@ -56,7 +56,11 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
         }
         catch (CliError raised) when (raised.Details?["index"] is null)
         {
-            throw Refusals.OfOperation(raised, index);
+            throw OperationFailure.Name(raised, index);
+        }
+        catch (Exception thrown) when (thrown is not (CliError or OperationFailure))
+        {
+            throw new OperationFailure(index, thrown);
         }
     }
 
@@ -160,10 +164,10 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
 
     private void Write(Trail trail, IReadOnlyList<Prop> props, int index)
     {
-        // A row of an engine subtype is only known to fit once the object is found.
-        RowEntry[] has = [.. trail.Kind.Rows.Where(row => row.AppliesTo(trail.Item))];
         foreach (Prop prop in props)
         {
+            // Whether a row fits is known once the object is found, and asked again for each row: setting one can take another away.
+            RowEntry[] has = [.. trail.Kind.Rows.Where(row => row.AppliesTo(trail.Item))];
             RowEntry row = has.FirstOrDefault(row => row.Name == prop.Name && row.Write is not null)
                 ?? throw Refusals.Error(ErrorCode.OPS_INVALID, $"this {trail.Kind.Name} has no settable row '{prop.Name}'",
                     index, trail.Address(model.Root), prop.Name, has.Select(static row => row.Name));

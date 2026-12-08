@@ -71,9 +71,14 @@ public static class ValueKinds
         static value => value.IsEmpty ? null : $"#{value.R:X2}{value.G:X2}{value.B:X2}");
 
     /// <summary>An enumeration, written as the engine's member name.</summary>
-    public static ValueKind<TEnum> Enum<TEnum>() where TEnum : struct, Enum
+    public static ValueKind<TEnum> Enum<TEnum>() where TEnum : struct, Enum => Named<TEnum>(System.Enum.GetNames<TEnum>());
+
+    /// <summary>The members of an enumeration an engine call really takes: only these are accepted, and the schema lists only these.</summary>
+    public static ValueKind<TEnum> Enum<TEnum>(TEnum first, params TEnum[] others) where TEnum : struct, Enum =>
+        Named<TEnum>([.. others.Prepend(first).Select(static member => System.Enum.GetName(member)!)]);
+
+    private static ValueKind<TEnum> Named<TEnum>(string[] names) where TEnum : struct, Enum
     {
-        string[] names = System.Enum.GetNames<TEnum>();
         return new(
             new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. names.Select(static name => (JsonNode)name)]) },
             value => value.ValueKind == JsonValueKind.String && names.Contains(value.GetString(), StringComparer.Ordinal)
