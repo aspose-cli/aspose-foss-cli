@@ -85,6 +85,24 @@ public class CommentTests
     }
 
     [Fact]
+    public void A_comment_changed_before_a_delete_of_an_earlier_comment_by_the_same_author_is_refused_naming_the_change()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.Build(workspace.PathOf("deck.pptx"), presentation =>
+        {
+            ISlide slide = Deck.AddSlide(presentation, "Only");
+            ICommentAuthor ann = presentation.CommentAuthors.AddAuthor("Ann", "A");
+            ann.Comments.AddComment("First", slide, new Aspose.Slides.Foss.Drawing.PointF(1, 1), new DateTime(2026, 1, 1));
+            ann.Comments.AddComment("Second", slide, new Aspose.Slides.Foss.Drawing.PointF(2, 2), new DateTime(2026, 1, 2));
+        });
+
+        JsonObject error = Slides.Refused(deck, workspace.PathOf("out.pptx"),
+            """{"ops": [{"set": "slide/1/comment/2", "props": {"text": "Changed"}}, {"delete": "slide/1/comment/1"}]}""", "OPS_INVALID", 4);
+
+        Assert.Equal(0, (int)error["details"]!["index"]!);
+    }
+
+    [Fact]
     public void Comments_added_for_two_authors_of_the_same_name_and_initials_each_report_their_own_text_and_author()
     {
         using var workspace = new Workspace();
