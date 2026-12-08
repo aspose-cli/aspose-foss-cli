@@ -1,7 +1,7 @@
 namespace Aspose.Foss.Cli.Core;
 
 /// <summary>What a product declares about itself. The host derives everything it shows from it.</summary>
-/// <param name="EngineVersion">Read on use, so that running one product loads no other product's engine.</param>
+/// <param name="EngineVersion">Read on use: only <c>schema</c> asks for it.</param>
 /// <param name="Commands">The one list of what the product does. A command that is not listed does not exist.</param>
 /// <param name="Translate">
 /// Names an exception the engine threw, such as a wrong password. Null leaves it an
