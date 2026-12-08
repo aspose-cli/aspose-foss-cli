@@ -49,23 +49,89 @@ public class AnnotationTests
         Assert.False(report.ContainsKey("now"));
     }
 
-    [Theory]
-    [InlineData("""{"add": "link", "in": "page/1", "args": {"rect": "10 10 50 50", "uri": "https://example.invalid/x"}}""")]
-    [InlineData("""{"delete": "page/1/annotation/2"}""")]
-    public void A_change_to_an_annotation_before_an_add_or_delete_on_its_page_is_OPS_INVALID_and_writes_nothing(string rebuild)
+    [Fact]
+    public void Three_links_added_to_one_page_in_one_batch_are_each_reported_at_their_own_place_with_their_own_rows()
     {
         using var workspace = new Workspace();
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
+        JsonObject[] reports = Cli.Objects(Edit(input, output, """
+            {"ops": [
+              {"add": "link", "in": "page/1", "args": {"rect": "10 100 50 120", "uri": "https://example.invalid/a"}},
+              {"add": "link", "in": "page/1", "args": {"rect": "10 200 50 220", "uri": "https://example.invalid/b"}},
+              {"add": "link", "in": "page/1", "args": {"rect": "10 300 50 320", "uri": "https://example.invalid/c"}}
+            ]}
+            """)["ops"]);
+
+        Assert.Equal(
+            [
+                ("page/1/annotation/3", "10 100 50 120", "https://example.invalid/a"),
+                ("page/1/annotation/4", "10 200 50 220", "https://example.invalid/b"),
+                ("page/1/annotation/5", "10 300 50 320", "https://example.invalid/c"),
+            ],
+            reports.Select(report => ((string)report["at"]!, (string)report["now"]!["rect"]!, (string)report["now"]!["uri"]!)));
+        using Document saved = Engine.Open(output);
+        Annotation[] first = Listed(saved.Pages[1]);
+        Assert.IsType<TextAnnotation>(first[0]);
+        Assert.Equal(
+            ["https://example.invalid/page", "https://example.invalid/a", "https://example.invalid/b", "https://example.invalid/c"],
+            first[1..].Select(link => Assert.IsType<GoToURIAction>(Assert.IsType<LinkAnnotation>(link).Action).URI));
+    }
+
+    [Theory]
+    [InlineData("""{"add": "link", "in": "page/1", "args": {"rect": "10 10 50 50", "uri": "https://example.invalid/x"}}""", "page/1/annotation/3")]
+    [InlineData("""{"delete": "page/1/annotation/2"}""", "page/1/annotation/2")]
+    public void A_change_to_an_annotation_before_an_add_or_the_delete_of_a_later_one_is_saved_and_reported_with_its_own_rows(string next, string reported)
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Rich(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+
+        JsonObject[] reports = Cli.Objects(Edit(input, output, $$$"""{"ops": [{"set": "page/1/annotation/1", "props": {"contents": "Changed"}}, {{{next}}}]}""")["ops"]);
+
+        using Document saved = Engine.Open(output);
+        Assert.Equal("Changed", Assert.IsType<TextAnnotation>(Listed(saved.Pages[1])[0]).Contents);
+        Assert.Equal(["page/1/annotation/1", reported], reports.Select(report => (string)report["at"]!));
+        JsonNode expected = JsonNode.Parse("""{"type": "Text", "rect": "400 700 420 720", "contents": "Changed", "author": "Reviewer"}""")!;
+        Assert.True(JsonNode.DeepEquals(expected, reports[0]["now"]), reports[0].ToJsonString());
+    }
+
+    // The area lies over the note, which is annotation 1.
+    [Theory]
+    [InlineData("""{"delete": "page/1/annotation/1"}""")]
+    [InlineData("""{"do": "redact_area", "args": {"page": "page/1", "rect": "70 298 94 322"}}""")]
+    public void A_change_to_an_annotation_before_the_removal_of_one_in_front_of_it_is_OPS_INVALID_naming_the_change_and_writes_nothing(string removal)
+    {
+        using var workspace = new Workspace();
+        string input = Samples.NotesAndLinks(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+
         JsonObject error = Cli.Failure(
-            Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{"set": "page/1/annotation/1", "props": {"contents": "Changed"}}, {{{rebuild}}}]}""", "--out", output),
+            Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{"set": "page/1/annotation/2", "props": {"contents": "Changed"}}, {{{removal}}}]}""", "--out", output),
             "OPS_INVALID",
             4);
 
+        Assert.Equal(0, (int)error["details"]!["index"]!);
+        Assert.Contains("annotation", (string?)error["message"]);
         Assert.False(File.Exists(output));
         Assert.Empty(Cli.Stages(workspace.Root));
-        Assert.Contains("annotation", (string?)error["message"]);
+    }
+
+    [Theory]
+    [InlineData("""{"delete": "page/1/annotation/1"}""")]
+    [InlineData("""{"do": "redact_area", "args": {"page": "page/1", "rect": "70 298 94 322"}}""")]
+    public void A_changed_annotation_that_a_later_op_removes_is_reported_as_deleted(string removal)
+    {
+        using var workspace = new Workspace();
+        string input = Samples.NotesAndLinks(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+
+        JsonObject[] reports = Cli.Objects(Edit(input, output, $$$"""{"ops": [{"set": "page/1/annotation/1", "props": {"contents": "Changed"}}, {{{removal}}}]}""")["ops"]);
+
+        Assert.Equal("""{"at":"page/1/annotation/1"}""", reports[0].ToJsonString());
+        using Document saved = Engine.Open(output);
+        Assert.IsType<LinkAnnotation>(Assert.Single(Listed(saved.Pages[1])));
     }
 
     [Theory]
@@ -101,19 +167,17 @@ public class AnnotationTests
     }
 
     [Fact]
-    public void A_change_to_an_annotation_on_another_page_does_not_order_an_add()
+    public void A_change_to_an_annotation_may_come_before_the_delete_of_one_on_another_page()
     {
         using var workspace = new Workspace();
-        string input = Engine.Rich(workspace.PathOf("in.pdf"));
+        string input = Samples.NotesAndLinks(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        Edit(input, output, """
-            {"ops": [{"set": "page/2/annotation/1", "props": {"contents": "Marked"}}, {"add": "link", "in": "page/1", "args": {"rect": "10 10 50 50", "uri": "https://example.invalid/x"}}]}
-            """);
+        Edit(input, output, """{"ops": [{"set": "page/2/annotation/2", "props": {"contents": "Marked"}}, {"delete": "page/1/annotation/1"}]}""");
 
         using Document saved = Engine.Open(output);
-        Assert.Equal("Marked", Listed(saved.Pages[2])[0].Contents);
-        Assert.IsType<LinkAnnotation>(Listed(saved.Pages[1])[2]);
+        Assert.Equal("Marked", Listed(saved.Pages[2])[1].Contents);
+        Assert.IsType<LinkAnnotation>(Assert.Single(Listed(saved.Pages[1])));
     }
 
     [Fact]
