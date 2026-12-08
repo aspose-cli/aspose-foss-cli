@@ -111,6 +111,59 @@ public sealed class SignTests : IDisposable
         Assert.False(result.ContainsKey("warnings"), result.ToJsonString());
     }
 
+    [Theory]
+    [InlineData("merge", 3)]
+    [InlineData("split", 2)]
+    [InlineData("convert", 2)]
+    public void Writing_a_pdf_anew_from_signed_input_warns_once_with_the_number_of_signatures_and_none_stays_valid(string command, int signatures)
+    {
+        string once = workspace.PathOf("once.pdf");
+        string twice = workspace.PathOf("twice.pdf");
+        Cli.Success(Sign(input, once));
+        Cli.Success(Sign(once, twice));
+
+        JsonObject result = Cli.Success(Rewrite(command, twice, once));
+
+        JsonObject warning = Assert.Single(SignatureWarnings(result));
+        Assert.Matches($@"\b{signatures}\b", (string?)warning["message"]);
+        JsonObject[] outputs = command == "split" ? Cli.Objects(result["outputs"]) : [result["output"]!.AsObject()];
+        Assert.All(outputs, output => Assert.DoesNotContain(
+            Cli.Objects(Cli.Success(Cli.Run("pdf", "read", (string)output["path"]!, "--kind", "signature"))["objects"]),
+            signature => (bool)signature["props"]!["valid"]!));
+    }
+
+    [Theory]
+    [InlineData("merge")]
+    [InlineData("split")]
+    [InlineData("convert")]
+    public void Writing_a_pdf_anew_from_input_whose_signature_field_is_not_signed_has_no_signature_warning(string command)
+    {
+        Assert.Empty(SignatureWarnings(Cli.Success(Rewrite(command, BlankSignatureField(), input))));
+    }
+
+    [Theory]
+    [InlineData("html", "--out", "out.html")]
+    [InlineData("txt", "--out", "out.txt")]
+    [InlineData("tiff", "--out", "out.tiff")]
+    [InlineData("md", "--out-dir", "out")]
+    [InlineData("svg", "--out-dir", "out")]
+    public void Converting_a_signed_pdf_to_another_format_has_no_signature_warning(string target, string option, string name)
+    {
+        string signed = workspace.PathOf("signed.pdf");
+        Cli.Success(Sign(input, signed));
+
+        Assert.Empty(SignatureWarnings(Cli.Success(Cli.Run("pdf", "convert", signed, "--to", target, option, workspace.PathOf(name)))));
+    }
+
+    [Fact]
+    public void Signing_a_signed_document_has_no_signature_warning()
+    {
+        string once = workspace.PathOf("once.pdf");
+        Cli.Success(Sign(input, once));
+
+        Assert.Empty(SignatureWarnings(Cli.Success(Sign(once, workspace.PathOf("twice.pdf")))));
+    }
+
     [Fact]
     public void A_signature_made_by_the_engine_reads_its_signer_date_reason_location_and_contact()
     {
@@ -134,8 +187,7 @@ public sealed class SignTests : IDisposable
     [Fact]
     public void A_signature_field_that_is_not_signed_is_no_signature()
     {
-        string blank = Engine.Make(workspace.PathOf("blank.pdf"), [new PageSpec("Alpha")], also: document =>
-            new Aspose.Pdf.Forms.FormFieldBuilder(document).AddSignatureField(document.Pages[1], "Blank", new Aspose.Pdf.Rectangle(100, 100, 300, 150)));
+        string blank = BlankSignatureField();
 
         Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", blank, "--kind", "signature"))["objects"]));
         Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", blank, "--kind", "field"))["objects"]));
@@ -254,6 +306,20 @@ public sealed class SignTests : IDisposable
 
     private CliRun Sign(string file, string output, params string[] more) =>
         Cli.Run(["pdf", "sign", file, "--certificate", certificate, "--certificate-password-env", certificatePassword.Name, .. more, "--out", output]);
+
+    /// <summary>Writes a new PDF from both files (merge), or from the first one (split into two parts, convert).</summary>
+    private CliRun Rewrite(string command, string first, string second) => command switch
+    {
+        "merge" => Cli.Run("pdf", "merge", first, second, "--out", workspace.PathOf("out.pdf")),
+        "split" => Cli.Run("pdf", "split", first, "--pages", "1", "--pages", "1", "--out-dir", workspace.PathOf("parts")),
+        _ => Cli.Run("pdf", "convert", first, "--to", "pdf", "--out", workspace.PathOf("out.pdf")),
+    };
+
+    private string BlankSignatureField() => Engine.Make(workspace.PathOf("blank.pdf"), [new PageSpec("Alpha")], also: document =>
+        new Aspose.Pdf.Forms.FormFieldBuilder(document).AddSignatureField(document.Pages[1], "Blank", new Aspose.Pdf.Rectangle(100, 100, 300, 150)));
+
+    private static JsonObject[] SignatureWarnings(JsonObject result) =>
+        result["warnings"] is JsonArray warnings ? [.. Cli.Objects(warnings).Where(item => (string?)item["code"] == "SIGNATURES_INVALIDATED")] : [];
 
     private static JsonObject Read(string file, string at) =>
         Cli.Success(Cli.Run("pdf", "read", file, "--at", at))["objects"]![0]!["props"]!.AsObject();
