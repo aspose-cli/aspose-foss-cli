@@ -115,12 +115,14 @@ internal static class SchemaCommand
     // Whether a property may be null is read from its type, not from the shape the exporter gave it.
     private static JsonNode OmitNullable(JsonSchemaExporterContext context, JsonNode node)
     {
+        bool nullable = context.PropertyInfo is { IsGetNullable: true };
         if (node is not JsonObject schema)
         {
-            return node;
+            // The exporter describes a property that holds any JSON as true, which null satisfies too.
+            return nullable ? new JsonObject { ["type"] = new JsonArray("object", "array", "string", "number", "boolean") } : node;
         }
 
-        if (context.PropertyInfo is { IsGetNullable: true } && schema["type"] is JsonArray types)
+        if (nullable && schema["type"] is JsonArray types)
         {
             string[] kept = [.. types.Select(static type => type!.GetValue<string>()).Where(static type => type != "null")];
             schema["type"] = kept.Length == 1 ? kept[0] : new JsonArray([.. kept.Select(static type => (JsonNode)type)]);
@@ -128,8 +130,8 @@ internal static class SchemaCommand
 
         if (schema["required"] is JsonArray required)
         {
-            HashSet<string> nullable = [.. context.TypeInfo.Properties.Where(static property => property.IsGetNullable).Select(static property => property.Name)];
-            foreach (JsonNode? name in required.Where(name => nullable.Contains(name!.GetValue<string>())).ToList())
+            HashSet<string> optional = [.. context.TypeInfo.Properties.Where(static property => property.IsGetNullable).Select(static property => property.Name)];
+            foreach (JsonNode? name in required.Where(name => optional.Contains(name!.GetValue<string>())).ToList())
             {
                 required.Remove(name);
             }

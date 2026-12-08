@@ -60,7 +60,7 @@ internal static class CommandTree
     // parser's tokens no longer show the '='.
     private static string? StrayOption(ParseResult parsed, IReadOnlyList<string> args)
     {
-        HashSet<string> known = [.. parsed.CommandResult.Command.Options.Concat(parsed.RootCommandResult.Command.Options)
+        HashSet<string> known = [.. parsed.CommandResult.Command.Options.Concat(parsed.RootCommandResult.Command.Options.Where(option => option.Recursive))
             .SelectMany(option => option.Aliases.Append(option.Name))];
         return args.TakeWhile(arg => arg != "--")
             .Where(arg => arg.StartsWith("--", StringComparison.Ordinal))
