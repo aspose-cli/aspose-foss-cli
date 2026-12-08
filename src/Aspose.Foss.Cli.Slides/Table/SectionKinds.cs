@@ -94,11 +94,19 @@ internal static class SectionKinds
         p.Slides.Remove(slide);
         foreach ((ISection section, List<ISlide> slides) in before)
         {
-            if (!section.GetSlidesListOfSection().SequenceEqual(slides.Where(kept => !ReferenceEquals(kept, slide)), ReferenceEqualityComparer.Instance))
+            List<ISlide> kept = [.. slides.Where(kept => !ReferenceEquals(kept, slide))];
+            string named = $"section/{SlidesValues.Key(p.Sections.IndexOf(section))} ('{section.Name}')";
+            if (!section.GetSlidesListOfSection().SequenceEqual(kept, ReferenceEqualityComparer.Instance))
             {
                 throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                    $"deleting slide/{SlidesValues.Key(position)} would make the engine move slides into or out of section/{SlidesValues.Key(p.Sections.IndexOf(section))} ('{section.Name}'); " +
-                    "delete the sections first, then the slide");
+                    $"deleting slide/{SlidesValues.Key(position)} would make the engine move slides into or out of {named}; delete the sections first, then the slide");
+            }
+
+            // An empty section is the one state the engine reads the other sections wrongly in; no delete leads there.
+            if (kept.Count == 0 && slides.Count > 0)
+            {
+                throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+                    $"deleting slide/{SlidesValues.Key(position)} would leave {named} empty, which the engine cannot handle; delete the section first, then the slide");
             }
         }
     }
@@ -112,7 +120,8 @@ internal static class SectionKinds
         if (!Placed(p))
         {
             throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                $"the presentation has an empty section, which the engine misplaces: it would rewrite the other sections' slides wrongly, so it cannot {change} here");
+                $"the presentation has an empty section, which this engine misplaces: it would rewrite the other sections' slides wrongly, so it cannot {change} here. " +
+                "Nothing here can change that; remove the empty section in PowerPoint first. Edits that leave slides and sections alone still work.");
         }
     }
 }
