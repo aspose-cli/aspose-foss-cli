@@ -13,9 +13,9 @@ completely or not at all and read back from the saved file, and errors that say 
 | `slides` | `.pptx`, `.ppsx`, `.potx` | `read`, `search`, `create`, `edit`, `extract` (images), `convert` (between the three) |
 | `cells` | `.xlsx` | `read`, `search`, `create`, `convert` (to PDF) |
 
-Not there: Word documents, since the Words engine (26.4.0) cannot open an ordinary `.docx` on .NET 10
-(`words` is listed, without commands, until that is fixed); and editing an existing workbook, since
-the Cells engine loses what it does not model, such as pivot tables and macros, when it saves one.
+Not there: Word documents, since the Words engine (26.4.0) cannot open an ordinary `.docx` on .NET 10;
+and editing an existing workbook, since the Cells engine loses what it does not model, such as pivot
+tables and macros, when it saves one.
 
 `aspose-foss schema` lists every command; `aspose-foss schema pdf/ops` (`slides/ops`, `cells/ops`)
 lists every object, what can be set on it and every operation. `--help` works at every level.
@@ -134,6 +134,6 @@ dotnet build -c Release
 dotnet test -c Release --no-build
 ```
 
-[AGENTS.md](AGENTS.md) holds the architecture and the rules for a change. The four engines,
-`Aspose.Cells.FOSS`, `Aspose.PDF.FOSS`, `Aspose.Slides.FOSS` and `Aspose.Words.FOSS`, are NuGet
-packages published under the MIT license.
+[AGENTS.md](AGENTS.md) holds the architecture and the rules for a change. The engines,
+`Aspose.Cells.FOSS`, `Aspose.PDF.FOSS` and `Aspose.Slides.FOSS`, are NuGet packages published under
+the MIT license.
