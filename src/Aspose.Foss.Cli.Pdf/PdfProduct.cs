@@ -9,5 +9,7 @@ public static class PdfProduct
         "pdf",
         "Read, edit, convert and render PDF documents through the Aspose.PDF FOSS object model.",
         "Aspose.PDF.FOSS",
-        PdfDocuments.EngineVersion);
+        PdfDocuments.EngineVersion,
+        [],
+        _ => null);
 }

@@ -9,5 +9,7 @@ public static class CellsProduct
         "cells",
         "Read and create workbooks through the Aspose.Cells FOSS object model.",
         "Aspose.Cells.FOSS",
-        CellsDocuments.EngineVersion);
+        CellsDocuments.EngineVersion,
+        [],
+        _ => null);
 }

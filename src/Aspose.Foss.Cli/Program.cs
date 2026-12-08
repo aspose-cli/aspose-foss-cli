@@ -10,4 +10,6 @@ return CliHost.Run(args,
     PdfProduct.Definition,
     SlidesProduct.Definition,
     WordsProduct.Definition,
-]);
+],
+Console.Out,
+Console.Error);

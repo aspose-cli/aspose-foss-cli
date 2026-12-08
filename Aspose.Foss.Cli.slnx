@@ -11,6 +11,12 @@
     <Project Path="src/Aspose.Foss.Cli.Words/Aspose.Foss.Cli.Words.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Aspose.Foss.Cli.Cells.Tests/Aspose.Foss.Cli.Cells.Tests.csproj" />
+    <Project Path="tests/Aspose.Foss.Cli.Core.Tests/Aspose.Foss.Cli.Core.Tests.csproj" />
+    <Project Path="tests/Aspose.Foss.Cli.Host.Tests/Aspose.Foss.Cli.Host.Tests.csproj" />
+    <Project Path="tests/Aspose.Foss.Cli.Pdf.Tests/Aspose.Foss.Cli.Pdf.Tests.csproj" />
+    <Project Path="tests/Aspose.Foss.Cli.Slides.Tests/Aspose.Foss.Cli.Slides.Tests.csproj" />
+    <Project Path="tests/Aspose.Foss.Cli.TestKit/Aspose.Foss.Cli.TestKit.csproj" />
     <Project Path="tests/Aspose.Foss.Cli.Tests/Aspose.Foss.Cli.Tests.csproj" />
   </Folder>
 </Solution>

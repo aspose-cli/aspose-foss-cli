@@ -9,5 +9,7 @@ public static class WordsProduct
         "words",
         "Read, edit and convert documents through the Aspose.Words FOSS object model.",
         "Aspose.Words.FOSS",
-        WordsDocuments.EngineVersion);
+        WordsDocuments.EngineVersion,
+        [],
+        _ => null);
 }

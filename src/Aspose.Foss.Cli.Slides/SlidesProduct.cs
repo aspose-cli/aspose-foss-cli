@@ -9,5 +9,7 @@ public static class SlidesProduct
         "slides",
         "Read, edit and convert presentations through the Aspose.Slides FOSS object model.",
         "Aspose.Slides.FOSS",
-        SlidesDocuments.EngineVersion);
+        SlidesDocuments.EngineVersion,
+        [],
+        _ => null);
 }
