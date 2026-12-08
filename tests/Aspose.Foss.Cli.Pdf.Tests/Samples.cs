@@ -1,4 +1,5 @@
 using Aspose.Foss.Cli.TestKit;
+using SkiaSharp;
 
 namespace Aspose.Foss.Cli.Pdf.Tests;
 
@@ -201,6 +202,34 @@ internal static class Samples
         .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {Font} >> /Contents 4 0 R >>")
         .Stream(4, "", $"BT /F1 12 Tf 72 700 Td ({SecretText}) Tj ET BT /F1 12 Tf 72 600 Td (Public line) Tj ET")
         .Save(path);
+
+    public const string PathUnder = "210 510 30 20 re", PathBeside = "400 100 30 20 re";
+
+    /// <summary>
+    /// One page with three filled rectangles in an uncompressed stream, for a redaction of 200 500 260 560:
+    /// one under that area, one from 150 540 to 230 550, partly under it, and one beside it.
+    /// </summary>
+    public static string Drawings(string path) => new RawPdf()
+        .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>")
+        .Stream(4, "", $"1 0 0 rg {PathUnder} f 0 0 1 rg 150 540 80 10 re f 0 1 0 rg {PathBeside} f")
+        .Save(path);
+
+    /// <summary>One page with an orange JPEG picture, 160 pixels square, at 100 400, one point a pixel.</summary>
+    public static string OrangeJpeg(string path)
+    {
+        using var picture = new SKBitmap(160, 160);
+        picture.Erase(new SKColor(255, 128, 0));
+        using SKData jpeg = picture.Encode(SKEncodedImageFormat.Jpeg, 95);
+        return new RawPdf()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>")
+            .Stream(4, "", "q 160 0 0 160 100 400 cm /Im1 Do Q")
+            .Stream(5, "/Type /XObject /Subtype /Image /Width 160 /Height 160 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode", jpeg.ToArray())
+            .Save(path);
+    }
 
     /// <summary>
     /// One page whose every way out points at a canary: a GoToR link and a Launch link to each file

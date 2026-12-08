@@ -5,8 +5,10 @@ using System.Security.Cryptography.X509Certificates;
 using Aspose.Pdf;
 using Aspose.Pdf.Annotations;
 using Aspose.Pdf.Forms;
+using Aspose.Pdf.Operators;
 using Aspose.Pdf.Security;
 using Aspose.Pdf.Text;
+using SkiaSharp;
 
 namespace Aspose.Foss.Cli.Pdf.Tests;
 
@@ -129,6 +131,29 @@ internal static class Engine
             var absorber = new ImagePlacementAbsorber();
             absorber.Visit(document.Pages[number]);
             return absorber.ImagePlacements.Count;
+        })];
+    }
+
+    /// <summary>The pixels of the one picture drawn on page 1, row by row from its top.</summary>
+    public static SKColor[] PicturePixels(string path)
+    {
+        using Document document = Open(path);
+        var absorber = new ImagePlacementAbsorber();
+        absorber.Visit(document.Pages[1]);
+        using SKBitmap picture = SKBitmap.Decode(Assert.Single(absorber.ImagePlacements).Image!.ToPng());
+        return picture.Pixels;
+    }
+
+    /// <summary>The points of the paths page 1 draws: two opposite corners of a rectangle, and every point a line starts or ends at.</summary>
+    public static (double X, double Y)[] PathPoints(string path)
+    {
+        using Document document = Open(path);
+        return [.. document.Pages[1].Contents.SelectMany<Aspose.Pdf.Operator, (double, double)>(item => item switch
+        {
+            Re box => [(box.X, box.Y), (box.X + box.Width, box.Y + box.Height)],
+            MoveTo start => [(start.X, start.Y)],
+            LineTo end => [(end.X, end.Y)],
+            _ => [],
         })];
     }
 

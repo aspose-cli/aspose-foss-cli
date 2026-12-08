@@ -51,8 +51,8 @@ After each boundary come the tests that check it: a project under `tests/`, with
   the picture of a deleted picture frame stays in the presentation, and `slides extract` still writes
   it. To remove what a PDF page shows, use `redact_area`; a document with a form is refused until
   `flatten_form` has run. It clears the rectangle on that page, not a copy of the same text in a
-  bookmark, the title or an attachment. Tests, for text, form values and annotations, not for images
-  and drawings: `Pdf.Tests/RedactTests`.
+  bookmark, the title or an attachment. Tests, for text, form values, annotations, images and drawn
+  paths, not for a gradient painted by the `sh` operator, which is only covered: `Pdf.Tests/RedactTests`.
 - **`pdf split` does not remove content.** A part can still hold images of pages it does not show.
 - **Encryption is not kept everywhere.** `pdf edit`, `sign`, `split` and `convert --to pdf` keep it.
   Rendered pages, extracted files and other conversions of an encrypted PDF are not encrypted, nor are
