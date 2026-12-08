@@ -21,6 +21,7 @@ internal static class PdfSplit
     {
         PageList[] lists = [.. call.Args.All<string>("pages").Select(PageList.Parse)];
         using Document source = InputDocument.Open(call.Args);
+        PdfDocuments.WarnOfSignatures(PdfDocuments.Signatures(source), call.Warn);
         var parts = new List<Part>();
         foreach (PageList list in lists)
         {

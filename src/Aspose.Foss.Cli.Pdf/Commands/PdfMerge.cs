@@ -23,13 +23,14 @@ internal static class PdfMerge
     private static MergeResult Merge(Call call)
     {
         string output = Path.Combine(call.Stage!, call.FileName!);
-        Join(call.Args.All<string>("file"), output);
+        PdfDocuments.WarnOfSignatures(Join(call.Args.All<string>("file"), output), call.Warn);
         using Document merged = PdfDocuments.Load(output, null);
         return new MergeResult(merged.Pages.Count);
     }
 
-    // Every source stays open until the save, which may still read the pages it appended.
-    private static void Join(IReadOnlyList<string> files, string output)
+    /// <returns>The number of signatures the documents held.</returns>
+    /// <remarks>Every source stays open until the save, which may still read the pages it appended.</remarks>
+    private static int Join(IReadOnlyList<string> files, string output)
     {
         var documents = new List<Document>();
         try
@@ -39,12 +40,14 @@ internal static class PdfMerge
                 documents.Add(PdfDocuments.Load(file, null));
             }
 
+            int signed = documents.Sum(PdfDocuments.Signatures);
             foreach (Document next in documents.Skip(1))
             {
                 documents[0].Pages.Add(next.Pages);
             }
 
             documents[0].Save(output, SaveFormat.Pdf);
+            return signed;
         }
         finally
         {

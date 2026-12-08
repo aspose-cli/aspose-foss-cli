@@ -29,12 +29,7 @@ internal static class PdfDocuments
     private static ILease<Document> Open(OpenRequest request)
     {
         Document document = Load(request.Path, request.Password);
-        int signed = document.Form.Fields.OfType<SignatureField>().Count(static field => field.Signature is not null);
-        if (signed > 0)
-        {
-            SignedWhenOpened.Add(document, signed);
-        }
-
+        SignedWhenOpened.Add(document, Signatures(document));
         return new Lease(document, document.IsEncrypted);
     }
 
@@ -43,14 +38,28 @@ internal static class PdfDocuments
     // The password is the document's own: a plain save keeps the encryption it was opened with, and encrypt and decrypt change it.
     private static void Save(Document document, SaveRequest request)
     {
-        // The engine writes the whole file anew, so a signature over the bytes as they were cannot verify in the output.
         // The count is the opened document's: an operation may have taken the signed fields away since.
-        if (SignedWhenOpened.TryGetValue(document, out object? count) && count is int signed)
+        if (SignedWhenOpened.TryGetValue(document, out object? signed))
         {
-            request.Warn(new Warning("SIGNATURES_INVALIDATED", $"The document held {signed} signature(s). The engine rewrites the whole file on save, so they do not verify in the output."));
+            WarnOfSignatures((int)signed, request.Warn);
         }
 
         document.Save(request.Path, SaveFormat.Pdf);
+    }
+
+    public static int Signatures(Document document) =>
+        document.Form.Fields.OfType<SignatureField>().Count(static field => field.Signature is not null);
+
+    /// <summary>
+    /// For every command that writes a PDF from others: the engine writes the whole file anew, so a
+    /// signature over the bytes as they were cannot verify in the output.
+    /// </summary>
+    public static void WarnOfSignatures(int signed, Action<Warning> warn)
+    {
+        if (signed > 0)
+        {
+            warn(new Warning("SIGNATURES_INVALIDATED", $"The input held {signed} signature(s). The engine writes the whole file anew, so they do not verify in the output."));
+        }
     }
 
     /// <summary>Every document the engine opens is a PDF; anything else it refuses to open.</summary>

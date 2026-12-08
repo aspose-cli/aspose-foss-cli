@@ -13,7 +13,7 @@ internal static class PdfConvert
     // The engine writes a PDF for a save it does not know, so every target names the engine call that really writes it.
     private static readonly IReadOnlyList<Target> Targets =
     [
-        new(PdfFormats.Pdf, Plain((document, call) => document.Save(OutputFile(call), SaveFormat.Pdf))),
+        new(PdfFormats.Pdf, Plain(Pdf)),
         new(PdfFormats.Html, Plain(Html)),
         new(PdfFormats.Txt, Plain(Text)),
         new(PdfFormats.Tiff, Plain(Tiff)),
@@ -52,6 +52,12 @@ internal static class PdfConvert
     }
 
     private static string OutputFile(Call call) => Path.Combine(call.Stage!, call.FileName!);
+
+    private static void Pdf(Document document, Call call)
+    {
+        PdfDocuments.WarnOfSignatures(PdfDocuments.Signatures(document), call.Warn);
+        document.Save(OutputFile(call), SaveFormat.Pdf);
+    }
 
     // Saved to a stream, the engine puts every part into the one file; saved to a path, it writes a folder beside it.
     private static void Html(Document document, Call call)
