@@ -154,6 +154,37 @@ public class OutputTests
         Assert.Empty(Expect.Stages(workspace.Root));
     }
 
+    public static TheoryData<string, char> FileParametersAndSeparators =>
+    [
+        .. new[] { "input file", "json" }.SelectMany(given => Separators.Select(row => (given, row.Data))),
+    ];
+
+    [Theory]
+    [MemberData(nameof(FileParametersAndSeparators))]
+    public void A_file_path_ending_in_a_separator_is_OPTION_INVALID(string given, char separator)
+    {
+        using var workspace = new Workspace();
+        string[] args = given == "json"
+            ? ["toy", "bind", "--spec", workspace.Write("spec.json", "{}") + separator]
+            : ["toy", "take", workspace.Write("a.txt", "a") + separator];
+
+        Expect.Failure(Toy.Run(args), "OPTION_INVALID", 2);
+    }
+
+    [Theory]
+    [MemberData(nameof(Separators))]
+    public void An_out_ending_in_a_separator_is_OPTION_INVALID_and_replaces_nothing(char separator)
+    {
+        using var workspace = new Workspace();
+        string target = workspace.PathOf("x.txt");
+        byte[] before = [0, 1, 2, 0xFF];
+        File.WriteAllBytes(target, before);
+
+        Expect.Failure(Toy.Run("toy", "write", "--text", "new", "--out", target + separator, "--overwrite"), "OPTION_INVALID", 2);
+
+        Assert.Equal(before, File.ReadAllBytes(target));
+    }
+
     [Theory]
     [InlineData("input file", new[] { "toy", "take", "" })]
     [InlineData("--out", new[] { "toy", "write", "--out", "" })]

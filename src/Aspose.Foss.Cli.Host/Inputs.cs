@@ -16,7 +16,7 @@ internal sealed partial class Inputs : IInputs
             throw Refusals.Invalid($"'{path}' is an address; the CLI reads local files only and does not fetch it.", path);
         }
 
-        string full = FullPath(path);
+        string full = FilePath(path);
         if (!File.Exists(full))
         {
             throw new CliError(ErrorCode.FILE_NOT_FOUND, $"File not found: {full}", new JsonObject { ["path"] = full });
@@ -39,13 +39,20 @@ internal sealed partial class Inputs : IInputs
         return full;
     }
 
+    /// <summary>Where every path of a file the caller writes enters.</summary>
+    public static string FilePath(string path) => Path.EndsInDirectorySeparator(path)
+        ? throw Refusals.Invalid($"'{path}' ends in a separator, so it names a directory, not a file.", path)
+        : FullPath(path);
+
     /// <summary>
-    /// Where every path the caller writes enters. The trailing separator goes, because <c>pages/</c> and
+    /// Where the path of a directory enters. The trailing separator goes, because <c>pages/</c> and
     /// <c>pages</c> name the same directory and a path that keeps it is its own parent.
     /// </summary>
-    public static string FullPath(string path) => path.Length == 0
+    public static string DirectoryPath(string path) => Path.TrimEndingDirectorySeparator(FullPath(path));
+
+    private static string FullPath(string path) => path.Length == 0
         ? throw Refusals.Invalid("A path is empty.", path)
-        : Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        : Path.GetFullPath(path);
 
     public byte[] ReadFile(string admittedPath) => File.ReadAllBytes(admittedPath);
 

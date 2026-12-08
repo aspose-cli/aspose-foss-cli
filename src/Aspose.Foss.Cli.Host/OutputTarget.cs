@@ -107,7 +107,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
             throw new CliError(ErrorCode.USAGE_ERROR, "Option '--out' is required.");
         }
 
-        string path = Inputs.FullPath(request.Out);
+        string path = Inputs.FilePath(request.Out);
         string extension = System.IO.Path.GetExtension(path);
         if (writes is not null && !writes.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
         {
@@ -135,7 +135,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
             throw new CliError(ErrorCode.USAGE_ERROR, "Option '--out-dir' is required.");
         }
 
-        string path = Inputs.FullPath(request.OutDir);
+        string path = Inputs.DirectoryPath(request.OutDir);
         if (System.IO.Path.Exists(path))
         {
             throw Exists(path, "a directory output is never overwritten.");
