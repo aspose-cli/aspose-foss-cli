@@ -97,20 +97,20 @@ internal static class CommandTree
             System.CommandLine.Argument argument = parameter.Repeatable
                 ? new Argument<string[]>(parameter.Name) { Arity = parameter.Required ? ArgumentArity.OneOrMore : ArgumentArity.ZeroOrMore }
                 : new Argument<string>(parameter.Name) { Arity = parameter.Required ? ArgumentArity.ExactlyOne : ArgumentArity.ZeroOrOne };
-            argument.Description = parameter.Help;
+            argument.Description = Help(parameter);
             command.Arguments.Add(argument);
             return parsed => Words(parsed.GetResult(argument));
         }
 
         if (parameter.Kind == ParameterKind.Flag)
         {
-            var flag = new Option<bool>(Spelling(parameter)) { Description = parameter.Help };
+            var flag = new Option<bool>(Spelling(parameter)) { Description = Help(parameter) };
             command.Options.Add(flag);
             return parsed => parsed.GetValue(flag) ? [bool.TrueString] : [];
         }
 
         Option option = parameter.Repeatable ? new Option<string[]>(Spelling(parameter)) : new Option<string>(Spelling(parameter));
-        option.Description = parameter.Help;
+        option.Description = Help(parameter);
         option.Required = parameter.Required;
         option.HelpName = ValueName(parameter);
         command.Options.Add(option);
@@ -142,6 +142,20 @@ internal static class CommandTree
     }
 
     private static IReadOnlyList<string> Words(SymbolResult? result) => result is null ? [] : [.. result.Tokens.Select(token => token.Value)];
+
+    private static string Help(Parameter parameter)
+    {
+        string? range = (parameter.Min, parameter.Max) switch
+        {
+            ({ } min, { } max) => $"{min} to {max}",
+            ({ } min, null) => $"min {min}",
+            (null, { } max) => $"max {max}",
+            (null, null) => null,
+        };
+        string? fallback = parameter.Default is null ? null : $"default {parameter.Default}";
+        string limits = string.Join("; ", new[] { range, fallback }.Where(part => part is not null));
+        return limits.Length == 0 ? parameter.Help : $"{parameter.Help} ({limits})";
+    }
 
     private static string? ValueName(Parameter parameter) => parameter.Kind switch
     {
