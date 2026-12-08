@@ -79,7 +79,8 @@ public sealed class Persistence(string product, string extension, Func<string[],
     /// </summary>
     public void Check(SetCase item)
     {
-        string[] name = item.Row.Split('.');
+        // A kind's name has no dot; a row's may, as in style.font.name.
+        string[] name = item.Row.Split('.', 2);
         using var workspace = new Workspace();
         (string prepared, string? preparedAt) = MakePrepared(item, workspace);
         string at = item.At ?? preparedAt ?? throw new InvalidOperationException($"{item.Row}: give At, or a preparing op that reports an object");
@@ -91,11 +92,13 @@ public sealed class Persistence(string product, string extension, Func<string[],
             ? cli([product, "edit", prepared, "--ops", Ops([set]), "--out", changed])
             : cli([product, "create", "--ops", Ops([.. item.Prepare.Select(op => JsonNode.Parse(op)!), set]), "--out", changed]));
 
-        JsonObject after = Props(changed, at, name[0]);
+        // The set may have changed the object's own address, as a sheet's name does: it is read where the result says it is.
+        JsonNode report = result["ops"]!.AsArray()[^1]!;
+        JsonObject after = Props(changed, report["at"]!.GetValue<string>(), name[0]);
         JsonNode? expected = item.ReadsAs ?? item.Value;
         Assert.True(JsonNode.DeepEquals(after[name[1]], expected), $"{item.Row} at {at}: set {item.Value.ToJsonString()}, expected {expected.ToJsonString()}, the saved file reads {Text(after[name[1]])}");
         Assert.False(JsonNode.DeepEquals(before, expected), $"{item.Row} at {at} already read {Text(before)} before the set, so the case proves nothing");
-        JsonNode? now = result["ops"]!.AsArray()[^1]!["now"];
+        JsonNode? now = report["now"];
         Assert.True(JsonNode.DeepEquals(now, after), $"{item.Row} at {at}: the read-back gives {Text(now)}, a read of the saved file {after.ToJsonString()}");
     }
 
