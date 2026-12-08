@@ -102,8 +102,8 @@ internal static class SheetKinds
         // absent, as true, and the engine writes them only when true and reads them absent as false.
         ObjectKind<WorksheetProtection> protection = new("protection", "Whether a sheet is protected against changes, without a password.");
         protection.Add(Guard("isProtected", "Whether the sheet is protected: its locked cells cannot be changed.", ValueKinds.Boolean, static p => p.IsProtected, static (p, v) => p.IsProtected = v));
-        protection.Add(Guard("selectLockedCells", "Whether, while protected, locked cells cannot even be selected.", ValueKinds.Boolean, static p => p.SelectLockedCells, static (p, v) => p.SelectLockedCells = v));
-        protection.Add(Guard("selectUnlockedCells", "Whether, while protected, unlocked cells cannot be selected either.", ValueKinds.Boolean, static p => p.SelectUnlockedCells, static (p, v) => p.SelectUnlockedCells = v));
+        protection.Add(Guard("selectLockedCells", "On a protected sheet (protect it in an earlier operation): whether locked cells cannot even be selected.", ValueKinds.Boolean, static p => p.SelectLockedCells, static (p, v) => p.SelectLockedCells = v) with { When = static p => p.IsProtected });
+        protection.Add(Guard("selectUnlockedCells", "On a protected sheet (protect it in an earlier operation): whether unlocked cells cannot be selected either.", ValueKinds.Boolean, static p => p.SelectUnlockedCells, static (p, v) => p.SelectUnlockedCells = v) with { When = static p => p.IsProtected });
         table.Place(sheet, protection, CellsTable.Single<Sheet, WorksheetProtection>("protection", static found => found.Worksheet.Protection));
     }
 

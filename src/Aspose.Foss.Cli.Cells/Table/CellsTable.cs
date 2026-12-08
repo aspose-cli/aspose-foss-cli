@@ -52,6 +52,22 @@ internal static class CellsTable
         List = parent => Enumerable.Range(1, count(parent)).Select(ordinal => new Numbered<T>(at(parent, ordinal - 1), ordinal)),
     };
 
+    /// <summary>
+    /// Objects of a sheet named by where they sit. The engine sorts some collections by place when it saves,
+    /// so a position would name another object after the save; a place names the same one.
+    /// </summary>
+    public static Locator<Sheet, T> ByPlace<T>(string segment, Func<Worksheet, IEnumerable<T>> list, Func<T, Area> place) => new(
+        segment,
+        [CellsForms.PlaceKey],
+        (_, item) => [place(item).Place],
+        (parent, key) => list(parent.Worksheet).Where(item => place(item) == Area.Parse(key[0])))
+    {
+        List = parent => list(parent.Worksheet),
+    };
+
+    /// <summary>The first of an object's areas in the order the engine writes them: by top row, then left column.</summary>
+    public static Area FirstOf(IEnumerable<CellArea> areas) => AreaOf(areas.OrderBy(static area => area.StartRow).ThenBy(static area => area.StartColumn).First());
+
     /// <summary>The object an add appended at an index the engine returned.</summary>
     public static Numbered<T> Appended<T>(T item, int index) => new(item, index + 1);
 

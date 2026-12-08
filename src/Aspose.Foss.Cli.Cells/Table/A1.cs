@@ -58,12 +58,12 @@ internal sealed record Area(A1 First, A1 Last)
 
     public long Count => (long)Rows * Columns;
 
-    /// <summary>Reads an area already in the form <c>a1:a1</c>.</summary>
+    /// <summary>Reads an area already in the form <c>a1:a1</c>, or <c>a1</c> for one cell.</summary>
     /// <exception cref="FormatException">The corners are reversed.</exception>
     public static Area Parse(string area)
     {
         string[] corners = area.Split(':');
-        var parsed = new Area(A1.Parse(corners[0]), A1.Parse(corners[1]));
+        var parsed = new Area(A1.Parse(corners[0]), A1.Parse(corners[^1]));
         return parsed.Rows >= 1 && parsed.Columns >= 1
             ? parsed
             : throw new FormatException($"{area} does not start at its top left corner; write that corner first");
@@ -105,4 +105,7 @@ internal sealed record Area(A1 First, A1 Last)
     }
 
     public override string ToString() => $"{First}:{Last}";
+
+    /// <summary>The area as Excel writes where an object sits: <c>B2</c> for one cell, <c>B2:C3</c> otherwise.</summary>
+    public string Place => First == Last ? First.ToString() : ToString();
 }

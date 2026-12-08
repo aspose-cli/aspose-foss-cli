@@ -21,6 +21,9 @@ internal static partial class CellsForms
     /// <summary>An area such as <c>A1:C3</c>, top left corner first, of any size.</summary>
     public static ValueKind<string> AreaKey { get; } = Checked(ValueKinds.Key("area", $"{Reference}:{Reference}"), static area => Area.Parse(area));
 
+    /// <summary>Where an object sits, such as <c>B2</c> or <c>B2:C3</c>; <c>B2:B2</c> names <c>B2</c> too.</summary>
+    public static ValueKind<string> PlaceKey { get; } = Checked(ValueKinds.Key("area", $"{Reference}(?::{Reference})?"), static area => Area.Parse(area));
+
     /// <summary>A row number such as <c>3</c>, from 1.</summary>
     public static ValueKind<string> RowKey { get; } = Checked(ValueKinds.Key("row", "[1-9][0-9]{0,6}"), static row => A1.RowNumber(row));
 
