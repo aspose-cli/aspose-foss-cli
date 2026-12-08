@@ -80,6 +80,14 @@ internal sealed class RawPdf
         }
     }
 
+    /// <summary>Whether any stream of the file, stored or inflated, holds the text, as written or as hexadecimal codes.</summary>
+    public static bool Holds(string path, string text)
+    {
+        byte[] plain = Encoding.ASCII.GetBytes(text);
+        byte[][] hex = [Encoding.ASCII.GetBytes(Convert.ToHexString(plain)), Encoding.ASCII.GetBytes(Convert.ToHexString(plain).ToLowerInvariant())];
+        return Streams(path).Any(stream => IndexOf(stream, plain) >= 0 || hex.Any(code => IndexOf(stream, code) >= 0));
+    }
+
     public static int IndexOf(byte[] haystack, ReadOnlySpan<byte> needle, int from = 0)
     {
         int found = haystack.AsSpan(from).IndexOf(needle);

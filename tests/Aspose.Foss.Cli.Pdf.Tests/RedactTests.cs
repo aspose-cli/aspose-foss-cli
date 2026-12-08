@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
 using Aspose.Pdf;
@@ -17,13 +16,13 @@ public class RedactTests
         string input = Samples.Secret(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
         string rect = (string)Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "search", input, "--pattern", Samples.SecretText))["hits"]))["rect"]!;
-        Assert.True(Holds(input, Samples.SecretText), "the fixture must hold the secret where this test looks");
+        Assert.True(RawPdf.Holds(input, Samples.SecretText), "the fixture must hold the secret where this test looks");
 
         JsonObject report = Assert.Single(Cli.Objects(Cli.Success(Cli.Run(
             "pdf", "edit", input, "--ops", $$$"""{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "{{{rect}}}"}}]}""", "--out", output))["ops"]));
 
         Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "search", output, "--pattern", "TOPSECRET"))["hits"]));
-        Assert.False(Holds(output, "TOPSECRET"), "a stream of the saved file still holds the redacted text");
+        Assert.False(RawPdf.Holds(output, "TOPSECRET"), "a stream of the saved file still holds the redacted text");
         Assert.Contains("Public line", Engine.PageTexts(output)[0]);
         Assert.DoesNotContain("TOPSECRET", Engine.PageTexts(output)[0]);
         Assert.Equal("page/1", (string?)report["at"]);
@@ -120,7 +119,7 @@ public class RedactTests
             """, "--out", output));
 
         Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "search", output, "--pattern", "Zed"))["hits"]));
-        Assert.False(Holds(output, "Zed Secret"), "a stream of the saved file still holds the redacted value");
+        Assert.False(RawPdf.Holds(output, "Zed Secret"), "a stream of the saved file still holds the redacted value");
         Assert.Contains("Alpha page", Engine.PageTexts(output)[0]);
     }
 
@@ -197,18 +196,10 @@ public class RedactTests
         Assert.Contains((150, 540), points);
         Assert.Contains((400, 100), points);
         Assert.Contains((430, 120), points);
-        Assert.True(Holds(output, Samples.PathBeside), "the saved file must hold the other path where this test looks");
-        Assert.False(Holds(output, Samples.PathUnder), "a stream of the saved file still holds the redacted path");
+        Assert.True(RawPdf.Holds(output, Samples.PathBeside), "the saved file must hold the other path where this test looks");
+        Assert.False(RawPdf.Holds(output, Samples.PathUnder), "a stream of the saved file still holds the redacted path");
     }
 
     private static void Redact(string input, string rect, string output) => Cli.Success(Cli.Run(
         "pdf", "edit", input, "--ops", $$$"""{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "{{{rect}}}"}}]}""", "--out", output));
-
-    /// <summary>Whether any stream of the file, stored or inflated, holds the text, as written or as hexadecimal codes.</summary>
-    private static bool Holds(string path, string text)
-    {
-        byte[] plain = Encoding.ASCII.GetBytes(text);
-        byte[][] hex = [Encoding.ASCII.GetBytes(Convert.ToHexString(plain)), Encoding.ASCII.GetBytes(Convert.ToHexString(plain).ToLowerInvariant())];
-        return RawPdf.Streams(path).Any(stream => RawPdf.IndexOf(stream, plain) >= 0 || hex.Any(code => RawPdf.IndexOf(stream, code) >= 0));
-    }
 }
