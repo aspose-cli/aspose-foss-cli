@@ -5,32 +5,46 @@ namespace Aspose.Foss.Cli.Cells;
 /// <summary>A cell reference such as <c>B2</c>, from 0. The engine parses references but does not give one back.</summary>
 internal readonly record struct A1(int Row, int Column)
 {
-    private const int Rows = 1_048_576;
+    public const int Rows = 1_048_576;
 
-    private const int Columns = 16_384;
+    public const int Columns = 16_384;
 
     /// <summary>Reads a reference already in the form of letters then digits.</summary>
     /// <exception cref="FormatException">The reference lies outside the grid an xlsx sheet has.</exception>
     public static A1 Parse(string reference)
     {
         int digits = reference.IndexOfAny("0123456789".ToCharArray());
-        int column = reference[..digits].Aggregate(0, static (number, letter) => (number * 26) + (letter - 'A' + 1));
-        int row = int.Parse(reference[digits..], CultureInfo.InvariantCulture);
-        return column <= Columns && row <= Rows
-            ? new A1(row - 1, column - 1)
-            : throw new FormatException($"{reference} lies outside a sheet, whose columns run A to XFD and rows 1 to {Rows}");
+        return new A1(RowNumber(reference[digits..]) - 1, ColumnNumber(reference[..digits]) - 1);
     }
 
-    public override string ToString()
+    /// <summary>Reads a row number already in the form of digits, from 1.</summary>
+    /// <exception cref="FormatException">The row lies below the last row of a sheet.</exception>
+    public static int RowNumber(string digits)
+    {
+        int row = int.Parse(digits, CultureInfo.InvariantCulture);
+        return row <= Rows ? row : throw new FormatException($"row {digits} lies outside a sheet, whose rows run 1 to {Rows}");
+    }
+
+    /// <summary>Reads column letters already in upper case, from 1.</summary>
+    /// <exception cref="FormatException">The column lies right of XFD, the last column of a sheet.</exception>
+    public static int ColumnNumber(string letters)
+    {
+        int column = letters.Aggregate(0, static (number, letter) => (number * 26) + (letter - 'A' + 1));
+        return column <= Columns ? column : throw new FormatException($"column {letters} lies outside a sheet, whose columns run A to XFD");
+    }
+
+    public static string ColumnLetters(int column)
     {
         string letters = "";
-        for (int number = Column + 1; number > 0; number = (number - 1) / 26)
+        for (int number = column + 1; number > 0; number = (number - 1) / 26)
         {
             letters = (char)('A' + ((number - 1) % 26)) + letters;
         }
 
-        return letters + (Row + 1).ToString(CultureInfo.InvariantCulture);
+        return letters;
     }
+
+    public override string ToString() => ColumnLetters(Column) + (Row + 1).ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>A rectangle of cells such as <c>A1:C3</c>, its top left corner first.</summary>
@@ -42,22 +56,30 @@ internal sealed record Area(A1 First, A1 Last)
 
     public int Columns => Last.Column - First.Column + 1;
 
-    /// <summary>Reads a range already in the form <c>a1:a1</c>.</summary>
-    /// <exception cref="FormatException">The corners are reversed, or the range holds more than <see cref="MaxCells"/> cells.</exception>
-    public static Area Parse(string range)
-    {
-        string[] corners = range.Split(':');
-        var area = new Area(A1.Parse(corners[0]), A1.Parse(corners[1]));
-        if (area.Rows < 1 || area.Columns < 1)
-        {
-            throw new FormatException($"{range} does not start at its top left corner; write that corner first");
-        }
+    public long Count => (long)Rows * Columns;
 
-        long cells = (long)area.Rows * area.Columns;
-        return cells <= MaxCells
-            ? area
-            : throw new FormatException($"{range} holds {cells} cells and a range holds at most {MaxCells}; read it in parts, such as {area.FirstPart()}");
+    /// <summary>Reads an area already in the form <c>a1:a1</c>.</summary>
+    /// <exception cref="FormatException">The corners are reversed.</exception>
+    public static Area Parse(string area)
+    {
+        string[] corners = area.Split(':');
+        var parsed = new Area(A1.Parse(corners[0]), A1.Parse(corners[1]));
+        return parsed.Rows >= 1 && parsed.Columns >= 1
+            ? parsed
+            : throw new FormatException($"{area} does not start at its top left corner; write that corner first");
     }
+
+    /// <summary>Reads a range already in the form <c>a1:a1</c>, which one read or one action may cover.</summary>
+    /// <exception cref="FormatException">The corners are reversed, or the range holds more than <see cref="MaxCells"/> cells.</exception>
+    public static Area ParseRange(string range)
+    {
+        Area area = Parse(range);
+        return area.Count <= MaxCells
+            ? area
+            : throw new FormatException($"{range} holds {area.Count} cells and a range holds at most {MaxCells}; read it in parts, such as {area.FirstPart()}");
+    }
+
+    public static Area Of(int firstRow, int firstColumn, int lastRow, int lastColumn) => new(new A1(firstRow, firstColumn), new A1(lastRow, lastColumn));
 
     /// <summary>The widest block of whole rows, from the top left corner, that fits in one range.</summary>
     private Area FirstPart()
