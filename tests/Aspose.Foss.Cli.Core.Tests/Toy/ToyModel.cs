@@ -83,7 +83,12 @@ public static class ToyTable
     public const string ShapeAddressWithSlashes = @"page/1/shape/a\/b\\c";
 
     // Pages are keyed by position, shapes by name, cells by reference; notes have no key.
-    public static DocumentTable<ToyDoc> Build()
+    public static DocumentTable<ToyDoc> Build() => Build(edges: false);
+
+    // With a conditional add and the actions that remove objects or fail.
+    public static DocumentTable<ToyDoc> BuildWithEdges() => Build(edges: true);
+
+    private static DocumentTable<ToyDoc> Build(bool edges)
     {
         ObjectKind<ToyDoc> document = new("document", "The toy document.");
         document.Add(new Row<ToyDoc, string>("title", "The title.", ValueKinds.Text, d => d.Title)
@@ -98,7 +103,7 @@ public static class ToyTable
         page.Add(new Row<Page, double>("margin", "The margin.", ValueKinds.Number, p => p.Margin) { Set = (p, v) => p.Margin = v });
         page.Add(new Row<Page, string>("text", "The body text.", ValueKinds.Text, p => p.Text)
         {
-            Set = (p, v) => p.Text = v,
+            Set = (p, v) => p.Text = v != ToyFaults.Refused ? v : throw ToyFaults.Refuse("this text"),
             SearchWith = (p, q) => Find(p.Text, q).Select(m => new Match(m.Value, m.Index, "1 2 3 4")),
         });
 
@@ -152,10 +157,10 @@ public static class ToyTable
                 (d, key) => int.Parse(key[0], System.Globalization.CultureInfo.InvariantCulture) is int n && n <= d.Pages.Count ? [d.Pages[n - 1]] : [])
             {
                 List = d => d.Pages,
-                Delete = (d, p) => d.Pages.Remove(p),
+                Delete = (d, p) => d.Pages.Remove(p.Text != ToyFaults.Refused ? p : throw ToyFaults.Refuse("to delete this page")),
                 Move = (d, p, to) =>
                 {
-                    d.Pages.Remove(p);
+                    d.Pages.Remove(p.Text != ToyFaults.Refused ? p : throw ToyFaults.Refuse("to move this page"));
                     d.Pages.Insert(to, p);
                 },
             },
@@ -185,6 +190,11 @@ public static class ToyTable
                 ],
                 (p, args) =>
                 {
+                    if (args.Get<string>("name") == ToyFaults.Refused)
+                    {
+                        throw ToyFaults.Refuse("this shape");
+                    }
+
                     Shape added = args.Has("caption")
                         ? new TextShape { Name = args.Get<string>("name"), Caption = args.Get<string>("caption") }
                         : new Shape { Name = args.Get<string>("name") };
@@ -203,17 +213,34 @@ public static class ToyTable
                     return added;
                 }));
 
-        table.Place(page, notes,
-            new Locator<Page, Notes>("notes", [], (p, n) => [], (p, key) => p.Notes is null ? [] : [p.Notes])
-            {
-                List = p => p.Notes is null ? [] : [p.Notes],
-            });
+        Locator<Page, Notes> notesLocator = new("notes", [], (p, n) => [], (p, key) => p.Notes is null ? [] : [p.Notes])
+        {
+            List = p => p.Notes is null ? [] : [p.Notes],
+        };
+        if (edges)
+        {
+            table.Place(page, notes, notesLocator,
+                new Adder<Page, Notes>("notes", "Gives a page without notes its notes.", [Argument.Value("text", "The notes text.", ValueKinds.Text)],
+                    (p, args) =>
+                    {
+                        Notes added = new() { Text = args.Get<string>("text") };
+                        p.Notes = added;
+                        return added;
+                    })
+                {
+                    When = p => p.Notes is null,
+                });
+        }
+        else
+        {
+            table.Place(page, notes, notesLocator);
+        }
 
         table.Place(document, cell,
             new Locator<ToyDoc, Cell>(
                 "cell",
                 [ValueKinds.Key("ref", "^[A-Z][1-9][0-9]*$")],
-                (d, c) => [d.Cells.Single(pair => pair.Value == c).Key],
+                (d, c) => c.Value != ToyFaults.Refused ? [d.Cells.Single(pair => pair.Value == c).Key] : throw ToyFaults.Refuse("to name this cell"),
                 (d, key) => d.Cells.TryGetValue(key[0], out Cell? found) ? [found] : []));
 
         table.Action(new TableAction<ToyDoc>("stamp", "Appends text to a page's text.",
@@ -258,7 +285,51 @@ public static class ToyTable
                 return new Effect(Returned: JsonValue.Create(args.Has("sourcePassword")));
             }));
 
+        if (edges)
+        {
+            AddEdgeActions(table);
+        }
+
         return table;
+    }
+
+    private static void AddEdgeActions(DocumentTable<ToyDoc> table)
+    {
+        // Reports what it removed unless told otherwise: "none" reports nothing, any other text is reported as it is.
+        table.Action(new TableAction<ToyDoc>("drop", "Removes a page or a shape.",
+            [Argument.Address("target", "The page or shape.", "page", "shape"), Argument.Value("report", "What to report as removed.", ValueKinds.Text, required: false)],
+            (d, args) =>
+            {
+                string removed = Remove(d, args.Get<object>("target"));
+                string[] deleted = !args.Has("report") ? [removed] : args.Get<string>("report") == "none" ? [] : [args.Get<string>("report")];
+                return new Effect(Returned: JsonValue.Create(d.Pages.Count)) { Deleted = deleted };
+            }));
+
+        table.Action(new TableAction<ToyDoc>("fail", "Fails: \"cli\" or \"indexed\" with a CliError, anything else with another exception.",
+            [Argument.Value("how", "How to fail.", ValueKinds.Text)],
+            (d, args) => args.Get<string>("how") switch
+            {
+                "cli" => throw ToyFaults.Refuse("this action"),
+                "indexed" => throw new CliError(ErrorCode.FEATURE_UNSUPPORTED, ToyFaults.IndexedMessage, new JsonObject { ["index"] = ToyFaults.OwnIndex }),
+                _ => throw new InvalidOperationException(ToyFaults.BrokenMessage),
+            }));
+    }
+
+    // Removes the object and returns the address it had, as the table writes it.
+    private static string Remove(ToyDoc d, object target)
+    {
+        if (target is Page page)
+        {
+            string at = $"page/{d.Pages.IndexOf(page) + 1}";
+            d.Pages.Remove(page);
+            return at;
+        }
+
+        Shape shape = (Shape)target;
+        Page owner = d.Pages.Single(p => p.Shapes.Contains(shape));
+        string address = $"page/{d.Pages.IndexOf(owner) + 1}/shape/{shape.Name.Replace("\\", "\\\\").Replace("/", "\\/")}";
+        owner.Shapes.Remove(shape);
+        return address;
     }
 
     // document, page/1, page/1/shape/logo, page/1/shape/a\/b\\c, page/1/notes, page/2, page/2/shape/star, page/3; cell/B2 is not listed.
@@ -322,4 +393,21 @@ public static class ToyFile
         File.WriteAllText(path, Serialize(doc, format ?? ToyFormats.Toy, password));
 
     public static (ToyDoc Doc, string Format, string? Password) Read(string path) => Deserialize(File.ReadAllText(path));
+}
+
+// Product handlers that refuse with a CliError, as an engine wrapper does, when they meet this value.
+public static class ToyFaults
+{
+    public const string Refused = "refuse";
+
+    public const string IndexedMessage = "The toy engine refuses this, at its own index.";
+
+    public const string BrokenMessage = "The toy engine broke.";
+
+    public const int OwnIndex = 7;
+
+    public static CliError Refuse(string what) =>
+        new(ErrorCode.FEATURE_UNSUPPORTED, Message(what), new JsonObject { ["reason"] = "toy" });
+
+    public static string Message(string what) => $"The toy engine refuses {what}.";
 }
