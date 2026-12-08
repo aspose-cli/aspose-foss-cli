@@ -79,6 +79,10 @@ internal static class Addresses
 
     public static string Step(Placement placement, object parent, object item) => Step(placement.Segment, placement.KeyOf(parent, item));
 
+    /// <summary>The address as a trail writes it, so that the two can be compared as text.</summary>
+    public static string Canonical(TableAddress address, IKind root) =>
+        address.Steps.Count == 0 ? root.Name : string.Join('/', address.Steps.Select(static step => Step(step.Placement.Segment, step.Key)));
+
     public static string Below(string parentAddress, IKind root, string step) => parentAddress == root.Name ? step : $"{parentAddress}/{step}";
 
     private static string Step(string segment, string[] key) => key.Length == 0 ? segment : $"{segment}/{KeyText(key)}";

@@ -40,7 +40,8 @@ internal sealed record Placement(
     public Action<object, object, int>? Move { get; init; }
 }
 
-internal sealed record AddEntry(string Name, string Help, IReadOnlyList<Argument> Arguments, Placement Placement, Func<object, Args, object> Add);
+internal sealed record AddEntry(
+    string Name, string Help, IReadOnlyList<Argument> Arguments, Placement Placement, Func<object, bool> AppliesTo, Func<object, Args, object> Add);
 
 internal sealed record ActionEntry(string Name, string Help, IReadOnlyList<Argument> Arguments, Func<object, Args, Effect> Run);
 

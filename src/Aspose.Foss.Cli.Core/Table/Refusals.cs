@@ -27,4 +27,16 @@ internal static class Refusals
 
         return new CliError(code, index is null ? message : $"ops[{index}]: {message}", details);
     }
+
+    /// <summary>An error a product's handler raised, told which operation it was: the handler cannot know.</summary>
+    public static CliError OfOperation(CliError raised, int index)
+    {
+        var details = new JsonObject { ["index"] = index };
+        foreach ((string name, JsonNode? value) in raised.Details ?? [])
+        {
+            details[name] = value?.DeepClone();
+        }
+
+        return new CliError(raised.Code, $"ops[{index}]: {raised.Message}", details);
+    }
 }

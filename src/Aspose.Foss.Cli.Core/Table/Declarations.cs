@@ -111,7 +111,14 @@ internal sealed record DocumentArgument(string Name, string Help, string? Passwo
 
 /// <summary>One engine call that creates an object below a parent.</summary>
 /// <param name="Name">The name an <c>add</c> operation writes.</param>
-public sealed record Adder<P, N>(string Name, string Help, IReadOnlyList<Argument> Arguments, Func<P, Args, N> Add);
+public sealed record Adder<P, N>(string Name, string Help, IReadOnlyList<Argument> Arguments, Func<P, Args, N> Add)
+{
+    /// <summary>
+    /// Whether a parent takes this add at all, where its kind alone does not tell: only a table shape
+    /// takes a row. A parent that does not is refused before the engine is called.
+    /// </summary>
+    public Func<P, bool>? When { get; init; }
+}
 
 /// <summary>One engine call on the document, with every argument stated.</summary>
 /// <param name="Name">The name a <c>do</c> operation writes.</param>
@@ -127,6 +134,12 @@ public sealed record Effect(string? At = null, JsonNode? Returned = null)
 
     /// <summary>The new password; null with <see cref="PasswordChanged"/> means the document is no longer encrypted.</summary>
     public Secret? Password { get; init; }
+
+    /// <summary>
+    /// The addresses, as they were before the action ran, of the objects it removed. An earlier operation
+    /// of the batch on one of them, or on an object below one, then reports its object as deleted.
+    /// </summary>
+    public IReadOnlyList<string> Deleted { get; init; } = [];
 }
 
 /// <summary>One product's table: its kinds, where each sits, what can be added and what can be done.</summary>
@@ -156,7 +169,8 @@ public sealed class DocumentTable<T>(ObjectKind<T> root)
         Model.Placements.Add(placement);
         foreach (Adder<P, N> add in adds)
         {
-            Model.Adds.Add(new AddEntry(add.Name, add.Help, add.Arguments, placement, (owner, args) => add.Add((P)owner, args)!));
+            Func<P, bool>? when = add.When;
+            Model.Adds.Add(new AddEntry(add.Name, add.Help, add.Arguments, placement, owner => when is null || when((P)owner), (owner, args) => add.Add((P)owner, args)!));
         }
     }
 

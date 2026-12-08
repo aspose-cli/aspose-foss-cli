@@ -20,10 +20,10 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
         var applier = new Applier(model, document, batch);
         foreach (Op op in batch.Plan.Ops)
         {
-            applier.touched.Add(applier.Run(op));
+            applier.touched.Add(Named(op.Index, () => applier.Run(op)));
         }
 
-        Outcome[] outcomes = [.. applier.touched.Select(applier.Settle)];
+        Outcome[] outcomes = [.. applier.touched.Select((op, index) => Named(index, () => applier.Settle(op)))];
         return new Applied(outcomes, applier.passwordChanged, applier.password);
     }
 
@@ -48,6 +48,18 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
         return TableModel.ReadRows(trail.Kind, trail.Item);
     }
 
+    private static R Named<R>(int index, Func<R> step)
+    {
+        try
+        {
+            return step();
+        }
+        catch (CliError raised) when (raised.Details?["index"] is null)
+        {
+            throw Refusals.OfOperation(raised, index);
+        }
+    }
+
     private Touched Run(Op op) => op switch
     {
         SetOp set => Set(set),
@@ -68,6 +80,14 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
     private Touched Add(AddOp op)
     {
         Trail parent = Resolve(op.In, op.Index);
+        if (!op.Entry.AppliesTo(parent.Item))
+        {
+            // Like a row of a subtype, an add may fit only some objects of the kind, known once the parent is found.
+            throw Refusals.Error(ErrorCode.OPS_INVALID, $"this {parent.Kind.Name} takes no add '{op.Entry.Name}'",
+                op.Index, parent.Address(model.Root), op.Entry.Name,
+                model.Adds.Where(add => add.Placement.Parent == parent.Kind && add.AppliesTo(parent.Item)).Select(static add => add.Name));
+        }
+
         object child = op.Entry.Add(parent.Item, Bind(op.Args, op.Index));
         Trail trail = parent.Then(new Link(op.Entry.Placement, parent.Item, child));
         Write(trail, op.Props, op.Index);
@@ -79,11 +99,11 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
         Trail trail = Resolve(op.At, op.Index);
         foreach (Touched earlier in touched.Where(earlier => earlier.Trail?.Passes(trail.Item) == true))
         {
-            earlier.Gone(model.Root);
+            earlier.Gone(earlier.Trail!.Address(model.Root));
         }
 
         var deleted = new Touched(trail, null);
-        deleted.Gone(model.Root);
+        deleted.Gone(trail.Address(model.Root));
         Link link = trail.Links[^1];
         link.Placement.Delete!(link.Parent, link.Item);
         return deleted;
@@ -99,11 +119,22 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
 
     private Touched Do(DoOp op)
     {
+        // An action may remove objects: where each earlier one is has to be taken while it is still there.
+        string?[] before = [.. touched.Select(earlier => earlier.Trail?.Address(model.Root))];
         Effect effect = op.Entry.Run(document, Bind(op.Args, op.Index));
         if (effect.PasswordChanged)
         {
             passwordChanged = true;
             password = effect.Password;
+        }
+
+        string[] deleted = [.. effect.Deleted.Select(at => Addresses.Canonical(Addresses.Parse(model, at, ErrorCode.OPS_INVALID, op.Index), model.Root))];
+        foreach ((Touched earlier, string? at) in touched.Zip(before))
+        {
+            if (at is not null && deleted.Any(gone => at == gone || at.StartsWith(gone + "/", StringComparison.Ordinal)))
+            {
+                earlier.Gone(at);
+            }
         }
 
         Trail? trail = effect.At is null ? null : Resolve(Addresses.Parse(model, effect.At, ErrorCode.OPS_INVALID, op.Index), op.Index);
@@ -164,10 +195,10 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
 
         public JsonNode? Returned { get; } = returned;
 
-        /// <summary>Takes the address while the object is still there, and lets the object go.</summary>
-        public void Gone(IKind root)
+        /// <summary>Keeps the address the object had while it was still there, and lets the object go.</summary>
+        public void Gone(string at)
         {
-            DeletedAt = Trail!.Address(root);
+            DeletedAt = at;
             Trail = null;
         }
     }
