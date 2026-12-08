@@ -29,3 +29,5 @@ jobs:
           global-json-file: global.json
       - run: dotnet build --configuration Release
       - run: dotnet test --configuration Release --no-build
+      # Loads all four engines in one process on this platform.
+      - run: dotnet run --project src/Aspose.Foss.Cli --configuration Release --no-build -- schema

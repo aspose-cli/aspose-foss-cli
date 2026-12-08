@@ -44,8 +44,8 @@ exception thrown by an engine.
 | Project | Owns | May reference |
 |---|---|---|
 | `Aspose.Foss.Cli.Core` | The object-table model and algorithms; the types a command and a product describe themselves with; error codes. Performs no side effect: no file, console, command line or environment access | The BCL only |
-| `Aspose.Foss.Cli.Host` | The command line and help, input checks, staging and publication, JSON output, the process boundary, `schema`, Skills. Knows no table and no engine | `Core`, System.CommandLine |
-| `Aspose.Foss.Cli.<Product>` | One engine: its table, how it opens and saves, its own commands, its Skill | `Core`, its own engine package |
+| `Aspose.Foss.Cli.Host` | The command line and help, input checks, staging and publication, JSON output, the process boundary (exit codes, no network, a fixed culture), `schema`, Skills. Knows no table and no engine | `Core`, System.CommandLine |
+| `Aspose.Foss.Cli.<Product>` | One engine: its table, how it opens and saves, its own commands, its Skill | `Core`, its own engine package, and a native library that engine needs on a platform |
 | `Aspose.Foss.Cli` | `Program.cs`: the list of products | `Host`, the products |
 
 - Project references enforce this. Do not add a reference the table does not list.
@@ -58,7 +58,7 @@ Every product has the same shape. They differ in what they declare, never in str
 ```
 Aspose.Foss.Cli.<Product>/
   <Product>Product.cs      the definition: the list of commands
-  <Product>Documents.cs    open, create, save; the no-network settings; engine exceptions
+  <Product>Documents.cs    open, create, save; engine exceptions
   <Product>Formats.cs      the formats this product uses
   Table/                   kinds and rows, locators, adds, actions
   Commands/                the commands only this product has
