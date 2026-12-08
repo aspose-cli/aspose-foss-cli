@@ -33,9 +33,10 @@ internal static class Redaction
                 redaction.FillColor = Color.FromRgb(args.Get<System.Drawing.Color>("color"));
             }
 
-            page.Annotations.Add(redaction);
-            redaction.Redact();
-            return new Effect(At: $"page/{document.Pages.IndexOf(page)}");
+            // The mark redacts without being on the page. Added to it, the mark stays in the engine's list when no
+            // annotation lies under the area, and a later delete on the page saves it.
+            string at = $"page/{document.Pages.IndexOf(page)}";
+            return new Effect(At: at) { Deleted = [.. Annotations.Removed(page, redaction.Redact).Select(ordinal => $"{at}/annotation/{ordinal}")] };
         });
 
     /// <summary>

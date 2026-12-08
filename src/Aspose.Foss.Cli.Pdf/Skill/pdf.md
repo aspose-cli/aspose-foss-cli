@@ -143,7 +143,7 @@ aspose-foss pdf read signed.pdf --kind signature
 - Use `stamp_text` rather than `add_text`, which has no font size or color. Text already on a page cannot be edited, only redacted and stamped again.
 - A drop-down or list takes only Western European (Latin-1) text. Fields cannot be added or deleted. For a field inside another field, use `flatten_form`, not `flatten_field`.
 - When a form lists no fields, it can be an XFA form: `extract --what form-json` gives its data, but it cannot be filled.
-- Add at most one `link` to a page in one batch, after any flatten, redact and delete. Put the next link for that page into another `edit`. Other annotations cannot be added.
+- Links are the only annotations that can be added. Put `delete` and `redact_area` before the operations that add or change annotations of the same page: a batch that removes an annotation ahead of one it has already touched is refused.
 - New and inserted pages go to the end. `split` drops the title and the bookmarks, and `merge` keeps only those of its first file: set them again. After deleting a page, delete the bookmarks that have lost their `page`.
 - `merge` takes no password: write an open copy with the action `decrypt` first. Parts from `split` keep the password. `convert` writes files without a password, except `--to pdf`.
 - Not possible: Word, Excel or PowerPoint files in or out; HTML, Markdown or SVG in; text recognition in scans; table extraction (read the page's `text`); adding attachments. Tell the user.
