@@ -38,8 +38,14 @@ internal static class Redaction
             return new Effect(At: $"page/{document.Pages.IndexOf(page)}");
         });
 
-    /// <summary>Any field the engine knows of, named or not, with a control or not, and any widget on a page that no field owns any more.</summary>
-    private static bool HasFormFields(Document document) =>
-        document.Form.Count > 0 || document.Form.Fields.Length > 0
-        || document.Pages.Any(static page => page.Annotations.Any(static annotation => annotation.AnnotationType == AnnotationType.Widget));
+    /// <summary>
+    /// Any field the engine knows of in any way: named or not, with a control or not, a field of an XFA form,
+    /// which only the form facade names, and any widget on a page that no field owns any more.
+    /// </summary>
+    private static bool HasFormFields(Document document)
+    {
+        using var facade = new Aspose.Pdf.Facades.Form(document);
+        return document.Form.Count > 0 || document.Form.Fields.Length > 0 || facade.FieldNames.Length > 0
+            || document.Pages.Any(static page => page.Annotations.Any(static annotation => annotation.AnnotationType == AnnotationType.Widget));
+    }
 }
