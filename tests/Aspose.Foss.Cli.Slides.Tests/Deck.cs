@@ -75,39 +75,92 @@ internal static class Deck
     }
 
     /// <summary>
+    /// One slide with Holder ("Inherited"), a body placeholder with no position of its own whose layout
+    /// places it at 72, 108 (288 by 144), and Free, an ordinary rectangle at 10, 10. The engine reads
+    /// Holder's position from the layout and ignores an assignment to it.
+    /// </summary>
+    public static string MakeInheritedPlaceholder(string path)
+    {
+        Make(path, new SlideSpec("Only",
+            new BoxSpec("Holder", 10, 300, 50, 50, "Inherited"),
+            new BoxSpec("Free", 10, 10, 100, 50)));
+        ChangeShape(path, "Holder", shape =>
+        {
+            shape.Element(P + "nvSpPr")!.Element(P + "nvPr")!.Add(new XElement(P + "ph", new XAttribute("type", "body"), new XAttribute("idx", "1")));
+            shape.Element(P + "spPr")!.Element(A + "xfrm")!.Remove();
+        });
+        ChangePart(path, "ppt/slideLayouts/slideLayout1.xml", layout => layout.Descendants(P + "spTree").Single().Add(
+            new XElement(P + "sp",
+                new XElement(P + "nvSpPr",
+                    new XElement(P + "cNvPr", new XAttribute("id", "2"), new XAttribute("name", "Body Placeholder")),
+                    new XElement(P + "cNvSpPr"),
+                    new XElement(P + "nvPr", new XElement(P + "ph", new XAttribute("type", "body"), new XAttribute("idx", "1")))),
+                new XElement(P + "spPr",
+                    new XElement(A + "xfrm",
+                        new XElement(A + "off", new XAttribute("x", 72 * EmuPerPoint), new XAttribute("y", 108 * EmuPerPoint)),
+                        new XElement(A + "ext", new XAttribute("cx", 288 * EmuPerPoint), new XAttribute("cy", 144 * EmuPerPoint)))))));
+        return path;
+    }
+
+    /// <summary>
     /// Removes the text body of the named auto shape from the package, which leaves an auto shape without
     /// a text frame; the engine's API cannot take a text frame away.
     /// </summary>
-    public static void RemoveTextBody(string path, string shapeName)
+    public static void RemoveTextBody(string path, string shapeName) =>
+        ChangeShape(path, shapeName, shape => shape.Element(P + "txBody")!.Remove());
+
+    private const int EmuPerPoint = 12700;
+    private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
+    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+    /// <summary>Changes the auto shape of this name in whichever slide part holds it.</summary>
+    private static void ChangeShape(string path, string shapeName, Action<XElement> change)
     {
-        XNamespace p = "http://schemas.openxmlformats.org/presentationml/2006/main";
-        using ZipArchive zip = ZipFile.Open(path, ZipArchiveMode.Update);
-        foreach (ZipArchiveEntry entry in zip.Entries.Where(entry => entry.FullName.StartsWith("ppt/slides/slide", StringComparison.Ordinal)).ToList())
+        string[] slides;
+        using (ZipArchive zip = ZipFile.OpenRead(path))
         {
-            XDocument slide;
-            using (Stream read = entry.Open())
-            {
-                slide = XDocument.Load(read);
-            }
-
-            XElement? body = slide.Descendants(p + "sp")
-                .SingleOrDefault(shape => (string?)shape.Element(p + "nvSpPr")?.Element(p + "cNvPr")?.Attribute("name") == shapeName)
-                ?.Element(p + "txBody");
-            if (body is null)
-            {
-                continue;
-            }
-
-            body.Remove();
-            using Stream write = entry.Open();
-            write.SetLength(0);
-            // The engine reads a part as text and refuses a byte order mark before the declaration.
-            using var writer = System.Xml.XmlWriter.Create(write, new System.Xml.XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false) });
-            slide.Save(writer);
-            return;
+            slides = [.. zip.Entries.Select(entry => entry.FullName)
+                .Where(name => name.StartsWith("ppt/slides/slide", StringComparison.Ordinal) && name.EndsWith(".xml", StringComparison.Ordinal))];
         }
 
-        throw new ArgumentException($"no auto shape {shapeName} with a text body in {path}");
+        foreach (string slide in slides)
+        {
+            bool found = false;
+            ChangePart(path, slide, part =>
+            {
+                XElement? shape = part.Descendants(P + "sp")
+                    .SingleOrDefault(shape => (string?)shape.Element(P + "nvSpPr")?.Element(P + "cNvPr")?.Attribute("name") == shapeName);
+                if (shape is not null)
+                {
+                    change(shape);
+                    found = true;
+                }
+            });
+            if (found)
+            {
+                return;
+            }
+        }
+
+        throw new ArgumentException($"no auto shape {shapeName} in {path}");
+    }
+
+    private static void ChangePart(string path, string partName, Action<XDocument> change)
+    {
+        using ZipArchive zip = ZipFile.Open(path, ZipArchiveMode.Update);
+        ZipArchiveEntry entry = zip.GetEntry(partName)!;
+        XDocument part;
+        using (Stream read = entry.Open())
+        {
+            part = XDocument.Load(read);
+        }
+
+        change(part);
+        using Stream write = entry.Open();
+        write.SetLength(0);
+        // The engine reads a part as text and refuses a byte order mark before the declaration.
+        using var writer = System.Xml.XmlWriter.Create(write, new System.Xml.XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false) });
+        part.Save(writer);
     }
 
     // Pictures resolve only after Presentation.Images has been touched once (sdk-survey, Slides trap 11).
