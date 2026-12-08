@@ -17,6 +17,9 @@ internal static class PdfExtract
             ["form-xfdf"] = (document, directory) => FormData(document, directory, "form.xfdf", static (form, stream) => form.ExportXfdf(stream)),
         };
 
+    /// <summary>Longer than any extension in use; a document cannot make a file name too long to create.</summary>
+    private const int MaxExtension = 10;
+
     public static CommandSpec Spec { get; } = new CommandSpec<ExtractResult>(
         "extract",
         "Write what a document holds into a directory: page images as PNG, attachments as they are stored, or the form data as the engine exports it.",
@@ -74,18 +77,18 @@ internal static class PdfExtract
         return items;
     }
 
-    // The name is the document's: only an extension of ASCII letters and digits is kept, never a path or anything else in it.
+    // The name is the document's: only a short extension of ASCII letters and digits is kept, never a path or anything else in it.
     private static string Extension(string? name)
     {
         int dot = name?.LastIndexOf('.') ?? -1;
         string extension = dot < 0 ? "" : name![(dot + 1)..];
-        return extension.Length > 0 && extension.All(char.IsAsciiLetterOrDigit) ? "." + extension : "";
+        return extension.Length is > 0 and <= MaxExtension && extension.All(char.IsAsciiLetterOrDigit) ? "." + extension : "";
     }
 
     // A document has form data when the engine names a field, an XFA-only form included.
     private static IReadOnlyList<ExtractedItem> FormData(Document document, string directory, string file, Action<Aspose.Pdf.Facades.Form, Stream> export)
     {
-        var form = new Aspose.Pdf.Facades.Form(document);
+        using var form = new Aspose.Pdf.Facades.Form(document);
         if (form.FieldNames.Length == 0)
         {
             return [];
