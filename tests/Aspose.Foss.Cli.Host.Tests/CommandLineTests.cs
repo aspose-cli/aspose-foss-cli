@@ -118,12 +118,24 @@ public class CommandLineTests
     }
 
     [Fact]
-    public void A_choice_not_declared_is_OPTION_INVALID_naming_the_choices()
+    public void A_choice_not_declared_is_OPTION_INVALID_naming_all_of_a_few_choices_without_a_count()
     {
         JsonObject error = Expect.Failure(Toy.Run("toy", "bind", "--color", "blue"), "OPTION_INVALID", 2);
 
         Assert.Equal("blue", (string?)error["details"]!["requested"]);
         Assert.Equal(["green", "red"], Expect.Strings(error["details"]!["available"]).Order());
+        Assert.False(error["details"]!.AsObject().ContainsKey("availableCount"));
+    }
+
+    [Fact]
+    public void A_refusal_names_at_most_50_available_and_counts_them_all()
+    {
+        JsonObject error = Expect.Failure(Toy.Run("toy", "pick", "--value", "nope"), "OPTION_INVALID", 2);
+
+        string[] available = Expect.Strings(error["details"]!["available"]);
+        Assert.Equal(50, available.Distinct().Count());
+        Assert.All(available, name => Assert.Contains(name, Toy.ManyChoices));
+        Assert.Equal(51, (int)error["details"]!["availableCount"]!);
     }
 
     [Fact]

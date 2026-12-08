@@ -38,26 +38,27 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         }
     }
 
-    /// <summary>Moves the staged output to the target and adds <c>output</c> or <c>outputs</c> to the result.</summary>
+    /// <summary>
+    /// Moves the staged output to the target and adds <c>output</c> or <c>outputs</c> to the result.
+    /// Sizes are read in the stage: after the rename another invocation may already have replaced the target.
+    /// </summary>
     public void Publish(string stage, JsonObject result)
     {
-        try
-        {
-            Move(stage);
-        }
-        catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
-        {
-            throw Refusals.FileSystem(ErrorCode.OUTPUT_UNWRITABLE, $"Cannot publish {Path}.", Path, cause);
-        }
-
         if (Kind == OutputKind.File)
         {
-            result["output"] = Describe(Path);
+            string staged = System.IO.Path.Combine(stage, FileName!);
+            long size = new FileInfo(staged).Length;
+            PublishFile(staged);
+            result["output"] = Describe(Path, size);
             return;
         }
 
-        string[] files = [.. Directory.EnumerateFiles(Path, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)];
-        result["outputs"] = new JsonArray([.. files.Select(Describe)]);
+        var files = Directory.EnumerateFiles(stage, "*", SearchOption.AllDirectories)
+            .Select(file => (Path: System.IO.Path.Combine(Path, System.IO.Path.GetRelativePath(stage, file)), Size: new FileInfo(file).Length))
+            .OrderBy(file => file.Path, StringComparer.Ordinal)
+            .ToList();
+        Rename(() => Directory.Move(stage, Path));
+        result["outputs"] = new JsonArray([.. files.Select(file => Describe(file.Path, file.Size))]);
     }
 
     /// <summary>After a published file the stage is empty; after a failure it holds whatever the command left.</summary>
@@ -69,16 +70,57 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         }
     }
 
-    private void Move(string stage)
+    private void PublishFile(string staged)
     {
-        if (Kind == OutputKind.File)
+        if (Overwrite)
         {
-            File.Move(System.IO.Path.Combine(stage, FileName!), Path, Overwrite);
+            Rename(() => File.Move(staged, Path, overwrite: true));
             return;
         }
 
-        Directory.Move(stage, Path);
+        // On Unix a move without overwrite checks and then renames, so two invocations could both pass;
+        // creating the name only if absent is atomic everywhere, and the rename then replaces only our claim.
+        Claim();
+        try
+        {
+            File.Move(staged, Path, overwrite: true);
+        }
+        catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
+        {
+            File.Delete(Path);
+            throw Unpublished(cause);
+        }
     }
+
+    private void Claim()
+    {
+        try
+        {
+            new FileStream(Path, FileMode.CreateNew, FileAccess.Write).Dispose();
+        }
+        catch (IOException) when (System.IO.Path.Exists(Path))
+        {
+            throw Exists(Path, "another writer created it while the command ran.");
+        }
+        catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
+        {
+            throw Unpublished(cause);
+        }
+    }
+
+    private void Rename(Action rename)
+    {
+        try
+        {
+            rename();
+        }
+        catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
+        {
+            throw Unpublished(cause);
+        }
+    }
+
+    private CliError Unpublished(Exception cause) => Refusals.FileSystem(ErrorCode.OUTPUT_UNWRITABLE, $"Cannot publish {Path}.", Path, cause);
 
     private static OutputTarget ForFile(OutputRequest request, Format? writes)
     {
@@ -138,5 +180,5 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
     private static CliError Exists(string path, string why) =>
         new(ErrorCode.OUTPUT_EXISTS, $"{path} already exists; {why}", new JsonObject { ["path"] = path });
 
-    private static JsonObject Describe(string path) => new() { ["path"] = path, ["sizeBytes"] = new FileInfo(path).Length };
+    private static JsonObject Describe(string path, long size) => new() { ["path"] = path, ["sizeBytes"] = size };
 }

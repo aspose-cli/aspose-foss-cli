@@ -86,6 +86,29 @@ public class OutputTests
     }
 
     [Fact]
+    public void A_target_that_appears_while_the_command_runs_is_not_replaced_without_overwrite()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.PathOf("out.txt");
+
+        Expect.Failure(Toy.Run("toy", "race", "--out", target), "OUTPUT_EXISTS", 5);
+
+        Assert.Equal(Toy.RaceRival, File.ReadAllText(target));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Fact]
+    public void A_target_that_appears_while_the_command_runs_is_replaced_with_overwrite()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.PathOf("out.txt");
+
+        Expect.Success(Toy.Run("toy", "race", "--out", target, "--overwrite"));
+
+        Assert.Equal(Toy.RaceStaged, File.ReadAllText(target));
+    }
+
+    [Fact]
     public void An_existing_out_dir_is_OUTPUT_EXISTS()
     {
         using var workspace = new Workspace();

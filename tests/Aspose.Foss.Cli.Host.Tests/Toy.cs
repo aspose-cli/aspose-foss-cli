@@ -29,6 +29,10 @@ public static class Toy
         new("level", "A level that has a default.", ParameterKind.Integer) { Default = 3 },
     ];
 
+    public static readonly IReadOnlyList<string> ManyChoices = [.. Enumerable.Range(1, 51).Select(number => $"c{number:00}")];
+
+    public const string RaceStaged = "staged", RaceRival = "rival";
+
     public static readonly IReadOnlyList<CommandSpec> Commands =
     [
         new CommandSpec<Bound>("bind", "Shows every parameter as the host bound it.", BindParameters, OutputKind.None, Bind)
@@ -45,6 +49,9 @@ public static class Toy
         {
             Writes = Csv,
         },
+        new CommandSpec<Done>("race", "Stages its file while a rival invocation creates the target.", [], OutputKind.File, Race),
+        new CommandSpec<Done>("pick", "Takes one of many choices.",
+            [new("value", "One of c01 to c51.", ParameterKind.Choice) { Choices = ManyChoices }], OutputKind.None, _ => new Done()),
         new CommandSpec<Staged>("render", "Writes a.bin, b.bin, c.bin and sub/d.bin into a directory.", [], OutputKind.Directory, Render),
         new CommandSpec<Converted>("convert", "Copies a text file into a format.",
             [
@@ -152,6 +159,14 @@ public static class Toy
         }
 
         return new Converted(call.Args.Get<Format>("to").Id);
+    }
+
+    // The target is beside the stage under the stage's file name; a concurrent invocation would create it there.
+    private static Done Race(Call call)
+    {
+        File.WriteAllText(Path.Combine(call.Stage!, call.FileName!), RaceStaged);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(call.Stage!)!, call.FileName!), RaceRival);
+        return new Done();
     }
 
     private static Done Fail(Call call)

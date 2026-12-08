@@ -10,11 +10,10 @@ internal static class Refusals
     public static CliError Undeclared(ErrorCode code, string message, string requested, IEnumerable<string> available)
     {
         string[] names = [.. available];
-        return new CliError(code, $"{message} Available: {string.Join(", ", names)}.", new JsonObject
-        {
-            ["requested"] = requested,
-            ["available"] = new JsonArray([.. names.Select(name => (JsonNode)name)]),
-        });
+        var details = new JsonObject();
+        Core.Undeclared.Describe(details, requested, names);
+        string more = names.Length > Core.Undeclared.Listed ? $" and {names.Length - Core.Undeclared.Listed} more" : "";
+        return new CliError(code, $"{message} Available: {string.Join(", ", names.Take(Core.Undeclared.Listed))}{more}.", details);
     }
 
     /// <summary>The file system said no: the system's own words go in <c>details.os</c>.</summary>
