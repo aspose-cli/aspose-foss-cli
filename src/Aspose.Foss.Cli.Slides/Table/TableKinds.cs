@@ -6,21 +6,34 @@ namespace Aspose.Foss.Cli.Slides.Table;
 
 /// <summary>A row of a table by its position: the engine makes new row objects on every read.</summary>
 /// <param name="Version">Where the table's changes of position stood when the handle was made.</param>
+/// The version takes no part in equality: a handle names the same object as one taken later at the same position.
 internal sealed record TableRow(ITable Table, int Index, int Version)
 {
     public IRow Engine => Table.Rows[Index];
+
+    public bool Equals(TableRow? other) => other is not null && ReferenceEquals(Table, other.Table) && Index == other.Index;
+
+    public override int GetHashCode() => HashCode.Combine(Table, Index);
 }
 
 /// <summary>A column of a table by its position, for the same reason.</summary>
 internal sealed record TableColumn(ITable Table, int Index, int Version)
 {
     public IColumn Engine => Table.Columns[Index];
+
+    public bool Equals(TableColumn? other) => other is not null && ReferenceEquals(Table, other.Table) && Index == other.Index;
+
+    public override int GetHashCode() => HashCode.Combine(Table, Index);
 }
 
 /// <summary>A cell of a table by its first row and column, for the same reason.</summary>
 internal sealed record TableCell(ITable Table, int Row, int Column, int Version)
 {
     public ICell Engine => Table.Rows[Row][Column];
+
+    public bool Equals(TableCell? other) => other is not null && ReferenceEquals(Table, other.Table) && Row == other.Row && Column == other.Column;
+
+    public override int GetHashCode() => HashCode.Combine(Table, Row, Column);
 }
 
 /// <summary>The rows, columns and cells of a table shape. Positions count from 1; a merged cell is named by its first row and column.</summary>
@@ -138,9 +151,22 @@ internal static class TableKinds
         {
             TableCell from = args.Get<TableCell>("from");
             TableCell to = args.Get<TableCell>("to");
+            if (!ReferenceEquals(from.Table, to.Table))
+            {
+                throw new CliError(ErrorCode.OPS_INVALID, "from and to are cells of two different tables; a merge takes two corners of one table");
+            }
+
             string table = TableAddress(presentation, from.Table);
             (int top, int bottom) = (Math.Min(from.Row, to.Row), Math.Max(from.Row, to.Row));
             (int left, int right) = (Math.Min(from.Column, to.Column), Math.Max(from.Column, to.Column));
+            // The engine marks the rectangle's cells but leaves the spans of a merge already there, so the two would overlap.
+            if (Merges(from.Table).Any(merge => merge.FirstRowIndex <= bottom && top < merge.FirstRowIndex + merge.RowSpan
+                && merge.FirstColumnIndex <= right && left < merge.FirstColumnIndex + merge.ColSpan))
+            {
+                throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+                    "the rectangle holds or touches a merged cell, and the engine would merge it without undoing that merge, leaving cells that are both covered and listed");
+            }
+
             // Every cell of the rectangle but the first stops being one a caller can name.
             string[] covered =
             [

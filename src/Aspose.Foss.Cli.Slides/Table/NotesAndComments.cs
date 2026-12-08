@@ -12,9 +12,14 @@ internal sealed record CommentAuthor(Presentation Presentation, int Index)
 }
 
 /// <summary>A comment on a slide by its position among the slide's comments, for the same reason.</summary>
+/// The version takes no part in equality: a handle names the same object as one taken later at the same position.
 internal sealed record SlideComment(ISlide Slide, int Index, int Version)
 {
     public IComment Engine => Slide.GetSlideComments(null)[Index];
+
+    public bool Equals(SlideComment? other) => other is not null && ReferenceEquals(Slide, other.Slide) && Index == other.Index;
+
+    public override int GetHashCode() => HashCode.Combine(Slide, Index);
 }
 
 /// <summary>A slide's notes, the presentation's comment authors and the comments on a slide.</summary>

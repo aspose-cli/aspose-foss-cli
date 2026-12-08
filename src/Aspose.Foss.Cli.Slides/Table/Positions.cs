@@ -23,14 +23,14 @@ internal sealed class Positions
 
     /// <summary>
     /// Refuses a handle whose position moved since <paramref name="version"/>: the operation that took it ran
-    /// before a later one inserted or removed a sibling ahead of it.
+    /// before a later one inserted or removed a sibling at or ahead of it.
     /// </summary>
     public void Check(int version, string axis, int index, string step)
     {
         if (changes.Skip(version).Any(change => change.Axis == axis && change.Index <= index))
         {
             throw new CliError(ErrorCode.OPS_INVALID,
-                $"a later operation of this batch adds or deletes a {axis} ahead of the {step} this operation touched, which renumbers it; " +
+                $"a later operation of this batch adds or deletes a {axis} at or ahead of the {step} this operation touched, which renumbers or removes it; " +
                 $"put the adds and deletes of {axis}s before the other operations");
         }
     }
