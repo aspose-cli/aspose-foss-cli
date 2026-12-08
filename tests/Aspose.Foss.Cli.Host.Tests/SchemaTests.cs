@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Aspose.Foss.Cli.TestKit;
 
 namespace Aspose.Foss.Cli.Host.Tests;
 
@@ -116,7 +117,94 @@ public class SchemaTests
     {
         JsonObject document = Expect.Success(Toy.Run("schema", "toy/shape"));
 
-        Assert.Equal(["displayName", "inner", "missing", "pageCount"], document["result"]!["properties"]!.AsObject().Select(property => property.Key).Order());
+        Assert.Equal(
+            ["displayName", "inner", "missing", "pageCount", "warnings"],
+            document["result"]!["properties"]!.AsObject().Select(property => property.Key).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_nullable_result_property_is_neither_required_nor_typed_null()
+    {
+        JsonNode result = Expect.Success(Toy.Run("schema", "toy/shape"))["result"]!;
+
+        Assert.DoesNotContain("missing", Required(result));
+        Assert.DoesNotContain("null", Types(result["properties"]!["missing"]!));
+    }
+
+    [Theory]
+    [InlineData("bind", false, false, null)]
+    [InlineData("write", true, false, "output")]
+    [InlineData("render", false, true, "outputs")]
+    [InlineData("convert", true, true, null)]
+    public void A_result_schema_declares_what_the_host_adds(string command, bool output, bool outputs, string? required)
+    {
+        JsonNode result = Expect.Success(Toy.Run("schema", "toy/" + command))["result"]!;
+        JsonObject properties = result["properties"]!.AsObject();
+
+        Assert.Equal(output, properties.ContainsKey("output"));
+        Assert.Equal(outputs, properties.ContainsKey("outputs"));
+        Assert.True(properties.ContainsKey("warnings"));
+        string[] hostRequired = [.. Required(result).Intersect(["output", "outputs", "warnings"])];
+        Assert.Equal(required is null ? [] : [required], hostRequired);
+    }
+
+    [Fact]
+    public void A_result_schema_gives_the_shape_of_output_outputs_and_warnings()
+    {
+        JsonNode properties = Expect.Success(Toy.Run("schema", "toy/convert"))["result"]!["properties"]!;
+
+        AssertFields(properties["output"]!, ("path", "string"), ("sizeBytes", "integer"));
+        Assert.Contains("array", Types(properties["outputs"]!));
+        AssertFields(properties["outputs"]!["items"]!, ("path", "string"), ("sizeBytes", "integer"));
+        Assert.Contains("array", Types(properties["warnings"]!));
+        AssertFields(properties["warnings"]!["items"]!, ("code", "string"), ("message", "string"));
+    }
+
+    // Whole result lines: nullable properties absent and present, each output kind, and a warning.
+    [Theory]
+    [InlineData("shape")]
+    [InlineData("shape --missing")]
+    [InlineData("bind")]
+    [InlineData("bind --count")]
+    [InlineData("culture")]
+    [InlineData("warn")]
+    [InlineData("write")]
+    [InlineData("render")]
+    [InlineData("convert --to txt")]
+    [InlineData("convert --to pages")]
+    public void A_successful_result_satisfies_its_own_schema(string run)
+    {
+        using var workspace = new Workspace();
+        string input = workspace.Write("in.txt", "x");
+        string[] args = run switch
+        {
+            "shape --missing" => ["toy", "shape", "--missing", "here"],
+            "bind --count" => ["toy", "bind", "--count", "2"],
+            "write" => ["toy", "write", "--out", workspace.PathOf("out.txt")],
+            "render" => ["toy", "render", "--out-dir", workspace.PathOf("pages")],
+            "convert --to txt" => ["toy", "convert", input, "--to", "txt", "--out", workspace.PathOf("out.txt")],
+            "convert --to pages" => ["toy", "convert", input, "--to", "pages", "--out-dir", workspace.PathOf("pages")],
+            _ => ["toy", run],
+        };
+        JsonObject schema = Expect.Success(Toy.Run("schema", "toy/" + args[1]))["result"]!.AsObject();
+
+        AssertSatisfies(schema, Expect.Success(Toy.Run(args)));
+    }
+
+    private static string[] Required(JsonNode schema) => schema["required"] is JsonArray required ? Expect.Strings(required) : [];
+
+    private static string[] Types(JsonNode schema) =>
+        schema["type"] is JsonArray types ? [.. types.Select(item => (string)item!)] : [(string)schema["type"]!];
+
+    private static void AssertFields(JsonNode schema, params (string Name, string Type)[] fields)
+    {
+        Assert.Contains("object", Types(schema));
+        Assert.All(fields, field =>
+        {
+            string[] types = Types(schema["properties"]![field.Name]!);
+            Assert.Contains(field.Type, types);
+            Assert.DoesNotContain("null", types);
+        });
     }
 
     [Fact]
@@ -135,6 +223,26 @@ public class SchemaTests
         string[] available = Expect.Strings(error["details"]!["available"]);
         Assert.Contains("toy/bind", available);
         Assert.Contains("toy/guide", available);
+    }
+
+    // Every key of the result is declared and every required name is present, at every depth.
+    private static void AssertSatisfies(JsonObject schema, JsonObject value)
+    {
+        JsonObject properties = schema["properties"]?.AsObject() ?? [];
+        Assert.All(value, property => Assert.True(properties.ContainsKey(property.Key), $"{property.Key} is not declared in {schema.ToJsonString()}"));
+        Assert.All(Expect.Strings(schema["required"] ?? new JsonArray()), name => Assert.True(value.ContainsKey(name), $"{name} is required but absent from {value.ToJsonString()}"));
+        foreach ((string name, JsonNode? nested) in value)
+        {
+            if (nested is JsonObject inner && properties[name] is JsonObject innerSchema && innerSchema.ContainsKey("properties"))
+            {
+                AssertSatisfies(innerSchema, inner);
+            }
+
+            if (nested is JsonArray items && properties[name]?["items"] is JsonObject itemSchema && itemSchema.ContainsKey("properties"))
+            {
+                Assert.All(items, item => AssertSatisfies(itemSchema, item!.AsObject()));
+            }
+        }
     }
 
     private static JsonNode Parameter(JsonObject document, string name) =>

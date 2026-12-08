@@ -94,13 +94,25 @@ public class ResultTests
     }
 
     [Fact]
-    public void A_quote_and_a_backslash_in_a_value_are_escaped_as_json_requires()
+    public void A_quote_a_backslash_and_control_characters_in_a_value_are_escaped_as_json_requires()
     {
-        const string text = @"a""b\c";
+        const string text = "a\"b\\c\td\ne";
 
         CliRun run = Toy.Run("toy", "bind", "--text", text);
 
-        Assert.Contains(@"""a\""b\\c""", run.Stdout);
+        Assert.Contains(@"""a\""b\\c\td\ne""", run.Stdout);
+        Assert.Equal(text, (string?)Expect.Success(run)["text"]);
+    }
+
+    [Fact]
+    public void Characters_outside_the_basic_plane_are_written_as_they_are()
+    {
+        const string text = "𠮷 and 😀";
+
+        CliRun run = Toy.Run("toy", "bind", "--text", text);
+
+        Assert.Contains(text, run.Stdout);
+        Assert.DoesNotContain(@"\u", run.Stdout);
         Assert.Equal(text, (string?)Expect.Success(run)["text"]);
     }
 }

@@ -50,8 +50,8 @@ internal sealed partial class Inputs : IInputs
     /// </summary>
     public static string DirectoryPath(string path) => Path.TrimEndingDirectorySeparator(FullPath(path));
 
-    private static string FullPath(string path) => path.Length == 0
-        ? throw Refusals.Invalid("A path is empty.", path)
+    private static string FullPath(string path) => string.IsNullOrWhiteSpace(path)
+        ? throw Refusals.Invalid("A path is empty or only white space.", path)
         : Path.GetFullPath(path);
 
     public byte[] ReadFile(string admittedPath) => File.ReadAllBytes(admittedPath);

@@ -218,6 +218,24 @@ public class CommandLineTests
         Assert.Equal(options.Order(StringComparer.Ordinal), Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
     }
 
+    [Fact]
+    public void An_unknown_option_is_not_taken_as_the_value_of_the_option_before_it()
+    {
+        JsonObject error = Expect.Failure(Toy.Run("toy", "bind", "--text", "--bad"), "USAGE_ERROR", 2);
+
+        Assert.Equal("--bad", (string?)error["details"]!["requested"]);
+        string[] options = ["--text", "--count", "--ratio", "--loud", "--color", "--to", "--password-env", "--spec", "--tag", "--level"];
+        Assert.Equal(options.Order(StringComparer.Ordinal), Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_value_that_starts_with_two_dashes_is_given_with_an_equals_sign()
+    {
+        JsonObject result = Expect.Success(Toy.Run("toy", "bind", "--text=--bad"));
+
+        Assert.Equal("--bad", (string?)result["text"]);
+    }
+
     [Theory]
     [InlineData("toy", new[] { "--help" })]
     [InlineData("bind", new[] { "toy", "--help" })]

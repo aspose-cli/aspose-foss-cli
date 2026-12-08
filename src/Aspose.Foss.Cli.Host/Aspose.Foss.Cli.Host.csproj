@@ -6,6 +6,8 @@
          error code) fails the build where the host must handle it. CS8524 would demand a discard arm
          for unnamed values, which would silence exactly that check. -->
     <NoWarn>$(NoWarn);CS8524</NoWarn>
+    <!-- JsonTextEncoder overrides members of JavaScriptEncoder whose signatures take pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

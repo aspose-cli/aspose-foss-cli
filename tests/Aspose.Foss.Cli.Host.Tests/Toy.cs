@@ -80,8 +80,13 @@ public static class Toy
         new CommandSpec<Done>("web-get", "Requests a URL with WebRequest.", FetchParameters, OutputKind.None, WebGet),
         new CommandSpec<CultureSeen>("culture", "Shows the culture it runs in.", [], OutputKind.None,
             _ => new CultureSeen(CultureInfo.CurrentCulture.Name, CultureInfo.CurrentUICulture.Name)),
-        new CommandSpec<Shape>("shape", "Returns a result with nested, null and multi-word properties.", [], OutputKind.None,
-            _ => new Shape("Toy", null, 3, new ShapeInner(null, true))),
+        new CommandSpec<Shape>("shape", "Returns a result with nested, nullable and multi-word properties.",
+            [new("missing", "The value of the nullable properties; null when not given.", ParameterKind.Text)], OutputKind.None,
+            call =>
+            {
+                string? missing = call.Args.Has("missing") ? call.Args.Get<string>("missing") : null;
+                return new Shape("Toy", missing, 3, new ShapeInner(missing, true));
+            }),
     ];
 
     public static readonly ProductDefinition Product = new(

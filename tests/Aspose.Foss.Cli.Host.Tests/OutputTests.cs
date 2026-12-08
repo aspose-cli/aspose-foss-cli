@@ -186,13 +186,24 @@ public class OutputTests
     }
 
     [Theory]
-    [InlineData("input file", new[] { "toy", "take", "" })]
-    [InlineData("--out", new[] { "toy", "write", "--out", "" })]
-    [InlineData("--out-dir", new[] { "toy", "render", "--out-dir", "" })]
-    [InlineData("json", new[] { "toy", "bind", "--spec", "" })]
-    public void An_empty_path_is_OPTION_INVALID(string given, string[] args)
+    [InlineData("input file", "")]
+    [InlineData("--out", "")]
+    [InlineData("--out-dir", "")]
+    [InlineData("json", "")]
+    [InlineData("input file", "  ")]
+    [InlineData("--out", "  ")]
+    [InlineData("--out-dir", "  ")]
+    [InlineData("json", "  ")]
+    public void An_empty_or_blank_path_is_OPTION_INVALID(string given, string path)
     {
-        _ = given;
+        string[] args = given switch
+        {
+            "input file" => ["toy", "take", path],
+            "--out" => ["toy", "write", "--out", path],
+            "--out-dir" => ["toy", "render", "--out-dir", path],
+            _ => ["toy", "bind", "--spec", path],
+        };
+
         Expect.Failure(Toy.Run(args), "OPTION_INVALID", 2);
     }
 

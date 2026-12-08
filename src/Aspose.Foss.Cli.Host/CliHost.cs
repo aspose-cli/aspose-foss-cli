@@ -24,7 +24,7 @@ public static class CliHost
             RootCommand root = CommandTree.Build(products, output);
             // A response file would make the parser read a file the caller never named as an input.
             ParseResult parsed = root.Parse(args, new ParserConfiguration { ResponseFileTokenReplacer = null });
-            if (CommandTree.UsageError(parsed) is { } usage)
+            if (CommandTree.UsageError(parsed, args) is { } usage)
             {
                 throw usage;
             }

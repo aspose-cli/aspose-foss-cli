@@ -62,8 +62,81 @@ internal static class SchemaCommand
         ["description"] = spec.Description,
         ["parameters"] = new JsonArray([.. spec.Parameters.Select(Describe)]),
         ["output"] = Camel(spec.Output),
-        ["result"] = JsonSchemaExporter.GetJsonSchemaAsNode(Wire.Options, spec.ResultType),
+        ["result"] = ResultSchema(spec),
     };
+
+    // The schema describes the whole result line: the command's properties, then what the host adds.
+    private static JsonNode ResultSchema(CommandSpec spec)
+    {
+        JsonObject schema = JsonSchemaExporter.GetJsonSchemaAsNode(Wire.Options, spec.ResultType,
+            new JsonSchemaExporterOptions { TreatNullObliviousAsNonNullable = true, TransformSchemaNode = OmitNullable }).AsObject();
+
+        var properties = (JsonObject)(schema["properties"] ??= new JsonObject());
+        var required = (JsonArray)(schema["required"] ??= new JsonArray());
+        bool file = spec.Output == OutputKind.File;
+        bool fileSet = file && CommandTree.MayWriteFileSet(spec);
+        if (file)
+        {
+            properties["output"] = Written();
+        }
+
+        if (spec.Output == OutputKind.Directory || fileSet)
+        {
+            properties["outputs"] = ArrayOf(Written());
+        }
+
+        // Which of the two a file-set command writes depends on the format chosen, so neither is required then.
+        if (file && !fileSet)
+        {
+            required.Add("output");
+        }
+
+        if (spec.Output == OutputKind.Directory)
+        {
+            required.Add("outputs");
+        }
+
+        properties["warnings"] = ArrayOf(ObjectOf(("code", "string"), ("message", "string")));
+        return schema;
+    }
+
+    private static JsonObject Written() => ObjectOf(("path", "string"), ("sizeBytes", "integer"));
+
+    private static JsonObject ObjectOf(params (string Name, string Type)[] fields) => new()
+    {
+        ["type"] = "object",
+        ["properties"] = new JsonObject(fields.Select(field => KeyValuePair.Create(field.Name, (JsonNode?)new JsonObject { ["type"] = field.Type }))),
+        ["required"] = new JsonArray([.. fields.Select(field => (JsonNode)field.Name)]),
+    };
+
+    private static JsonObject ArrayOf(JsonNode items) => new() { ["type"] = "array", ["items"] = items };
+
+    // A null property is never written, so the schema describes it as optional and never null.
+    // Whether a property may be null is read from its type, not from the shape the exporter gave it.
+    private static JsonNode OmitNullable(JsonSchemaExporterContext context, JsonNode node)
+    {
+        if (node is not JsonObject schema)
+        {
+            return node;
+        }
+
+        if (context.PropertyInfo is { IsGetNullable: true } && schema["type"] is JsonArray types)
+        {
+            string[] kept = [.. types.Select(static type => type!.GetValue<string>()).Where(static type => type != "null")];
+            schema["type"] = kept.Length == 1 ? kept[0] : new JsonArray([.. kept.Select(static type => (JsonNode)type)]);
+        }
+
+        if (schema["required"] is JsonArray required)
+        {
+            HashSet<string> nullable = [.. context.TypeInfo.Properties.Where(static property => property.IsGetNullable).Select(static property => property.Name)];
+            foreach (JsonNode? name in required.Where(name => nullable.Contains(name!.GetValue<string>())).ToList())
+            {
+                required.Remove(name);
+            }
+        }
+
+        return schema;
+    }
 
     private static JsonObject Describe(Parameter parameter)
     {

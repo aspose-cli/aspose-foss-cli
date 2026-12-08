@@ -33,10 +33,10 @@ internal static class CommandTree
         : $"--{parameter.Name}";
 
     /// <summary>Null when the command line is one the parser can act on: a command to run, help or the version.</summary>
-    public static CliError? UsageError(ParseResult parsed)
+    public static CliError? UsageError(ParseResult parsed, IReadOnlyList<string> args)
     {
         Command command = parsed.CommandResult.Command;
-        string? stray = StrayOption(parsed);
+        string? stray = StrayOption(parsed, args);
         bool runs = parsed.Action == command.Action;
         if (parsed.Action is not ParseErrorAction && !(runs && stray is not null))
         {
@@ -55,11 +55,18 @@ internal static class CommandTree
         return Refusals.Undeclared(ErrorCode.USAGE_ERROR, message, requested, available);
     }
 
-    // The parser takes an unknown --word as a positional value; a caller who wrote it meant an option.
-    private static string? StrayOption(ParseResult parsed) => parsed.CommandResult.Children.OfType<ArgumentResult>()
-        .SelectMany(argument => argument.Tokens)
-        .Select(token => token.Value)
-        .FirstOrDefault(word => word.StartsWith("--", StringComparison.Ordinal));
+    // The parser takes an unknown --word as a value, of a positional or of the option before it; a caller
+    // who wrote it meant an option. The words as written are needed: --pattern=--bad is a value, and the
+    // parser's tokens no longer show the '='.
+    private static string? StrayOption(ParseResult parsed, IReadOnlyList<string> args)
+    {
+        HashSet<string> known = [.. parsed.CommandResult.Command.Options.Concat(parsed.RootCommandResult.Command.Options)
+            .SelectMany(option => option.Aliases.Append(option.Name))];
+        return args.TakeWhile(arg => arg != "--")
+            .Where(arg => arg.StartsWith("--", StringComparison.Ordinal))
+            .Select(arg => arg.Split('=', ':')[0])
+            .FirstOrDefault(name => !known.Contains(name));
+    }
 
     private static Command ProductCommand(ProductDefinition product, TextWriter output)
     {
@@ -124,7 +131,7 @@ internal static class CommandTree
             overwrite is not null && parsed.GetValue(overwrite));
     }
 
-    private static bool MayWriteFileSet(CommandSpec spec) =>
+    public static bool MayWriteFileSet(CommandSpec spec) =>
         spec.Parameters.Any(parameter => parameter.Kind == ParameterKind.Format && parameter.Formats!.Any(format => format.FileSet));
 
     private static T Add<T>(Command command, T option)

@@ -1,4 +1,3 @@
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -83,7 +82,7 @@ internal static class Wire
             TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
             // A caller reads a document's own text, Chinese included, straight from the line; the
             // output is never embedded in HTML, so only what JSON itself requires is escaped.
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            Encoder = JsonTextEncoder.Instance,
         };
         options.MakeReadOnly();
         return options;
