@@ -13,4 +13,11 @@ public sealed record ProductDefinition(
     string Engine,
     Func<string> EngineVersion,
     IReadOnlyList<CommandSpec> Commands,
-    Func<Exception, CliError?> Translate);
+    Func<Exception, CliError?> Translate)
+{
+    /// <summary>
+    /// The product's page of the agent Skill, in Markdown: what an agent needs to know that the schema
+    /// cannot say. Read on use: only <c>skill install</c> asks for it. Without it the Skill has no such page.
+    /// </summary>
+    public Func<string>? SkillPage { get; init; }
+}
