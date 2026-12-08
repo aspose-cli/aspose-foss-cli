@@ -1,0 +1,136 @@
+using System.Text.RegularExpressions;
+
+namespace Aspose.Foss.Cli.Core;
+
+/// <summary>An object a walk reached, with its address.</summary>
+internal sealed record Reached(Trail Trail, string Address);
+
+/// <summary>Read and search: a walk of a subtree in document order, cut into windows.</summary>
+internal static class Reader
+{
+    public static Window<Item> Read(TableModel model, object document, string? at, IReadOnlyList<string> kinds, string? from, int limit)
+    {
+        string[] known = [.. model.Kinds.Select(static kind => kind.Name)];
+        if (kinds.FirstOrDefault(kind => !known.Contains(kind)) is { } unknown)
+        {
+            throw Refusals.Error(ErrorCode.OPTION_INVALID, $"--kind: there is no kind '{unknown}'", requested: unknown, available: known);
+        }
+
+        IEnumerable<Reached> selected = Walk(model, Start(model, document, at)).Where(found => kinds.Count == 0 || kinds.Contains(found.Trail.Kind.Name));
+        return Window<Item>(model, document, selected, from, limit,
+            found => [new Item(found.Address, found.Trail.Kind.Name, TableModel.ReadRows(found.Trail.Kind, found.Trail.Item))]);
+    }
+
+    public static Window<Hit> Search(TableModel model, object document, string? at, Query query, string? from, int limit)
+    {
+        Regex pattern = Pattern(query);
+        return Window<Hit>(model, document, Walk(model, Start(model, document, at)), from, limit, found => [.. Hits(found, query, pattern)]);
+    }
+
+    /// <summary>
+    /// Takes what each object yields from <paramref name="from"/> on. Once <paramref name="limit"/> is reached
+    /// the window ends before the next object, so the hits of one object are never split.
+    /// </summary>
+    private static Window<V> Window<V>(TableModel model, object document, IEnumerable<Reached> selected, string? from, int limit, Func<Reached, IReadOnlyList<V>> take)
+    {
+        string? first = from is null ? null : Start(model, document, from).Address;
+        var items = new List<V>();
+        bool started = first is null;
+        foreach (Reached found in selected)
+        {
+            started |= found.Address == first;
+            if (!started)
+            {
+                continue;
+            }
+
+            if (items.Count >= limit)
+            {
+                return new Window<V>(items, found.Address);
+            }
+
+            items.AddRange(take(found));
+        }
+
+        return started
+            ? new Window<V>(items, null)
+            : throw Refusals.Error(ErrorCode.OPTION_INVALID, $"--from: {first} is not among the objects this command walks", at: first);
+    }
+
+    private static Reached Start(TableModel model, object document, string? at)
+    {
+        if (at is null)
+        {
+            return new Reached(new Trail(model.Root, document, []), model.Root.Name);
+        }
+
+        Trail trail = Addresses.Resolve(model, document, Addresses.Parse(model, at, ErrorCode.OPTION_INVALID));
+        return new Reached(trail, trail.Address(model.Root));
+    }
+
+    /// <summary>The object, then each of its children's subtrees: placements in the order the product declared them, children in the engine's order.</summary>
+    private static IEnumerable<Reached> Walk(TableModel model, Reached start)
+    {
+        yield return start;
+        foreach (Placement placement in model.Below(start.Trail.Kind).Where(static placement => placement.List is not null))
+        {
+            object parent = start.Trail.Item;
+            foreach (object child in placement.List!(parent))
+            {
+                string address = Addresses.Below(start.Address, model.Root, Addresses.Step(placement, parent, child));
+                foreach (Reached found in Walk(model, new Reached(start.Trail.Then(new Link(placement, parent, child)), address)))
+                {
+                    yield return found;
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<Hit> Hits(Reached found, Query query, Regex pattern)
+    {
+        object item = found.Trail.Item;
+        foreach (RowEntry row in found.Trail.Kind.Rows.Where(row => row.AppliesTo(item)))
+        {
+            if (row.SearchWith is { } engine)
+            {
+                foreach (Match match in engine(item, query))
+                {
+                    yield return new Hit(found.Address, row.Name, match.Text, match.Offset, match.Rect);
+                }
+            }
+            else if (row.Searchable && row.Read(item)?.GetValue<string>() is { } text)
+            {
+                foreach (System.Text.RegularExpressions.Match match in Matches(pattern, text))
+                {
+                    yield return new Hit(found.Address, row.Name, match.Value, match.Index, null);
+                }
+            }
+        }
+    }
+
+    private static Regex Pattern(Query query)
+    {
+        RegexOptions options = RegexOptions.CultureInvariant | (query.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase);
+        try
+        {
+            // A caller's pattern can backtrack without end; the timeout turns that into a refusal.
+            return new Regex(query.Regex ? query.Text : Regex.Escape(query.Text), options, TimeSpan.FromSeconds(2));
+        }
+        catch (ArgumentException invalid)
+        {
+            throw Refusals.Error(ErrorCode.OPTION_INVALID, $"--pattern is no regular expression: {invalid.Message}");
+        }
+    }
+
+    private static IEnumerable<System.Text.RegularExpressions.Match> Matches(Regex pattern, string text)
+    {
+        try
+        {
+            return [.. pattern.Matches(text).Where(static match => match.Length > 0)];
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            throw Refusals.Error(ErrorCode.OPTION_INVALID, "--pattern takes too long to match; write it so it does not backtrack");
+        }
+    }
+}

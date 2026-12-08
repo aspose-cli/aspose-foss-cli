@@ -17,14 +17,34 @@ public sealed record Row<N, V>(string Name, string Help, ValueKind<V> Kind, Func
 }
 
 /// <summary>A type of object the table names, with its rows.</summary>
-public sealed class ObjectKind<N>(string name, string help)
+public sealed class ObjectKind<N>(string name, string help) : IKind
 {
+    private readonly List<RowEntry> rows = [];
+
     public string Name { get; } = name;
 
     public string Help { get; } = help;
 
+    IReadOnlyList<RowEntry> IKind.Rows => rows;
+
     /// <summary>Adds a row. A row of a subtype belongs to the objects of that subtype only.</summary>
-    public void Add<S, V>(Row<S, V> row) where S : N => throw new NotImplementedException();
+    public void Add<S, V>(Row<S, V> row) where S : N
+    {
+        Action<S, V>? set = row.Set;
+        Func<S, Query, IEnumerable<Match>>? search = row.SearchWith;
+        rows.Add(new RowEntry(
+            row.Name,
+            row.Help,
+            row.Kind,
+            typeof(S) == typeof(N) ? null : typeof(S).Name,
+            static item => item is S,
+            item => row.Kind.Encode(row.Get((S)item)))
+        {
+            Write = set is null ? null : (item, value) => set((S)item, (V)value!),
+            Searchable = row.Searchable,
+            SearchWith = search is null ? null : (item, query) => search((S)item, query),
+        });
+    }
 }
 
 /// <summary>Where objects of one kind sit below an object of another, and how an address names one of them.</summary>
@@ -52,21 +72,34 @@ public sealed record Locator<P, N>(
 public abstract record Argument(string Name, string Help, bool Required)
 {
     /// <summary>A value in a written form.</summary>
-    public static Argument Value(string name, string help, ValueKind kind, bool required = true) => throw new NotImplementedException();
+    public static Argument Value(string name, string help, ValueKind kind, bool required = true) => new ValueArgument(name, help, required, kind);
 
     /// <summary>An address of an object of one of the kinds, looked up in the document when the operation runs. It reaches the handler as the engine object.</summary>
-    public static Argument Address(string name, string help, params string[] kinds) => throw new NotImplementedException();
+    public static Argument Address(string name, string help, params string[] kinds) => new AddressArgument(name, help, kinds);
 
     /// <summary>A path of a file of one of the formats. It reaches the handler as the file's bytes.</summary>
-    public static Argument File(string name, string help, params Format[] formats) => throw new NotImplementedException();
+    public static Argument File(string name, string help, params Format[] formats) => new FileArgument(name, help, formats);
 
     /// <summary>The name of an environment variable that holds a password. It reaches the handler as a <see cref="Secret"/>.</summary>
-    public static Argument Password(string name, string help, bool required = true) => throw new NotImplementedException();
+    public static Argument Password(string name, string help, bool required = true) => new PasswordArgument(name, help, required);
 
     /// <summary>A path of a second document, opened as the product opens any document. It reaches the handler as the engine document.</summary>
-    /// <param name="password">The name of the argument that names the environment variable of that document's password, if it may have one.</param>
-    public static Argument Document(string name, string help, string? password = null) => throw new NotImplementedException();
+    /// <param name="password">
+    /// The name of one more optional argument, which names the environment variable of that document's password.
+    /// It only opens the document and never reaches the handler.
+    /// </param>
+    public static Argument Document(string name, string help, string? password = null) => new DocumentArgument(name, help, password);
 }
+
+internal sealed record ValueArgument(string Name, string Help, bool Required, ValueKind Kind) : Argument(Name, Help, Required);
+
+internal sealed record AddressArgument(string Name, string Help, IReadOnlyList<string> Kinds) : Argument(Name, Help, true);
+
+internal sealed record FileArgument(string Name, string Help, IReadOnlyList<Format> Formats) : Argument(Name, Help, true);
+
+internal sealed record PasswordArgument(string Name, string Help, bool Required) : Argument(Name, Help, Required);
+
+internal sealed record DocumentArgument(string Name, string Help, string? PasswordName) : Argument(Name, Help, true);
 
 /// <summary>One engine call that creates an object below a parent.</summary>
 /// <param name="Name">The name an <c>add</c> operation writes.</param>
@@ -93,7 +126,32 @@ public sealed class DocumentTable<T>(ObjectKind<T> root)
 {
     public ObjectKind<T> Root { get; } = root;
 
-    public void Place<P, N>(ObjectKind<P> parent, ObjectKind<N> child, Locator<P, N> locator, params Adder<P, N>[] adds) => throw new NotImplementedException();
+    internal TableModel Model { get; } = new(root);
 
-    public void Action(TableAction<T> action) => throw new NotImplementedException();
+    public void Place<P, N>(ObjectKind<P> parent, ObjectKind<N> child, Locator<P, N> locator, params Adder<P, N>[] adds)
+    {
+        Func<P, IEnumerable<N>>? list = locator.List;
+        Action<P, N>? delete = locator.Delete;
+        Action<P, N, int>? move = locator.Move;
+        var placement = new Placement(
+            parent,
+            child,
+            locator.Segment,
+            locator.Key,
+            (owner, item) => locator.KeyOf((P)owner, (N)item),
+            (owner, key) => locator.Find((P)owner, key).Select(static item => (object)item!))
+        {
+            List = list is null ? null : owner => list((P)owner).Select(static item => (object)item!),
+            Delete = delete is null ? null : (owner, item) => delete((P)owner, (N)item),
+            Move = move is null ? null : (owner, item, to) => move((P)owner, (N)item, to),
+        };
+        Model.Placements.Add(placement);
+        foreach (Adder<P, N> add in adds)
+        {
+            Model.Adds.Add(new AddEntry(add.Name, add.Help, add.Arguments, placement, (owner, args) => add.Add((P)owner, args)!));
+        }
+    }
+
+    public void Action(TableAction<T> action) =>
+        Model.Actions.Add(new ActionEntry(action.Name, action.Help, action.Arguments, (document, args) => action.Run((T)document, args)));
 }
