@@ -15,6 +15,8 @@ public static class SlidesProduct
             TableCommands.Search(SlidesDocuments.Access),
             TableCommands.Create(SlidesDocuments.Access),
             TableCommands.Edit(SlidesDocuments.Access),
+            SlidesConvert.Spec,
+            SlidesExtract.Spec,
         ],
         SlidesDocuments.Translate);
 }
