@@ -10,14 +10,29 @@ using SkiaSharp;
 namespace Aspose.Foss.Cli.Pdf.Tests;
 
 /// <summary>
-/// Positions and rectangles are on the page as it is displayed, x from its left and y from its bottom,
-/// whatever its rotation, so that a rectangle read in one place can be used in another. Where something is
+/// Positions and rectangles are on the page as it is displayed, x to the right and y up, whatever its
+/// rotation, so that a rectangle read in one place can be used in another. The <c>rect</c> of the page is the
+/// displayed area in the same coordinates: from 0 0 on a plain page, elsewhere on a page whose media box starts
+/// elsewhere or that is cropped, where a position is therefore counted from that rect. Where something is
 /// displayed is worked out here from the numbers in the file, by ISO 32000-1, table 30: /Rotate is how many
 /// degrees the page is turned clockwise when it is displayed.
 /// </summary>
 public sealed class DisplayedPageTests : IDisposable
 {
-    private const double Width = 612, Height = 792;
+    private static readonly double[] Plain = [0, 0, 612, 792];
+
+    /// <summary>Pages that do not simply show a media box from 0 0: the boxes in the file, the area they display in the file's own coordinates, and the rotation.</summary>
+    private static readonly Dictionary<string, (string Boxes, double[] Shown, int Rotate)> Unusual = new()
+    {
+        ["shifted"] = ("/MediaBox [100 50 712 842]", [100, 50, 712, 842], 0),
+        ["shifted, turned 90"] = ("/MediaBox [100 50 712 842]", [100, 50, 712, 842], 90),
+        ["shifted, turned 180"] = ("/MediaBox [100 50 712 842]", [100, 50, 712, 842], 180),
+        ["shifted below 0, turned 270"] = ("/MediaBox [-200 -90 412 702]", [-200, -90, 412, 702], 270),
+        ["cropped"] = ("/MediaBox [0 0 612 792] /CropBox [30 45 500 700]", [30, 45, 500, 700], 0),
+        ["cropped, turned 90"] = ("/MediaBox [0 0 612 792] /CropBox [30 45 500 700]", [30, 45, 500, 700], 90),
+        ["shifted, cropped, turned 270"] = ("/MediaBox [100 50 712 842] /CropBox [130 95 600 750]", [130, 95, 600, 750], 270),
+        ["shifted, cropped past the media box, turned 180"] = ("/MediaBox [100 50 712 842] /CropBox [0 110 650 900]", [100, 110, 650, 842], 180),
+    };
 
     private readonly Workspace workspace = new();
     private readonly string output;
@@ -27,6 +42,12 @@ public sealed class DisplayedPageTests : IDisposable
     public static TheoryData<int> Rotations => [0, 90, 180, 270];
 
     public static MatrixTheoryData<string, int> WritingActions => new(["add_text", "stamp_text"], [0, 90, 180, 270]);
+
+    public static TheoryData<string> UnusualPages => [.. Unusual.Keys];
+
+    public static MatrixTheoryData<string, string> PaintingOnUnusualPages => new(["stamp_image", "redact_area"], Unusual.Keys);
+
+    public static MatrixTheoryData<string, string> WritingOnUnusualPages => new(["add_text", "stamp_text"], Unusual.Keys);
 
     public void Dispose() => workspace.Dispose();
 
@@ -88,7 +109,7 @@ public sealed class DisplayedPageTests : IDisposable
         Assert.Empty(Hits(output, "Value"));
         Assert.False(RawPdf.Holds(output, "Value"), "a stream of the saved file still holds the redacted value");
         Assert.Single(Hits(output, "First page"));
-        Assert.Equal(Displayed([72, 700, 272, 720], rotate), Numbers(rect));
+        Assert.Equal(Displayed([72, 700, 272, 720], rotate, Plain), Numbers(rect));
     }
 
     [Theory]
@@ -102,7 +123,7 @@ public sealed class DisplayedPageTests : IDisposable
 
         using Document saved = Engine.Open(output);
         Assert.IsType<LinkAnnotation>(Assert.Single(saved.Pages[1].Annotations));
-        Assert.Equal(Displayed([72, 300, 92, 320], rotate), Numbers(rect));
+        Assert.Equal(Displayed([72, 300, 92, 320], rotate, Plain), Numbers(rect));
     }
 
     [Theory]
@@ -117,7 +138,7 @@ public sealed class DisplayedPageTests : IDisposable
 
         Assert.Equal(Rect, (string?)Assert.Single(Cli.Objects(result["ops"]))["now"]!["rect"]);
         Assert.Equal(Rect, (string?)Props(output, "page/1/annotation/1")["rect"]);
-        Assert.Equal(Numbers(Rect), DisplayedAnnotation("Link"));
+        Assert.Equal(Numbers(Rect), DisplayedAnnotation("Link", Plain));
     }
 
     [Theory]
@@ -132,7 +153,7 @@ public sealed class DisplayedPageTests : IDisposable
 
         JsonObject field = Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]));
         Assert.Equal(Rect, (string?)field["props"]!["rect"]);
-        Assert.Equal(Numbers(Rect), DisplayedAnnotation("Widget"));
+        Assert.Equal(Numbers(Rect), DisplayedAnnotation("Widget", Plain));
     }
 
     [Theory]
@@ -173,23 +194,112 @@ public sealed class DisplayedPageTests : IDisposable
         AssertFills([20, 30, 100, 50], Pixels(color => color is { Blue: > 200, Red: < 50 }));
     }
 
-    /// <summary>Where a rectangle in the page's own coordinates is displayed, on a page whose box is 0 0 612 792.</summary>
-    private static double[] Displayed(double[] rect, int rotate) => rotate switch
+    [Theory]
+    [MemberData(nameof(PaintingOnUnusualPages))]
+    public void What_is_painted_36_points_inside_the_rect_of_the_page_is_36_points_inside_the_rendered_picture(string action, string page)
     {
-        90 => [rect[1], Width - rect[2], rect[3], Width - rect[0]],
-        180 => [Width - rect[2], Height - rect[3], Width - rect[0], Height - rect[1]],
-        270 => [Height - rect[3], rect[0], Height - rect[1], rect[2]],
-        _ => rect,
+        string input = UnusualPage(page);
+        double[] box = Inside(PageRect(input));
+        string image = workspace.Write("mark.png", Png.Red(40, 20));
+
+        Cli.Success(Edit(input, action == "redact_area"
+            ? Redaction(Rect(box))
+            : $$$"""{"do": "stamp_image", "args": {"page": "page/1", "image": {{{Cli.Json(image)}}}, "x": {{{box[0]}}}, "y": {{{box[1]}}}, "width": {{{box[2] - box[0]}}}, "height": {{{box[3] - box[1]}}}}}"""));
+
+        AssertFills(Inside(Picture(page)), Pixels(color => color.Green < 128));
+    }
+
+    [Theory]
+    [MemberData(nameof(WritingOnUnusualPages))]
+    public void Text_written_36_points_inside_the_rect_of_the_page_stands_upright_36_points_inside_the_rendered_picture(string action, string page)
+    {
+        string input = UnusualPage(page);
+        double[] box = Inside(PageRect(input));
+
+        Cli.Success(Edit(input, $$$"""{"do": "{{{action}}}", "args": {"page": "page/1", "text": "LLLLL", "x": {{{box[0]}}}, "y": {{{box[1]}}}}}"""));
+
+        // At 10 to 12 points the five capitals are 28 to 34 points wide and 7 to 9 high. The action may count y from
+        // the baseline or from the bottom of the line, which is up to 4 points lower.
+        (double X, double Y)[] ink = Pixels(color => color.Red < 128);
+        Assert.InRange(ink.Min(pixel => pixel.X), 35, 39);
+        Assert.InRange(ink.Min(pixel => pixel.Y), 35, 40);
+        Assert.InRange(ink.Max(pixel => pixel.X), 60, 72);
+        Assert.InRange(ink.Max(pixel => pixel.Y), 41, 50);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnusualPages))]
+    public void The_rect_of_a_search_hit_lies_in_the_rect_of_the_page_where_the_text_lies_in_the_rendered_picture(string page)
+    {
+        double[] shown = Unusual[page].Shown;
+        File.Copy(UnusualPage(page, $"BT /F1 12 Tf {shown[0] + 100} {shown[1] + 200} Td (LLLLL) Tj ET"), output);
+
+        double[] rect = PageRect(output);
+        double[] hit = Numbers(Assert.Single(Hits(output, "LLLLL")));
+
+        (double X, double Y)[] ink = Pixels(color => color.Red < 128);
+        Assert.InRange(ink.Min(pixel => pixel.X) - (hit[0] - rect[0]), -1, 5);
+        Assert.InRange(ink.Min(pixel => pixel.Y) - (hit[1] - rect[1]), -1, 5);
+        Assert.InRange(hit[2] - rect[0] - ink.Max(pixel => pixel.X), -1, 5);
+        Assert.InRange(hit[3] - rect[1] - ink.Max(pixel => pixel.Y), -1, 5);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnusualPages))]
+    public void A_link_36_points_inside_the_rect_of_the_page_lies_36_points_inside_the_displayed_area_and_reads_back_as_given(string page)
+    {
+        string input = UnusualPage(page);
+        string rect = Rect(Inside(PageRect(input)));
+
+        Cli.Success(Edit(input, $$$"""{"add": "link", "in": "page/1", "args": {"rect": "{{{rect}}}", "uri": "https://example.invalid/"}}"""));
+
+        Assert.Equal(Inside(Picture(page)), DisplayedAnnotation("Link", Unusual[page].Shown));
+        Assert.Equal(rect, (string?)Props(output, "page/1/annotation/1")["rect"]);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnusualPages))]
+    public void A_signature_36_points_inside_the_rect_of_the_page_lies_36_points_inside_the_displayed_area_and_reads_back_as_given(string page)
+    {
+        string input = UnusualPage(page);
+        string rect = Rect(Inside(PageRect(input)));
+        string certificate = workspace.Write("signer.pfx", Certificates.Pfx(null));
+
+        Cli.Success(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--rect", rect, "--out", output));
+
+        Assert.Equal(Inside(Picture(page)), DisplayedAnnotation("Widget", Unusual[page].Shown));
+        Assert.Equal(rect, (string?)Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]))["props"]!["rect"]);
+    }
+
+    private string UnusualPage(string page, string content = "") =>
+        Samples.OnePage(workspace.PathOf("in.pdf"), $"{Unusual[page].Boxes} /Rotate {Unusual[page].Rotate}", content);
+
+    private static double[] PageRect(string file) => Numbers((string)Assert.Contains("rect", (IDictionary<string, JsonNode?>)Props(file, "page/1"))!);
+
+    /// <summary>The whole rendered picture of an unusual page, in points from its left and from its bottom.</summary>
+    private static double[] Picture(string page) => Displayed(Unusual[page].Shown, Unusual[page].Rotate, Unusual[page].Shown);
+
+    private static double[] Inside(double[] area) => [area[0] + 36, area[1] + 36, area[2] - 36, area[3] - 36];
+
+    private static string Rect(double[] numbers) => string.Join(' ', numbers.Select(number => number.ToString(CultureInfo.InvariantCulture)));
+
+    /// <summary>Where a rectangle in the page's own coordinates is displayed, in points from the left and from the bottom of the area the page shows.</summary>
+    private static double[] Displayed(double[] rect, int rotate, double[] shown) => rotate switch
+    {
+        90 => [rect[1] - shown[1], shown[2] - rect[2], rect[3] - shown[1], shown[2] - rect[0]],
+        180 => [shown[2] - rect[2], shown[3] - rect[3], shown[2] - rect[0], shown[3] - rect[1]],
+        270 => [shown[3] - rect[3], rect[0] - shown[0], shown[3] - rect[1], rect[2] - shown[0]],
+        _ => [rect[0] - shown[0], rect[1] - shown[1], rect[2] - shown[0], rect[3] - shown[1]],
     };
 
-    /// <summary>Where the one annotation of this subtype in the saved file is displayed, by the /Rect and the /Rotate in its bytes.</summary>
-    private double[] DisplayedAnnotation(string subtype)
+    /// <summary>Where the one annotation of this subtype in the saved file is displayed, by the /Rect and the /Rotate in its bytes and the area its page shows.</summary>
+    private double[] DisplayedAnnotation(string subtype, double[] shown)
     {
         string[] objects = Encoding.Latin1.GetString(File.ReadAllBytes(output)).Split("endobj");
         string annotation = Assert.Single(objects, item => Regex.IsMatch(item, $@"/Subtype\s*/{subtype}\b"));
         string page = objects.Last(item => Regex.IsMatch(item, @"/Type\s*/Page\b"));
         Match rotate = Regex.Match(page, @"/Rotate\s+(\d+)");
-        return Displayed(Numbers(Regex.Match(annotation, @"/Rect\s*\[([^\]]*)\]").Groups[1].Value), rotate.Success ? int.Parse(rotate.Groups[1].Value, CultureInfo.InvariantCulture) : 0);
+        return Displayed(Numbers(Regex.Match(annotation, @"/Rect\s*\[([^\]]*)\]").Groups[1].Value), rotate.Success ? int.Parse(rotate.Groups[1].Value, CultureInfo.InvariantCulture) : 0, shown);
     }
 
     private static double[] Numbers(string rect) =>
@@ -201,8 +311,10 @@ public sealed class DisplayedPageTests : IDisposable
         string pages = workspace.PathOf(Guid.NewGuid().ToString("N"));
         Cli.Success(Cli.Run("pdf", "render", output, "--to", "png", "--dpi", "144", "--out-dir", pages));
         using SKBitmap page = SKBitmap.Decode(Path.Combine(pages, "page-1.png"));
-        return [.. page.Pixels.Index().Where(pixel => wanted(pixel.Item)).Select(pixel =>
+        (double X, double Y)[] found = [.. page.Pixels.Index().Where(pixel => wanted(pixel.Item)).Select(pixel =>
             (((pixel.Index % page.Width) + 0.5) / 2, (page.Height - (pixel.Index / page.Width) - 0.5) / 2))];
+        Assert.True(found.Length > 0, "the rendered picture shows nothing of what was placed");
+        return found;
     }
 
     private static void AssertFills(double[] box, (double X, double Y)[] pixels)

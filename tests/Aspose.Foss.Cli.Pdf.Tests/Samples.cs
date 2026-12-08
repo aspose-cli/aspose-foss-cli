@@ -231,6 +231,55 @@ internal static class Samples
         .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate {rotate} >>")
         .Save(path);
 
+    /// <summary>One page with these entries (its boxes, its rotation) and this content, which has the font F1.</summary>
+    public static string OnePage(string path, string pageEntries, string content = "") => new RawPdf()
+        .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .Object(3, $"<< /Type /Page /Parent 2 0 R {pageEntries} /Resources << {Font} >> /Contents 4 0 R >>")
+        .Stream(4, "", content)
+        .Save(path);
+
+    /// <summary>
+    /// Two pages. A bookmark leads to page 1, so that a file saved without that page can still hold it. Its media box
+    /// is 100 50 712 842; it has the secret line and "INSIDE" within that box, and "BELOW" and "BEYOND" outside it.
+    /// Page 2 has "Public line".
+    /// </summary>
+    public static string BookmarkedSecret(string path) => new RawPdf()
+        .Object(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 7 0 R >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+        .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [100 50 712 842] /Resources << {Font} >> /Contents 5 0 R >>")
+        .Object(4, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {Font} >> /Contents 6 0 R >>")
+        .Stream(5, "", $"BT /F1 12 Tf 172 700 Td ({SecretText}) Tj ET BT /F1 12 Tf 110 55 Td (INSIDE) Tj ET BT /F1 12 Tf -400 -300 Td (BELOW) Tj ET BT /F1 12 Tf 1500 2000 Td (BEYOND) Tj ET")
+        .Stream(6, "", "BT /F1 12 Tf 72 700 Td (Public line) Tj ET")
+        .Object(7, "<< /Type /Outlines /First 8 0 R /Last 8 0 R /Count 1 >>")
+        .Object(8, "<< /Title (To page 1) /Parent 7 0 R /Dest [3 0 R /Fit] >>")
+        .Save(path);
+
+    /// <summary>
+    /// Two pages and three fields that keep their controls apart from themselves: "once" (value "One") with one
+    /// control, at 72 700 272 720 on page 1, "twice" (value "Two") with a control on each page, and the radio group
+    /// "size" (value "S") with two buttons on page 1.
+    /// </summary>
+    public static string Controls(string path)
+    {
+        const string Widget = "/Type /Annot /Subtype /Widget";
+        return new RawPdf()
+            .Object(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R 12 0 R 15 0 R] {FormResources} >> >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [11 0 R 13 0 R 16 0 R 17 0 R] >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [14 0 R] >>")
+            .Object(10, "<< /FT /Tx /T (once) /V (One) /DA (/Helv 12 Tf 0 g) /Kids [11 0 R] >>")
+            .Object(11, $"<< {Widget} /Parent 10 0 R /Rect [72 700 272 720] /P 3 0 R >>")
+            .Object(12, "<< /FT /Tx /T (twice) /V (Two) /DA (/Helv 12 Tf 0 g) /Kids [13 0 R 14 0 R] >>")
+            .Object(13, $"<< {Widget} /Parent 12 0 R /Rect [72 600 272 620] /P 3 0 R >>")
+            .Object(14, $"<< {Widget} /Parent 12 0 R /Rect [72 600 272 620] /P 4 0 R >>")
+            .Object(15, "<< /FT /Btn /Ff 49152 /T (size) /V /S /Kids [16 0 R 17 0 R] >>")
+            .Object(16, $"<< {Widget} /Parent 15 0 R /AS /S /Rect [72 500 92 520] /P 3 0 R /AP << /N << /S 18 0 R /Off 18 0 R >> >> >>")
+            .Object(17, $"<< {Widget} /Parent 15 0 R /AS /Off /Rect [100 500 120 520] /P 3 0 R /AP << /N << /L 18 0 R /Off 18 0 R >> >> >>")
+            .Stream(18, "/Type /XObject /Subtype /Form /BBox [0 0 20 20]", "")
+            .Save(path);
+    }
+
     public const string PathUnder ="210 510 30 20 re", PathBeside = "400 100 30 20 re";
 
     /// <summary>

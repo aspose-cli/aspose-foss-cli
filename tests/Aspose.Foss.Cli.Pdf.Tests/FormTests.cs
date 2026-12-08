@@ -112,6 +112,25 @@ public class FormTests
     }
 
     [Fact]
+    public void A_field_has_a_rect_only_when_it_has_one_control_and_keeps_its_other_rows_when_it_has_several()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.Controls(workspace.PathOf("in.pdf"));
+
+        Dictionary<string, JsonObject> fields = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", input, "--kind", "field"))["objects"])
+            .ToDictionary(field => (string)field["at"]!, field => field["props"]!.AsObject());
+
+        Assert.Equal("72 700 272 720", (string?)fields["field/once"]["rect"]);
+        Assert.All([("field/twice", "Two"), ("field/size", "S")], several =>
+        {
+            JsonObject props = fields[several.Item1];
+            Assert.False(props.ContainsKey("rect"), props.ToJsonString());
+            Assert.Equal((several.Item2, 1), ((string?)props["value"], (int?)props["page"]));
+            Assert.Superset(new HashSet<string> { "type", "readOnly", "required" }, props.Select(pair => pair.Key).ToHashSet());
+        });
+    }
+
+    [Fact]
     public void Fields_without_a_name_are_left_out_and_harm_nothing_and_a_radio_group_is_listed_once()
     {
         using var workspace = new Workspace();

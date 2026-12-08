@@ -33,10 +33,10 @@ public class ReadTests
         JsonObject[] expected = Cli.Objects(JsonNode.Parse("""
             [
               {"at": "document", "kind": "document", "props": {"pageCount": 2, "title": "Rich title", "author": "Ann Lee", "subject": "Rich subject", "keywords": "one, two", "creator": "Test maker"}},
-              {"at": "page/1", "kind": "page", "props": {"width": 612, "height": 792, "rotation": "None", "text": "Alpha page"}},
+              {"at": "page/1", "kind": "page", "props": {"width": 612, "height": 792, "rect": "0 0 612 792", "rotation": "None", "text": "Alpha page"}},
               {"at": "page/1/annotation/1", "kind": "annotation", "props": {"type": "Text", "rect": "400 700 420 720", "contents": "Note one", "author": "Reviewer"}},
               {"at": "page/1/annotation/2", "kind": "annotation", "props": {"type": "Link", "rect": "72 600 200 620", "contents": "", "uri": "https://example.invalid/page"}},
-              {"at": "page/2", "kind": "page", "props": {"width": 612, "height": 792, "rotation": "None", "text": "Beta page"}},
+              {"at": "page/2", "kind": "page", "props": {"width": 612, "height": 792, "rect": "0 0 612 792", "rotation": "None", "text": "Beta page"}},
               {"at": "page/2/annotation/1", "kind": "annotation", "props": {"type": "Highlight", "rect": "72 680 200 700", "contents": "", "author": ""}},
               {"at": "field/name", "kind": "field", "props": {"type": "TextBoxField", "value": "Ann", "readOnly": false, "required": false, "page": 1, "rect": "72 500 272 520"}},
               {"at": "field/agree", "kind": "field", "props": {"type": "CheckboxField", "value": "", "readOnly": false, "required": false, "page": 1, "rect": "72 460 92 480", "checked": false}},
@@ -65,21 +65,23 @@ public class ReadTests
     }
 
     [Fact]
-    public void A_page_has_width_height_rotation_and_text_in_their_stated_forms()
+    public void A_page_has_width_height_rect_rotation_and_text_in_their_stated_forms()
     {
         using var workspace = new Workspace();
-        string file = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Alpha", 300, 400), new PageSpec("Beta")], also: document =>
+        string file = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Alpha", 595, 842), new PageSpec("Beta")], also: document =>
             document.Pages[2].Rotate = Rotation.on90);
 
         JsonObject result = Cli.Success(Cli.Run("pdf", "read", file, "--kind", "page"));
 
         JsonObject first = Props(result, "page/1");
-        Assert.Equal(["height", "rotation", "text", "width"], first.Select(pair => pair.Key).Order(StringComparer.Ordinal));
-        Assert.Equal(300.0, (double)first["width"]!);
-        Assert.Equal(400.0, (double)first["height"]!);
+        Assert.Equal(["width", "height", "rect", "rotation", "text"], first.Select(pair => pair.Key));
+        Assert.Equal(595.0, (double)first["width"]!);
+        Assert.Equal(842.0, (double)first["height"]!);
+        Assert.Equal("0 0 595 842", (string?)first["rect"]);
         Assert.Equal("None", (string?)first["rotation"]);
         Assert.Contains("Alpha", (string?)first["text"]);
-        Assert.Equal("on90", (string?)Props(result, "page/2")["rotation"]);
+        JsonObject turned = Props(result, "page/2");
+        Assert.Equal(("0 0 792 612", "on90"), ((string?)turned["rect"], (string?)turned["rotation"]));
     }
 
     [Fact]

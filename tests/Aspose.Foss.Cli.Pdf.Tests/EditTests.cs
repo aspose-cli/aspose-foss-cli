@@ -84,6 +84,7 @@ public class EditTests
     [InlineData("document", "pageCount", "3")]
     [InlineData("page/1", "width", "100")]
     [InlineData("page/1", "height", "100")]
+    [InlineData("page/1", "rect", "\"0 0 100 100\"")]
     [InlineData("page/1", "text", "\"Changed\"")]
     public void Setting_a_read_only_row_is_OPS_INVALID_and_writes_nothing(string at, string row, string value)
     {

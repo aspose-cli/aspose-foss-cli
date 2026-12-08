@@ -28,6 +28,24 @@ public class RedactTests
         Assert.Equal("page/1", (string?)report["at"]);
     }
 
+    [Fact]
+    public void Redacting_far_past_the_edges_of_a_page_and_deleting_it_leaves_none_of_its_text_in_the_file()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.BookmarkedSecret(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+        string[] texts = ["TOPSECRET", "4711", "INSIDE", "BELOW", "BEYOND"];
+        Assert.All(texts, text => Assert.True(RawPdf.Holds(input, text), $"the fixture must hold {text} where this test looks"));
+
+        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", """
+            {"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "-20000 -20000 20000 20000"}}, {"delete": "page/1"}]}
+            """, "--out", output));
+
+        Assert.All(texts, text => Assert.False(RawPdf.Holds(output, text), $"a stream of the saved file still holds {text}"));
+        Assert.True(RawPdf.Holds(output, "Public line"), "the saved file must hold the other page's text where this test looks");
+        Assert.Equal(["Public line"], Engine.PageTexts(output));
+    }
+
     [Theory]
     [InlineData("100 200 300")]
     [InlineData("a b c d")]

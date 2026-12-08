@@ -80,6 +80,46 @@ public class SearchTests
         Assert.Equal("1234", (string?)hit["text"]);
     }
 
+    [Theory]
+    [InlineData(0, "1 0 0 1 0 0")]
+    [InlineData(90, "1 0 0 1 0 0")]
+    [InlineData(90, "0 1 -1 0 612 0")]
+    public void A_hit_that_runs_over_two_lines_has_its_text_and_no_rect_and_one_in_two_pieces_on_a_line_has_a_rect(int rotate, string matrix)
+    {
+        using var workspace = new Workspace();
+        string file = Samples.OnePage(workspace.PathOf("in.pdf"), $"/MediaBox [0 0 612 792] /Rotate {rotate}", $"""
+            {matrix} cm
+            BT /F1 12 Tf 72 500 Td (One LAB) Tj (EL here) Tj ET
+            BT /F1 12 Tf 72 400 Td (This line ends in LAB) Tj 0 -16 Td (EL starts this one) Tj ET
+            """);
+
+        JsonObject[] hits = Cli.Objects(Cli.Success(Cli.Run("pdf", "search", file, "--pattern", @"LAB\s*EL", "--regex"))["hits"]);
+
+        Assert.Equal(2, hits.Length);
+        Assert.All(hits, hit => Assert.Matches(@"^LAB\s*EL$", (string?)hit["text"]));
+        Assert.Equal([true, false], hits.Select(hit => hit.ContainsKey("rect")));
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(-3)]
+    public void A_hit_that_holds_raised_or_lowered_text_has_its_text_and_no_rect_and_the_text_beside_it_has_a_rect(int rise)
+    {
+        using var workspace = new Workspace();
+        string file = Samples.OnePage(
+            workspace.PathOf("in.pdf"),
+            "/MediaBox [0 0 612 792]",
+            $"BT /F1 12 Tf 72 700 Td (Total) Tj {rise} Ts (89) Tj 0 Ts ( due) Tj ET");
+
+        (string? Text, bool HasRect)[] hits = [.. new[] { "89", "Total89", "Total", "due" }.Select(text =>
+        {
+            JsonObject hit = Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "search", file, "--pattern", text))["hits"]));
+            return ((string?)hit["text"], hit.ContainsKey("rect"));
+        })];
+
+        Assert.Equal([("89", false), ("Total89", false), ("Total", true), ("due", true)], hits);
+    }
+
     [Fact]
     public void Search_in_windows_gives_next_and_continues_from_it_to_the_end()
     {
