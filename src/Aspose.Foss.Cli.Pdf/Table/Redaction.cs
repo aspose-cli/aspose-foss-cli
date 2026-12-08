@@ -11,7 +11,7 @@ internal static class Redaction
 
     private static TableAction<Document> RedactArea() => new(
         "redact_area",
-        "Removes the text, images, drawings, annotations and form fields of a page under a rectangle and paints the area over; refused when the engine would also remove fields elsewhere.",
+        "Removes the text, images, drawings and annotations of a page under a rectangle and paints the area over; refused while the document has form fields: flatten the form first.",
         [
             Argument.Address("page", "The page.", "page"),
             Argument.Value("rect", "The area, \"left bottom right top\" in points, such as a search hit's rect.", PdfValues.Rectangle),
@@ -19,42 +19,27 @@ internal static class Redaction
         ],
         (document, args) =>
         {
+            // The engine's redaction removes, keeps or unregisters form fields unreliably, beyond the area too.
+            if (HasFormFields(document))
+            {
+                throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+                    "the engine's redaction removes, keeps or unregisters form fields unreliably, so a document with form fields is not redacted; flatten the form first (flatten_form), then redact");
+            }
+
             Page page = args.Get<Page>("page");
-            Rectangle area = args.Get<Rectangle?>("rect")!;
-            var redaction = new RedactionAnnotation(page, area);
+            var redaction = new RedactionAnnotation(page, args.Get<Rectangle?>("rect")!);
             if (args.Has("color"))
             {
                 redaction.FillColor = Color.FromRgb(args.Get<System.Drawing.Color>("color"));
             }
 
-            HashSet<string> under = FormFields.Under(document, page, area);
-            (string Name, string Top)[] fields = [.. FormFields.Of(document).Select(static f => (f.FullName!, FormFields.Top(f)))];
-            HashSet<string> topsBefore = FormFields.Tops(document);
-            IReadOnlyList<string> removed = FormFields.Removed(document, () =>
-            {
-                page.Annotations.Add(redaction);
-                redaction.Redact();
-            });
-            Refuse(fields, under, topsBefore, FormFields.Tops(document));
-            return new Effect(At: $"page/{document.Pages.IndexOf(page)}") { Deleted = removed };
+            page.Annotations.Add(redaction);
+            redaction.Redact();
+            return new Effect(At: $"page/{document.Pages.IndexOf(page)}");
         });
 
-    /// <summary>
-    /// The engine's redaction takes whole top-level fields out of the form, also those whose control on another
-    /// page lies where the area is, and rebuilds the form's top level when it splits a parent. A redaction that
-    /// changes the form beyond the fields under the area is refused: the caller named only the area.
-    /// </summary>
-    private static void Refuse((string Name, string Top)[] fields, HashSet<string> under, HashSet<string> before, HashSet<string> after)
-    {
-        bool rebuilt = after.Except(before).Any();
-        HashSet<string> touched = [.. before.Except(after), .. rebuilt ? fields.Where(f => under.Contains(FormFields.Address(f.Name))).Select(static f => f.Top) : []];
-        string[] beyond = [.. fields.Where(f => touched.Contains(f.Top) && !under.Contains(FormFields.Address(f.Name))).Select(static f => f.Name)];
-        if (beyond.Length == 0 && !rebuilt)
-        {
-            return;
-        }
-
-        string which = beyond.Length == 0 ? "fields that are not under the area" : string.Join(", ", beyond.Take(5)) + (beyond.Length > 5 ? $" and {beyond.Length - 5} more" : "");
-        throw new CliError(ErrorCode.FEATURE_UNSUPPORTED, $"the engine's redaction would also remove {which}; nothing was redacted");
-    }
+    /// <summary>Any field the engine knows of, named or not, with a control or not, and any widget on a page that no field owns any more.</summary>
+    private static bool HasFormFields(Document document) =>
+        document.Form.Count > 0 || document.Form.Fields.Length > 0
+        || document.Pages.Any(static page => page.Annotations.Any(static annotation => annotation.AnnotationType == AnnotationType.Widget));
 }

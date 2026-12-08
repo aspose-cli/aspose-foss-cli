@@ -94,60 +94,34 @@ internal static class FormFields
             if (Of(document).Any(f => f.FullName == name))
             {
                 throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                    $"the engine did not flatten {name}: it flattens only a field that has a control on a page; flatten the form instead");
+                    $"the engine left {name} in place instead of flattening it; flatten the form instead");
             }
 
             return new Effect { Deleted = removed };
         });
 
     /// <summary>
-    /// Runs a change that can take fields away, such as a flatten or a redaction, and gives the addresses the
-    /// fields it took, and the signatures among them, had before it. Names are taken before the change: a
-    /// field it detaches from its parent no longer reads its full name.
+    /// Runs a flatten and gives the addresses the fields it took, and the signatures among them, had before
+    /// it. Names are taken before: a field the flatten detaches from its parent no longer reads its full name.
     /// </summary>
-    public static IReadOnlyList<string> Removed(Document document, Action change)
+    private static IReadOnlyList<string> Removed(Document document, Action flatten)
     {
         (string Name, bool Signed)[] before = [.. Of(document).Select(static f => (f.FullName!, f is SignatureField { Signature: not null }))];
-        change();
+        flatten();
         HashSet<string> left = [.. Of(document).Select(static f => f.FullName!)];
         (string Name, bool Signed)[] removed = [.. before.Where(f => !left.Contains(f.Name))];
         return
         [
-            .. removed.Select(static f => Address(f.Name)),
+            .. removed.Select(static f => $"field/{Key(f.Name)}"),
             .. removed.Where(static f => f.Signed).Select(static f => $"signature/{Key(f.Name)}"),
         ];
     }
 
-    /// <summary>
-    /// The fields of the document as the table lists, finds and reports them: each named field once, a radio
-    /// group as one field, and only while the form still holds its top-level field. A redaction takes top-level
-    /// fields out of the form without the engine's list of fields noticing; the form's own enumeration, which
-    /// reads its top level as it is now, does.
-    /// </summary>
-    public static IEnumerable<Field> Of(Document document)
-    {
-        HashSet<string?> held = [.. document.Form.Cast<Field>().SelectMany(static top => new[] { top.PartialName, top.FullName })];
-        return document.Form.Fields.Where(f => !string.IsNullOrEmpty(f.FullName) && (held.Contains(f.FullName) || held.Contains(f.FullName.Split('.')[0])))
+    /// <summary>The fields an address can name: each named field once; the engine lists each button of a radio group, and the group is the field.</summary>
+    public static IEnumerable<Field> Of(Document document) =>
+        document.Form.Fields.Where(static f => !string.IsNullOrEmpty(f.FullName))
             .GroupBy(static f => f.FullName!, StringComparer.Ordinal)
             .Select(same => same.Skip(1).Any() ? document.Form.FindByName(same.Key) ?? same.First() : same.First());
-    }
-    /// <summary>A field's controls: the field itself, or each of its kids.</summary>
-    private static IEnumerable<Aspose.Pdf.Annotations.WidgetAnnotation> Controls(Field field) =>
-        field.Count == 0 ? [field] : Enumerable.Range(1, field.Count).Select(index => field[index]);
-    /// <summary>The addresses of the fields with a control on the page whose rectangle meets the area.</summary>
-    public static HashSet<string> Under(Document document, Page page, Rectangle area) =>
-        [.. Of(document).Where(f => Controls(f).Any(control => page.Annotations.Contains(control) && control.Rect is { } rect
-                && rect.LLX < area.URX && area.LLX < rect.URX && rect.LLY < area.URY && area.LLY < rect.URY))
-            .Select(static f => Address(f.FullName!))];
-
-    public static string Address(string name) => $"field/{Key(name)}";
-
-    /// <summary>The names of the form's top-level fields as the form holds them now.</summary>
-    public static HashSet<string> Tops(Document document) => [.. document.Form.Cast<Field>().Select(static top => top.PartialName!)];
-
-    /// <summary>The name of the top-level field a field belongs to.</summary>
-    public static string Top(Field field) => field.FullName!.Split('.')[0];
-
     /// <summary>A field name as an address key: a slash or backslash in it is escaped.</summary>
     private static string Key(string name) => name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("/", "\\/", StringComparison.Ordinal);
 
