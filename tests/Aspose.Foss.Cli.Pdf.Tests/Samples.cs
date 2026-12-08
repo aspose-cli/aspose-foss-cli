@@ -93,9 +93,10 @@ internal static class Samples
     /// Two pages with text, and one form construct where <paramref name="form"/> says: "under" a named
     /// field on page 1 at 72 700 272 720, "other page" the same on page 2, "nested" a field inside
     /// another on page 1, "unnamed" a field without /T on page 1, "bare" a field with no control at
-    /// all, "orphan" a widget on page 1 that no field of the form owns.
+    /// all, "orphan" a widget on page 1 that no field of the form owns. Page 1 is displayed turned
+    /// clockwise by <paramref name="rotate"/> degrees.
     /// </summary>
-    public static string OneFormConstruct(string path, string form)
+    public static string OneFormConstruct(string path, string form, int rotate = 0)
     {
         const string Widget = "/Type /Annot /Subtype /Widget /FT /Tx /DA (/Helv 12 Tf 0 g) /Rect [72 700 272 720]";
         (string fields, string firstAnnots, string secondAnnots, string objects) = form switch
@@ -110,7 +111,7 @@ internal static class Samples
         var pdf = new RawPdf()
             .Object(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [{fields}] {FormResources} >> >>")
             .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
-            .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {Font} >> /Contents 5 0 R /Annots [{firstAnnots}] >>")
+            .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate {rotate} /Resources << {Font} >> /Contents 5 0 R /Annots [{firstAnnots}] >>")
             .Object(4, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {Font} >> /Contents 6 0 R /Annots [{secondAnnots}] >>")
             .Stream(5, "", "BT /F1 12 Tf 72 600 Td (First page) Tj ET")
             .Stream(6, "", "BT /F1 12 Tf 72 600 Td (Second page) Tj ET");
@@ -147,12 +148,13 @@ internal static class Samples
 
     /// <summary>
     /// Two pages without form fields: on page 1 a note at 72 300 92 320 and a link at 300 100 400 120;
-    /// on page 2 a note and a link at 72 300 272 320.
+    /// on page 2 a note and a link at 72 300 272 320. Page 1 is displayed turned clockwise by
+    /// <paramref name="rotate"/> degrees.
     /// </summary>
-    public static string NotesAndLinks(string path) => new RawPdf()
+    public static string NotesAndLinks(string path, int rotate = 0) => new RawPdf()
         .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
         .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
-        .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [10 0 R 11 0 R] >>")
+        .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate {rotate} /Annots [10 0 R 11 0 R] >>")
         .Object(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [12 0 R 13 0 R] >>")
         .Object(10, "<< /Type /Annot /Subtype /Text /Rect [72 300 92 320] /Contents (Note one) >>")
         .Object(11, "<< /Type /Annot /Subtype /Link /Rect [300 100 400 120] /A << /S /URI /URI (https://example.invalid/one) >> >>")
@@ -203,7 +205,33 @@ internal static class Samples
         .Stream(4, "", $"BT /F1 12 Tf 72 700 Td ({SecretText}) Tj ET BT /F1 12 Tf 72 600 Td (Public line) Tj ET")
         .Save(path);
 
-    public const string PathUnder = "210 510 30 20 re", PathBeside = "400 100 30 20 re";
+    /// <summary>
+    /// One page with the secret line and a public line 20 points under it, twice: along the page's own
+    /// axes, as on a page that was turned after it was written, and upright on the page as it is displayed,
+    /// turned clockwise by <paramref name="rotate"/> degrees, as on a page made to be read turned. The
+    /// entries given are those of the page and of the page tree above it; every line is inside both boxes
+    /// the tests use, 0 0 612 792 and 110 60 600 780.
+    /// </summary>
+    public static string TurnedSecrets(string path, int rotate, string pageEntries, string treeEntries = "")
+    {
+        string upright = rotate switch { 90 => "0 1 -1 0 612 0", 180 => "-1 0 0 -1 612 792", 270 => "0 -1 1 0 0 792", _ => "1 0 0 1 0 0" };
+        static string Lines(int y) => $"BT /F1 12 Tf 172 {y} Td ({SecretText}) Tj ET BT /F1 12 Tf 172 {y - 20} Td (Public line) Tj ET";
+        return new RawPdf()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, $"<< /Type /Pages /Kids [3 0 R] /Count 1 {treeEntries} >>")
+            .Object(3, $"<< /Type /Page /Parent 2 0 R {pageEntries} /Resources << {Font} >> /Contents 4 0 R >>")
+            .Stream(4, "", $"{Lines(700)} q {upright} cm {Lines(400)} Q")
+            .Save(path);
+    }
+
+    /// <summary>One empty page, 612 x 792 points before it is displayed turned clockwise by <paramref name="rotate"/> degrees.</summary>
+    public static string TurnedBlank(string path, int rotate) => new RawPdf()
+        .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate {rotate} >>")
+        .Save(path);
+
+    public const string PathUnder ="210 510 30 20 re", PathBeside = "400 100 30 20 re";
 
     /// <summary>
     /// One page with three filled rectangles in an uncompressed stream, for a redaction of 200 500 260 560:
