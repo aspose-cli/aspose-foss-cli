@@ -83,7 +83,7 @@ internal static class ParameterBinder
 
     private static string ReadText(string path)
     {
-        string full = Path.GetFullPath(path);
+        string full = Inputs.FullPath(path);
         try
         {
             return File.ReadAllText(full);

@@ -93,7 +93,35 @@ public class OutputTests
 
         Expect.Failure(Toy.Run("toy", "race", "--out", target), "OUTPUT_EXISTS", 5);
 
+        // The other writer's file is whole: never replaced, truncated or left as an empty placeholder.
+        Assert.Equal(Toy.RaceRival.Length, new FileInfo(target).Length);
         Assert.Equal(Toy.RaceRival, File.ReadAllText(target));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Fact]
+    public void An_empty_target_directory_that_appears_while_the_command_runs_is_not_replaced()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.PathOf("pages");
+
+        Expect.Failure(Toy.Run("toy", "race-dir", "--rival", target, "--out-dir", target), "OUTPUT_EXISTS", 5);
+
+        Assert.True(Directory.Exists(target));
+        Assert.Empty(Directory.GetFileSystemEntries(target));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Fact]
+    public void A_target_directory_with_a_file_that_appears_while_the_command_runs_is_not_replaced()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.PathOf("pages");
+
+        Expect.Failure(Toy.Run("toy", "race-dir", "--rival", target, "--with-file", "--out-dir", target), "OUTPUT_EXISTS", 5);
+
+        Assert.Equal(["rival.bin"], Directory.GetFileSystemEntries(target).Select(Path.GetFileName));
+        Assert.Equal(Toy.RaceRival, File.ReadAllText(Path.Combine(target, "rival.bin")));
         Assert.Empty(Expect.Stages(workspace.Root));
     }
 
@@ -106,6 +134,35 @@ public class OutputTests
         Expect.Success(Toy.Run("toy", "race", "--out", target, "--overwrite"));
 
         Assert.Equal(Toy.RaceStaged, File.ReadAllText(target));
+    }
+
+    public static TheoryData<char> Separators => [.. new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }.Distinct()];
+
+    [Theory]
+    [MemberData(nameof(Separators))]
+    public void An_out_dir_with_a_trailing_separator_publishes_into_the_same_directory(char separator)
+    {
+        using var workspace = new Workspace();
+        string target = workspace.PathOf("pages");
+
+        JsonObject result = Expect.Success(Toy.Run("toy", "render", "--out-dir", target + separator));
+
+        Assert.Equal(
+            [Path.Combine(target, "a.bin"), Path.Combine(target, "b.bin"), Path.Combine(target, "c.bin"), Path.Combine(target, "sub", "d.bin")],
+            result["outputs"]!.AsArray().Select(item => (string)item!["path"]!));
+        Assert.Equal("333", File.ReadAllText(Path.Combine(target, "c.bin")));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Theory]
+    [InlineData("input file", new[] { "toy", "take", "" })]
+    [InlineData("--out", new[] { "toy", "write", "--out", "" })]
+    [InlineData("--out-dir", new[] { "toy", "render", "--out-dir", "" })]
+    [InlineData("json", new[] { "toy", "bind", "--spec", "" })]
+    public void An_empty_path_is_OPTION_INVALID(string given, string[] args)
+    {
+        _ = given;
+        Expect.Failure(Toy.Run(args), "OPTION_INVALID", 2);
     }
 
     [Fact]

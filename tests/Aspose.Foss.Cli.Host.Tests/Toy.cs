@@ -50,6 +50,12 @@ public static class Toy
             Writes = Csv,
         },
         new CommandSpec<Done>("race", "Stages its file while a rival invocation creates the target.", [], OutputKind.File, Race),
+        new CommandSpec<Done>("race-dir", "Stages a file while a rival invocation creates the target directory.",
+            [
+                new("rival", "The directory the rival creates: the target, since a directory command is not told it.", ParameterKind.Text) { Required = true },
+                new("with-file", "The rival also puts a file in it.", ParameterKind.Flag),
+            ],
+            OutputKind.Directory, RaceDirectory),
         new CommandSpec<Done>("pick", "Takes one of many choices.",
             [new("value", "One of c01 to c51.", ParameterKind.Choice) { Choices = ManyChoices }], OutputKind.None, _ => new Done()),
         new CommandSpec<Staged>("render", "Writes a.bin, b.bin, c.bin and sub/d.bin into a directory.", [], OutputKind.Directory, Render),
@@ -166,6 +172,18 @@ public static class Toy
     {
         File.WriteAllText(Path.Combine(call.Stage!, call.FileName!), RaceStaged);
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(call.Stage!)!, call.FileName!), RaceRival);
+        return new Done();
+    }
+
+    private static Done RaceDirectory(Call call)
+    {
+        File.WriteAllText(Path.Combine(call.Stage!, "staged.bin"), RaceStaged);
+        string rival = Directory.CreateDirectory(call.Args.Get<string>("rival")).FullName;
+        if (call.Args.Get<bool>("with-file"))
+        {
+            File.WriteAllText(Path.Combine(rival, "rival.bin"), RaceRival);
+        }
+
         return new Done();
     }
 

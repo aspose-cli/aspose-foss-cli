@@ -48,7 +48,16 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         {
             string staged = System.IO.Path.Combine(stage, FileName!);
             long size = new FileInfo(staged).Length;
-            PublishFile(staged);
+            Rename(() =>
+            {
+                if (Overwrite)
+                {
+                    File.Move(staged, Path, overwrite: true);
+                    return;
+                }
+
+                NoReplaceRename.Move(staged, Path, directory: false);
+            });
             result["output"] = Describe(Path, size);
             return;
         }
@@ -57,7 +66,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
             .Select(file => (Path: System.IO.Path.Combine(Path, System.IO.Path.GetRelativePath(stage, file)), Size: new FileInfo(file).Length))
             .OrderBy(file => file.Path, StringComparer.Ordinal)
             .ToList();
-        Rename(() => Directory.Move(stage, Path));
+        Rename(() => NoReplaceRename.Move(stage, Path, directory: true));
         result["outputs"] = new JsonArray([.. files.Select(file => Describe(file.Path, file.Size))]);
     }
 
@@ -70,57 +79,21 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         }
     }
 
-    private void PublishFile(string staged)
-    {
-        if (Overwrite)
-        {
-            Rename(() => File.Move(staged, Path, overwrite: true));
-            return;
-        }
-
-        // On Unix a move without overwrite checks and then renames, so two invocations could both pass;
-        // creating the name only if absent is atomic everywhere, and the rename then replaces only our claim.
-        Claim();
-        try
-        {
-            File.Move(staged, Path, overwrite: true);
-        }
-        catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
-        {
-            File.Delete(Path);
-            throw Unpublished(cause);
-        }
-    }
-
-    private void Claim()
-    {
-        try
-        {
-            new FileStream(Path, FileMode.CreateNew, FileAccess.Write).Dispose();
-        }
-        catch (IOException) when (System.IO.Path.Exists(Path))
-        {
-            throw Exists(Path, "another writer created it while the command ran.");
-        }
-        catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
-        {
-            throw Unpublished(cause);
-        }
-    }
-
     private void Rename(Action rename)
     {
         try
         {
             rename();
         }
+        catch (IOException) when (!Overwrite && System.IO.Path.Exists(Path))
+        {
+            throw Exists(Path, "another writer created it while the command ran.");
+        }
         catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
         {
-            throw Unpublished(cause);
+            throw Refusals.FileSystem(ErrorCode.OUTPUT_UNWRITABLE, $"Cannot publish {Path}.", Path, cause);
         }
     }
-
-    private CliError Unpublished(Exception cause) => Refusals.FileSystem(ErrorCode.OUTPUT_UNWRITABLE, $"Cannot publish {Path}.", Path, cause);
 
     private static OutputTarget ForFile(OutputRequest request, Format? writes)
     {
@@ -134,7 +107,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
             throw new CliError(ErrorCode.USAGE_ERROR, "Option '--out' is required.");
         }
 
-        string path = System.IO.Path.GetFullPath(request.Out);
+        string path = Inputs.FullPath(request.Out);
         string extension = System.IO.Path.GetExtension(path);
         if (writes is not null && !writes.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
         {
@@ -162,7 +135,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
             throw new CliError(ErrorCode.USAGE_ERROR, "Option '--out-dir' is required.");
         }
 
-        string path = System.IO.Path.GetFullPath(request.OutDir);
+        string path = Inputs.FullPath(request.OutDir);
         if (System.IO.Path.Exists(path))
         {
             throw Exists(path, "a directory output is never overwritten.");
