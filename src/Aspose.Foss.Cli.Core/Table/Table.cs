@@ -41,6 +41,10 @@ public static class Table
         {
             throw OperationFailure.Name(refused, reference.Index);
         }
+        catch (Exception thrown) when (thrown is not (CliError or OperationFailure))
+        {
+            throw new OperationFailure(reference.Index, thrown);
+        }
     }
 
     /// <summary>
