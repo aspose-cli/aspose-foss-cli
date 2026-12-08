@@ -123,12 +123,28 @@ public class SchemaTests
     }
 
     [Fact]
-    public void A_nullable_result_property_is_neither_required_nor_typed_null()
+    public void A_nullable_result_property_is_not_required()
     {
         JsonNode result = Expect.Success(Toy.Run("schema", "toy/shape"))["result"]!;
 
         Assert.DoesNotContain("missing", Required(result));
-        Assert.DoesNotContain("null", Types(result["properties"]!["missing"]!));
+    }
+
+    [Fact]
+    public void No_result_schema_accepts_null_at_any_depth()
+    {
+        Assert.All(Toy.Commands, command =>
+            AssertRefusesNull(Expect.Success(Toy.Run("schema", "toy/" + command.Name))["result"]!, command.Name));
+    }
+
+    [Fact]
+    public void A_nullable_property_of_any_json_lists_every_type_but_null()
+    {
+        JsonNode result = Expect.Success(Toy.Run("schema", "toy/bind"))["result"]!;
+
+        Assert.Equal(
+            ["array", "boolean", "number", "object", "string"],
+            Types(Assert.IsType<JsonObject>(result["properties"]!["spec"])).Order(StringComparer.Ordinal));
     }
 
     [Theory]
@@ -189,6 +205,21 @@ public class SchemaTests
         JsonObject schema = Expect.Success(Toy.Run("schema", "toy/" + args[1]))["result"]!.AsObject();
 
         AssertSatisfies(schema, Expect.Success(Toy.Run(args)));
+    }
+
+    // A schema that states no type, such as true, accepts null as much as one that lists it.
+    private static void AssertRefusesNull(JsonNode schema, string at)
+    {
+        Assert.True(schema is JsonObject stated && stated.ContainsKey("type") && !Types(stated).Contains("null"), $"{at} accepts null: {schema.ToJsonString()}");
+        foreach ((string name, JsonNode? property) in schema["properties"]?.AsObject() ?? [])
+        {
+            AssertRefusesNull(property!, $"{at}/{name}");
+        }
+
+        if (schema["items"] is JsonNode items)
+        {
+            AssertRefusesNull(items, at + "/items");
+        }
     }
 
     private static string[] Required(JsonNode schema) => schema["required"] is JsonArray required ? Expect.Strings(required) : [];

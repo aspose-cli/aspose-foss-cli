@@ -120,6 +120,8 @@ public class RenderTests
     [InlineData("1-x")]
     [InlineData("3-1")]
     [InlineData("0")]
+    [InlineData("01")]
+    [InlineData("01-02")]
     [InlineData("1,,2")]
     [InlineData("1;2")]
     public void A_malformed_pages_value_is_OPTION_INVALID(string value)

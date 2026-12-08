@@ -35,6 +35,14 @@ public class InputTests
     }
 
     [Fact]
+    public void A_scheme_without_two_slashes_is_a_relative_path()
+    {
+        using var workspace = new Workspace();
+
+        Expect.Failure(Toy.RunIn(workspace.Root, "toy", "take", "file:/a.txt"), "FILE_NOT_FOUND", 3);
+    }
+
+    [Fact]
     public void A_file_that_cannot_be_opened_is_FILE_ACCESS_DENIED()
     {
         using var workspace = new Workspace();
