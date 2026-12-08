@@ -17,7 +17,7 @@ internal static class Stamps
             .. Placing,
             Argument.Value("horizontalAlignment", "Aligns the stamp across the page instead of by x.", ValueKinds.Enum<HorizontalAlignment>(), required: false),
             Argument.Value("verticalAlignment", "Aligns the stamp up and down the page instead of by y.", ValueKinds.Enum<VerticalAlignment>(), required: false),
-            Argument.Value("fontSize", "The font size in points; 12 when not given.", ValueKinds.Number, required: false),
+            Argument.Value("fontSize", "The font size in points; 10 when not given.", ValueKinds.Number, required: false),
             Argument.Value("color", "The text color; black when not given.", ValueKinds.Color, required: false),
 
         ],
