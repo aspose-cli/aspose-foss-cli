@@ -27,6 +27,8 @@ public sealed class Page
 
     public double Margin { get; set; }
 
+    public Align Align { get; set; }
+
     public List<Shape> Shapes { get; set; } = [];
 
     public Notes? Notes { get; set; }
@@ -57,6 +59,14 @@ public sealed class ImageShape : Shape
     public string Uri { get; set; } = "";
 }
 
+public enum Align
+{
+    Left,
+    Center,
+    Right,
+    Justify,
+}
+
 public sealed class Notes
 {
     public string Text { get; set; } = "";
@@ -78,6 +88,8 @@ public static class ToyFormats
 
 public static class ToyTable
 {
+    public static readonly ValueKind<Align> AlignKind = ValueKinds.Enum(Align.Right, Align.Left);
+
     public const string ShapeNameWithSlashes = @"a/b\c";
 
     public const string ShapeAddressWithSlashes = @"page/1/shape/a\/b\\c";
@@ -146,6 +158,14 @@ public static class ToyTable
             Set = (c, v) => c.Value = v,
             Searchable = true,
         });
+
+        if (edges)
+        {
+            // Like an engine call that takes only some members of its enumeration.
+            page.Add(new Row<Page, Align>("align", "The alignment.", AlignKind, p => p.Align) { Set = (p, v) => p.Align = v });
+            // Framing a shape gives it a label; unframing takes the label away.
+            shape.Add(new Row<Shape, bool>("framed", "Whether the shape is framed.", ValueKinds.Boolean, s => s.Framed) { Set = (s, v) => s.Framed = v });
+        }
 
         DocumentTable<ToyDoc> table = new(document);
 

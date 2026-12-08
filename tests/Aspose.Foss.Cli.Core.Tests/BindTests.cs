@@ -109,6 +109,37 @@ public class BindTests
         Assert.All(owners, o => Assert.True(o.Disposed));
     }
 
+    private static object BindFailingAt(string name, Exception error)
+    {
+        Plan plan = Table.Parse(ToyTable.Build(), Json.Parse(Ops));
+        return Assert.ThrowsAny<Exception>(() => Table.Bind(plan, r => r.Name == name ? throw error : (ValueOf(r), null)));
+    }
+
+    [Fact]
+    public void An_error_fetching_an_outside_thing_names_the_operation_of_its_reference()
+    {
+        CliError error = Assert.IsType<CliError>(BindFailingAt("logo.bin",
+            new CliError(ErrorCode.FILE_NOT_FOUND, "Gone.", new System.Text.Json.Nodes.JsonObject { ["path"] = "logo.bin" })));
+
+        Assert.Equal(ErrorCode.FILE_NOT_FOUND, error.Code);
+        Assert.Equal("ops[2]: Gone.", error.Message);
+        Assert.Equal(2, error.Details!["index"]!.GetValue<int>());
+        Assert.Equal("logo.bin", error.Details["path"]!.GetValue<string>());
+    }
+
+    public static TheoryData<Exception> NamedOrForeignErrors() =>
+    [
+        new CliError(ErrorCode.FILE_NOT_FOUND, "Gone.", new System.Text.Json.Nodes.JsonObject { ["index"] = 7 }),
+        new InvalidOperationException("Broken."),
+    ];
+
+    [Theory]
+    [MemberData(nameof(NamedOrForeignErrors))]
+    public void An_error_fetching_an_outside_thing_that_names_its_index_or_is_no_cli_error_passes_unchanged(Exception thrown)
+    {
+        Assert.Same(thrown, BindFailingAt("logo.bin", thrown));
+    }
+
     [Fact]
     public void A_password_change_reaches_the_command_and_stays_out_of_the_report()
     {
