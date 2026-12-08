@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Aspose.Foss.Cli.TestKit;
 
 namespace Aspose.Foss.Cli.Cells.Tests;
@@ -60,9 +61,25 @@ public sealed class SearchTests : IDisposable
     }
 
     [Fact]
-    public void A_search_without_at_finds_no_cell()
+    public void A_search_or_a_read_of_cells_that_names_no_range_warns_of_the_two_addresses_that_reach_them()
     {
-        Assert.Empty(Hits("--pattern", Book.Text));
+        JsonObject everywhere = Cli.Success("cells", "search", book, "--pattern", Book.Text);
+        JsonObject inRange = Cli.Success("cells", "search", book, "--pattern", Book.Text, "--at", Book.Row);
+        JsonObject cells = Cli.Success("cells", "read", book, "--kind", "cell");
+        JsonObject objects = Cli.Success("cells", "read", book);
+
+        Assert.Empty(everywhere["hits"]!.AsArray());
+        Assert.Empty(Cli.Objects(cells));
+        Assert.All([everywhere, cells], result =>
+        {
+            JsonNode warning = Assert.Single(result["warnings"]!.AsArray())!;
+            Assert.Equal("NOT_LISTED", (string?)warning["code"]);
+            string message = (string)warning["message"]!;
+            Assert.Contains("sheet/<name>/cell/<a1>, sheet/<name>/range/<a1:a1>", message);
+            Assert.Equal(2, Regex.Count(message, "sheet/"));
+        });
+        Assert.Contains($"{Book.Row}/cell/A1", Cli.Ats(inRange["hits"]!.AsArray()));
+        Assert.All([inRange, objects], result => Assert.Null(result["warnings"]));
     }
 
     [Fact]

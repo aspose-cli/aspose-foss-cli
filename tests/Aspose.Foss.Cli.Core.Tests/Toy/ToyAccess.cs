@@ -28,8 +28,8 @@ public sealed class ToyEngine
 
     public List<SaveRequest> Saves { get; } = [];
 
-    public DocumentAccess<ToyDoc> Access(bool passwords = true) =>
-        new(ToyTable.Build, [ToyFormats.Toy, ToyFormats.ToyX], passwords, Open, Create, Save);
+    public DocumentAccess<ToyDoc> Access(bool passwords = true, Func<DocumentTable<ToyDoc>>? table = null) =>
+        new(table ?? ToyTable.Build, [ToyFormats.Toy, ToyFormats.ToyX], passwords, Open, Create, Save);
 
     private ToyLease Open(OpenRequest request)
     {

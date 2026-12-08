@@ -32,6 +32,8 @@ public sealed class Page
     public List<Shape> Shapes { get; set; } = [];
 
     public Notes? Notes { get; set; }
+
+    public Grid Grid { get; set; } = new();
 }
 
 [JsonPolymorphic]
@@ -77,6 +79,11 @@ public sealed class Cell
     public string Value { get; set; } = "";
 }
 
+public sealed class Grid
+{
+    public Dictionary<string, Cell> Cells { get; set; } = [];
+}
+
 public static class ToyFormats
 {
     public static readonly Format Toy = new("toy", ".toy");
@@ -97,7 +104,7 @@ public static class ToyTable
     // Pages are keyed by position, shapes by name, cells by reference; notes have no key.
     public static DocumentTable<ToyDoc> Build() => Build(edges: false);
 
-    // With a conditional add and the actions that remove objects or fail.
+    // With a conditional add, the actions that remove objects or fail, and a grid on each page that is not listed but lists its cells.
     public static DocumentTable<ToyDoc> BuildWithEdges() => Build(edges: true);
 
     private static DocumentTable<ToyDoc> Build(bool edges)
@@ -263,6 +270,21 @@ public static class ToyTable
                 (d, c) => c.Value != ToyFaults.Refused ? [d.Cells.Single(pair => pair.Value == c).Key] : throw ToyFaults.Refuse("to name this cell"),
                 (d, key) => d.Cells.TryGetValue(key[0], out Cell? found) ? [found] : []));
 
+        if (edges)
+        {
+            ObjectKind<Grid> grid = new("grid", "The grid of a page, reached by its address only.");
+            table.Place(page, grid, new Locator<Page, Grid>("grid", [], (p, g) => [], (p, key) => [p.Grid]));
+            table.Place(grid, cell,
+                new Locator<Grid, Cell>(
+                    "cell",
+                    [ValueKinds.Key("ref", "^[A-Z][1-9][0-9]*$")],
+                    (g, c) => [g.Cells.Single(pair => pair.Value == c).Key],
+                    (g, key) => g.Cells.TryGetValue(key[0], out Cell? found) ? [found] : [])
+                {
+                    List = g => g.Cells.Values,
+                });
+        }
+
         table.Action(new TableAction<ToyDoc>("stamp", "Appends text to a page's text.",
             [Argument.Value("text", "The text.", ValueKinds.Text), Argument.Address("target", "The page.", "page")],
             (d, args) =>
@@ -352,7 +374,7 @@ public static class ToyTable
         return address;
     }
 
-    // document, page/1, page/1/shape/logo, page/1/shape/a\/b\\c, page/1/notes, page/2, page/2/shape/star, page/3; cell/B2 is not listed.
+    // document, page/1, page/1/shape/logo, page/1/shape/a\/b\\c, page/1/notes, page/2, page/2/shape/star, page/3; cell/B2 and page/1/grid/cell/A1 are not listed.
     public static ToyDoc Sample() => new()
     {
         Title = "Quarterly report",
@@ -365,6 +387,7 @@ public static class ToyTable
                 Text = "Hello world",
                 Shapes = [new Shape { Name = "logo", X = 1, Label = "bright logo" }, new TextShape { Name = ShapeNameWithSlashes, X = 2, Caption = "hello caption" }],
                 Notes = new Notes { Text = "speaker hello" },
+                Grid = new Grid { Cells = new() { ["A1"] = new Cell { Value = "hello grid" } } },
             },
             new Page { Width = 200, Text = "second", Shapes = [new Shape { Name = "star", X = 3, Framed = true, Label = "bright sky" }] },
             new Page { Width = 300, Text = "third" },

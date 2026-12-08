@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Aspose.Foss.Cli.Core.Tests.Toy;
 
 namespace Aspose.Foss.Cli.Core.Tests;
@@ -7,6 +8,8 @@ public sealed class TableCommandTests : IDisposable
     private readonly string dir = Directory.CreateTempSubdirectory("aspose-foss-core-tests-").FullName;
 
     private readonly ToyEngine engine = new();
+
+    private readonly List<Warning> warnings = [];
 
     private readonly FakeInputs inputs = new(new() { ["NEW_PW"] = "s3cret", ["SRC_PW"] = "src" });
 
@@ -26,7 +29,7 @@ public sealed class TableCommandTests : IDisposable
         [TableCommands.Read(access), TableCommands.Search(access), TableCommands.Create(access), TableCommands.Edit(access)];
 
     private Call CallWith(Dictionary<string, object?> values, string? fileName = null) =>
-        new(new Args(values), fileName is null ? null : Stage, fileName, inputs, _ => { });
+        new(new Args(values), fileName is null ? null : Stage, fileName, inputs, warnings.Add);
 
     private object Run(CommandSpec command, Dictionary<string, object?> values, string? fileName = null) =>
         command.Run(CallWith(values, fileName));
@@ -44,6 +47,30 @@ public sealed class TableCommandTests : IDisposable
 
     private CliError EditRefused(string ops, string fileName = "out.toy") =>
         Assert.Throws<CliError>(() => Edit(ops, fileName));
+
+    private object RunAt(CommandSpec command, string? at, Dictionary<string, object?> values)
+    {
+        if (at is not null)
+        {
+            values["at"] = at;
+        }
+
+        return Run(command, values);
+    }
+
+    // The address forms the one NOT_LISTED warning gives, sorted; nothing when there is no warning.
+    private string NotListed()
+    {
+        if (warnings.Count == 0)
+        {
+            return "";
+        }
+
+        Warning warning = Assert.Single(warnings);
+        Assert.Equal("NOT_LISTED", warning.Code);
+        Assert.Contains("--at", warning.Message);
+        return string.Join(' ', Regex.Matches(warning.Message, @"\w+(/[\w<>]+)+").Select(form => form.Value).Order(StringComparer.Ordinal));
+    }
 
     private string[] Staged() => [.. Directory.EnumerateFileSystemEntries(Stage).Select(p => Path.GetFileName(p))];
 
@@ -108,6 +135,44 @@ public sealed class TableCommandTests : IDisposable
         Assert.Equal(["page/1", "page/2"], result.Hits.Select(h => h.At));
         Assert.NotNull(result.Next);
         Assert.All(engine.Leases, l => Assert.True(l.Disposed));
+    }
+
+    // The table reaches the cells of the document only by address, and the cells of a page only through its grid, which is not listed.
+    [Theory]
+    [InlineData(null, "cell/<ref> page/<ordinal>/grid", "")]
+    [InlineData("page/1", "page/1/grid", "")]
+    [InlineData("page/1/notes", "", "")]
+    [InlineData("page/1/grid", "", "page/1/grid/cell/A1")]
+    [InlineData("cell/B2", "", "cell/B2")]
+    public void A_search_warns_of_the_searchable_kinds_it_did_not_reach(string? at, string notListed, string hits)
+    {
+        Dictionary<string, object?> values = new() { ["file"] = Input, ["pattern"] = "hello (cell|grid)", ["regex"] = true, ["match-case"] = false, ["limit"] = 50 };
+
+        SearchResult result = (SearchResult)RunAt(TableCommands.Search(engine.Access(table: ToyTable.BuildWithEdges)), at, values);
+
+        Assert.Equal(hits, string.Join(' ', result.Hits.Select(h => h.At)));
+        Assert.Equal(notListed, NotListed());
+    }
+
+    [Theory]
+    [InlineData(null, "", "")]
+    [InlineData(null, "page", "")]
+    [InlineData(null, "grid", "page/<ordinal>/grid")]
+    [InlineData(null, "page cell", "cell/<ref> page/<ordinal>/grid")]
+    [InlineData("page/2", "cell", "page/2/grid")]
+    [InlineData("page/1/grid", "cell", "")]
+    [InlineData("cell/B2", "cell", "")]
+    public void A_read_warns_of_the_kinds_it_was_asked_for_and_did_not_reach(string? at, string kinds, string notListed)
+    {
+        Dictionary<string, object?> values = new() { ["file"] = Input, ["limit"] = 50 };
+        if (kinds != "")
+        {
+            values["kind"] = kinds.Split(' ');
+        }
+
+        RunAt(TableCommands.Read(engine.Access(table: ToyTable.BuildWithEdges)), at, values);
+
+        Assert.Equal(notListed, NotListed());
     }
 
     [Fact]
