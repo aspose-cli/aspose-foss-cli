@@ -124,7 +124,7 @@ public class FormTests
             {"ops": [{"set": "field/name", "props": {"value": "Zed Zulu"}}, {"do": "flatten_form"}]}
             """)["ops"]);
 
-        Assert.Equal(["field/name", "field/parent.child", "field/size"], fields.Select(field => (string)field["at"]!).Order(StringComparer.Ordinal));
+        Assert.Equal(["field/loose", "field/name", "field/parent.child", "field/size"],fields.Select(field => (string)field["at"]!).Order(StringComparer.Ordinal));
         Assert.Contains(hits, hit => (string?)hit["at"] == "field/name");
         Assert.Equal("field/name", (string?)reports[0]["at"]);
         Assert.False(reports[0].ContainsKey("now"));
@@ -146,6 +146,46 @@ public class FormTests
         Assert.False(reports[0].ContainsKey("now"));
         Assert.Contains("Inner value", Engine.PageTexts(output)[0]);
         Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]));
+    }
+
+    [Fact]
+    public void A_field_on_no_page_is_listed_without_a_page_and_flatten_form_reports_its_earlier_set_as_deleted()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.Fields(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+
+        JsonObject loose = Cli.Success(Cli.Run("pdf", "read", input, "--at", "field/loose"))["objects"]![0]!["props"]!.AsObject();
+        JsonObject[] reports = Cli.Objects(Edit(input, output, """
+            {"ops": [{"set": "field/loose", "props": {"value": "Floating"}}, {"do": "flatten_form"}]}
+            """)["ops"]);
+
+        Assert.False(loose.ContainsKey("page"), loose.ToJsonString());
+        Assert.Equal("field/loose", (string?)reports[0]["at"]);
+        Assert.False(reports[0].ContainsKey("now"));
+    }
+
+    [Fact]
+    public void A_field_a_redaction_removed_is_ADDRESS_NOT_FOUND_later_in_the_batch_and_nothing_is_written()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.Fields(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+        const string Redact = """{"do": "redact_area", "args": {"page": "page/1", "rect": "70 698 274 722"}}""";
+
+        JsonObject error = Cli.Failure(
+            Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{{{Redact}}}, {"set": "field/name", "props": {"value": "Bo"}}]}""", "--out", output),
+            "ADDRESS_NOT_FOUND",
+            4);
+        Assert.Equal((1, "field/name"), ((int)error["details"]!["index"]!, (string?)error["details"]!["at"]));
+        Assert.False(File.Exists(output));
+
+        JsonObject[] reports = Cli.Objects(Edit(input, output, $$$"""
+            {"ops": [{{{Redact}}}, {"set": "field/parent.child", "props": {"value": "Inner"}}, {"set": "field/loose", "props": {"value": "Floating"}}]}
+            """)["ops"]);
+
+        Assert.Equal(("Inner", "Floating"), ((string?)reports[1]["now"]!["value"], (string?)reports[2]["now"]!["value"]));
+        Assert.DoesNotContain("name", Engine.FieldNames(output));
     }
 
     [Fact]
