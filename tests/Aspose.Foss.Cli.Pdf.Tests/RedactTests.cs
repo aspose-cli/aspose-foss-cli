@@ -51,10 +51,11 @@ public class RedactTests
     [InlineData("unnamed")]
     [InlineData("bare")]
     [InlineData("orphan")]
+    [InlineData("xfa")]
     public void A_document_with_any_form_field_or_widget_is_not_redacted_and_is_told_to_flatten_first(string form)
     {
         using var workspace = new Workspace();
-        string input = Samples.OneFormConstruct(workspace.PathOf("in.pdf"), form);
+        string input = form == "xfa" ? Samples.XfaOnly(workspace.PathOf("in.pdf")) : Samples.OneFormConstruct(workspace.PathOf("in.pdf"), form);
         string output = workspace.PathOf("out.pdf");
 
         JsonObject error = Cli.Failure(
@@ -64,6 +65,25 @@ public class RedactTests
 
         Assert.Contains("flatten_form", (string?)error["message"]);
         Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void An_xfa_only_form_is_redacted_after_flatten_form_in_the_same_batch_and_then_exports_no_form()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.XfaOnly(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+        Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "extract", input, "--what", "form-json", "--out-dir", workspace.PathOf("before")))["items"]));
+
+        JsonObject[] fields = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", input, "--kind", "field"))["objects"]);
+        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", """
+            {"ops": [{"do": "flatten_form"}, {"do": "redact_area", "args": {"page": "page/1", "rect": "60 690 300 730"}}]}
+            """, "--out", output));
+
+        // The table lists no XFA field while the export has its data: pinned as the product is.
+        Assert.Empty(fields);
+        Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "extract", output, "--what", "form-json", "--out-dir", workspace.PathOf("after")))["items"]));
+        Assert.DoesNotContain("XFA page", Engine.PageTexts(output)[0]);
     }
 
     [Fact]

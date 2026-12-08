@@ -123,6 +123,25 @@ internal static class Samples
     }
 
     /// <summary>
+    /// One page with text and a form that is XFA only: no AcroForm field, no widget, one XFA field
+    /// form1.page1.name holding "Ann" in its data (built as the engine's own XfaDataBindingTests do).
+    /// </summary>
+    public static string XfaOnly(string path)
+    {
+        const string Template = "<template xmlns=\"http://www.xfa.org/schema/xfa-template/3.3/\"><subform name=\"form1\"><subform name=\"page1\"><field name=\"name\"/></subform></subform></template>";
+        const string Datasets = "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data><form1><page1><name>Ann</name></page1></form1></xfa:data></xfa:datasets>";
+        return new RawPdf()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {Font} >> /Contents 4 0 R >>")
+            .Stream(4, "", "BT /F1 12 Tf 72 700 Td (XFA page) Tj ET")
+            .Object(5, "<< /Fields [] /XFA [(template) 6 0 R (datasets) 7 0 R] >>")
+            .Stream(6, "", Template)
+            .Stream(7, "", Datasets)
+            .Save(path);
+    }
+
+    /// <summary>
     /// Two pages without form fields: on page 1 a note at 72 300 92 320 and a link at 300 100 400 120;
     /// on page 2 a note and a link at 72 300 272 320.
     /// </summary>
