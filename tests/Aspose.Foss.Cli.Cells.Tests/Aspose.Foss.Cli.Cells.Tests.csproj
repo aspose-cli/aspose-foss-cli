@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Aspose.Foss.Cli.Cells\Aspose.Foss.Cli.Cells.csproj" />
+    <!-- For RealCli: the canaries and the PDF a convert writes are read through the real executable. -->
+    <ProjectReference Include="..\..\src\Aspose.Foss.Cli\Aspose.Foss.Cli.csproj" />
     <ProjectReference Include="..\Aspose.Foss.Cli.TestKit\Aspose.Foss.Cli.TestKit.csproj" />
   </ItemGroup>
 

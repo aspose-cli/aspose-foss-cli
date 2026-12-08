@@ -64,4 +64,23 @@ public sealed class SearchTests : IDisposable
     {
         Assert.Empty(Hits("--pattern", Book.Text));
     }
+
+    [Fact]
+    public void A_search_without_at_looks_in_names_comment_notes_and_hyperlink_addresses_and_texts()
+    {
+        string rich = RichBook.Write(workspace.PathOf("rich.xlsx"));
+        string sheet = $"sheet/{RichBook.Sheet}";
+
+        JsonArray hits = Cli.Success("cells", "search", rich, "--match-case", "--regex", "--pattern", "Report|total|example")["hits"]!.AsArray();
+
+        Assert.Equal(
+            [
+                ($"{sheet}/name/Local", "formula", "Report", 0),
+                ($"{sheet}/comment/C3", "note", "total", 10),
+                ($"{sheet}/hyperlink/1", "address", "example", 8),
+                ($"{sheet}/hyperlink/1", "textToDisplay", "Report", 0),
+                ("name/Total", "formula", "Report", 0),
+            ],
+            hits.Select(Hit));
+    }
 }

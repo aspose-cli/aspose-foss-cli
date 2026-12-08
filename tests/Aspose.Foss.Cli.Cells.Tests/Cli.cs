@@ -23,6 +23,21 @@ internal static class Cli
         return run.Error;
     }
 
+    /// <summary>Runs <c>create</c> with these ops, each one JSON object, or none, and returns the result's <c>ops</c>.</summary>
+    public static JsonArray Create(string path, params string[] ops) => (ops.Length == 0
+        ? Success("cells", "create", "--out", path)
+        : Success("cells", "create", "--ops", OpsDocument(ops), "--out", path))["ops"]!.AsArray();
+
+    /// <summary>Runs <c>create</c> with these ops and returns the error, after checking nothing was written.</summary>
+    public static JsonObject CreateFails(string code, string path, params string[] ops)
+    {
+        JsonObject error = Failure(code, code == "OPS_INVALID" ? 4 : 6, "cells", "create", "--ops", OpsDocument(ops), "--out", path);
+        Assert.False(File.Exists(path), $"{path} was written by a create that failed");
+        return error;
+    }
+
+    public static string OpsDocument(params string[] ops) => $$"""{"ops": [{{string.Join(", ", ops)}}]}""";
+
     public static JsonArray Objects(JsonObject result) => result["objects"]!.AsArray();
 
     public static string[] Ats(JsonArray entries) => [.. entries.Select(entry => (string)entry!["at"]!)];
