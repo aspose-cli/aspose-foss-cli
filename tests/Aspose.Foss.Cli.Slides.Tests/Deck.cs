@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Xml.Linq;
+using Aspose.Foss.Cli.TestKit;
 using Aspose.Slides.Foss;
 using Aspose.Slides.Foss.Drawing;
 using Aspose.Slides.Foss.Export;
@@ -129,7 +130,7 @@ internal static class Deck
         presentation.Sections.AddSection("Body", data);
     });
 
-    public static readonly byte[] LogoBytes = Pictures.Png(3, 2);
+    public static readonly byte[] LogoBytes = Png.Red(3, 2);
     public static readonly byte[] PhotoBytes = Pictures.Jpeg(16, 8);
 
     public static Paragraph Paragraph(string text)

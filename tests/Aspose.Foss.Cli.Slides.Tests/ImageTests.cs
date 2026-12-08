@@ -9,7 +9,7 @@ public class ImageTests
     /// <summary>One picture of each format the contract names for adding, with the extension the contract writes it with.</summary>
     private static readonly (string File, byte[] Bytes, string ContentType, string Extension)[] Sources =
     [
-        ("a.png", Pictures.Png(4, 3), "image/png", ".png"),
+        ("a.png", Png.Red(4, 3), "image/png", ".png"),
         ("b.jpg", Pictures.Jpeg(16, 8), "image/jpeg", ".jpg"),
         ("c.gif", Pictures.Gif(), "image/gif", ".gif"),
         ("d.bmp", Pictures.Bmp(5, 2), "image/bmp", ".bmp"),

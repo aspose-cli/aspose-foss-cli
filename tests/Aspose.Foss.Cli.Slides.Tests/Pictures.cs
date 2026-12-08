@@ -1,37 +1,8 @@
-using System.IO.Compression;
-
 namespace Aspose.Foss.Cli.Slides.Tests;
 
 /// <summary>Small, valid pictures of each format the contract names, made in the test so that no sample file is needed.</summary>
 internal static class Pictures
 {
-    /// <summary>An RGB PNG of this size, every pixel of one colour; a different colour gives different bytes.</summary>
-    public static byte[] Png(int width, int height, byte red = 200)
-    {
-        var raw = new MemoryStream();
-        for (int y = 0; y < height; y++)
-        {
-            raw.WriteByte(0);
-            for (int x = 0; x < width; x++)
-            {
-                raw.Write([red, 80, 40]);
-            }
-        }
-
-        var compressed = new MemoryStream();
-        using (var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
-        {
-            raw.WriteTo(zlib);
-        }
-
-        var png = new MemoryStream();
-        png.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-        Chunk(png, "IHDR", [.. BigEndian(width), .. BigEndian(height), 8, 2, 0, 0, 0]);
-        Chunk(png, "IDAT", compressed.ToArray());
-        Chunk(png, "IEND", []);
-        return png.ToArray();
-    }
-
     /// <summary>A grey baseline JPEG of this size: every block holds only a zero DC coefficient, so one one-bit code each suffices.</summary>
     public static byte[] Jpeg(int width, int height)
     {
@@ -84,30 +55,5 @@ internal static class Pictures
         BitConverter.GetBytes((short)24).CopyTo(bmp, 28);
         Array.Fill(bmp, (byte)0x7F, 54, size - 54);
         return bmp;
-    }
-
-    private static byte[] BigEndian(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
-
-    private static void Chunk(Stream png, string type, byte[] data)
-    {
-        byte[] typed = [.. type.Select(c => (byte)c), .. data];
-        png.Write(BigEndian(data.Length));
-        png.Write(typed);
-        png.Write(BigEndian((int)Crc(typed)));
-    }
-
-    private static uint Crc(byte[] data)
-    {
-        uint crc = 0xFFFFFFFF;
-        foreach (byte b in data)
-        {
-            crc ^= b;
-            for (int k = 0; k < 8; k++)
-            {
-                crc = (crc & 1) != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
-            }
-        }
-
-        return ~crc;
     }
 }

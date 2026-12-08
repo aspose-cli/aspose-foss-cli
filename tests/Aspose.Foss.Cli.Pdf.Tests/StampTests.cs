@@ -33,7 +33,7 @@ public class StampTests
     {
         using var workspace = new Workspace();
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
-        string image = Engine.Png(workspace.PathOf("mark.png"), 40, 20);
+        string image = workspace.Write("mark.png", Png.Red(40, 20));
         string output = workspace.PathOf("out.pdf");
 
         JsonObject report = Assert.Single(Cli.Objects(Edit(input, output, $$$"""
@@ -60,7 +60,7 @@ public class StampTests
     {
         using var workspace = new Workspace();
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
-        Engine.Png(workspace.PathOf("mark.gif"), 4, 4);
+        workspace.Write("mark.gif", Png.Red(4, 4));
         string output = workspace.PathOf("out.pdf");
         string ops = $$$"""
             {"ops": [{"set": "document", "props": {"title": "T"}}, {"do": "stamp_image", "args": {"page": "page/1", "image": {{{Cli.Json(workspace.PathOf(name))}}}}}]}

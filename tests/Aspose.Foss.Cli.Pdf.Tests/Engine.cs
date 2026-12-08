@@ -1,7 +1,4 @@
 using System.Buffers.Binary;
-using System.IO.Compression;
-using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using Aspose.Pdf;
 using Aspose.Pdf.Annotations;
 using Aspose.Pdf.Forms;
@@ -163,16 +160,6 @@ internal static class Engine
         return [.. document.Form.Fields.Select(field => field.FullName!)];
     }
 
-    /// <summary>A self-signed certificate with its RSA key as a PKCS #12 file, protected by the password when one is given.</summary>
-    public static string Certificate(string path, string? password, string subject = "CN=Test Signer")
-    {
-        using RSA key = RSA.Create(2048);
-        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        using X509Certificate2 certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
-        File.WriteAllBytes(path, password is null ? certificate.Export(X509ContentType.Pkcs12) : certificate.Export(X509ContentType.Pkcs12, password));
-        return path;
-    }
-
     /// <summary>Signs with the engine itself, so that a read of the signature is not checked against the CLI's own sign.</summary>
     public static string SignWithEngine(string input, string output, string certificate, string password, SignatureOptions options)
     {
@@ -182,56 +169,6 @@ internal static class Engine
 
     /// <summary>Whether the engine verifies the named signature of the file.</summary>
     public static bool Verifies(string path, string name, string? password = null) => PdfSigner.Verify(File.ReadAllBytes(path), name, password);
-
-    /// <summary>A PNG of one colour, written by hand: an 8-bit RGB image in one IDAT chunk.</summary>
-    public static string Png(string path, int width, int height)
-    {
-        byte[] row = [0, .. Enumerable.Repeat<byte[]>([200, 30, 30], width).SelectMany(pixel => pixel)];
-        using var data = new MemoryStream();
-        using (var deflater = new ZLibStream(data, CompressionLevel.Optimal, leaveOpen: true))
-        {
-            Enumerable.Range(0, height).ToList().ForEach(_ => deflater.Write(row));
-        }
-
-        var header = new byte[13];
-        BinaryPrimitives.WriteInt32BigEndian(header, width);
-        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
-        header[8] = 8;
-        header[9] = 2;
-        using var png = new MemoryStream();
-        png.Write([137, 80, 78, 71, 13, 10, 26, 10]);
-        Chunk(png, "IHDR", header);
-        Chunk(png, "IDAT", data.ToArray());
-        Chunk(png, "IEND", []);
-        File.WriteAllBytes(path, png.ToArray());
-        return path;
-    }
-
-    private static void Chunk(Stream png, string type, byte[] data)
-    {
-        byte[] typed = [.. System.Text.Encoding.ASCII.GetBytes(type), .. data];
-        var number = new byte[4];
-        BinaryPrimitives.WriteInt32BigEndian(number, data.Length);
-        png.Write(number);
-        png.Write(typed);
-        BinaryPrimitives.WriteUInt32BigEndian(number, Crc32(typed));
-        png.Write(number);
-    }
-
-    private static uint Crc32(byte[] bytes)
-    {
-        uint crc = 0xFFFFFFFF;
-        foreach (byte value in bytes)
-        {
-            crc ^= value;
-            for (int bit = 0; bit < 8; bit++)
-            {
-                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
-            }
-        }
-
-        return ~crc;
-    }
 
     /// <summary>The pixel size of a PNG file, from its header; throws when the file is not a PNG.</summary>
     public static (int Width, int Height) PngSize(string path)

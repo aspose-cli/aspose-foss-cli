@@ -16,5 +16,13 @@ public sealed class Workspace : IDisposable
         return path;
     }
 
+    /// <inheritdoc cref="Write(string, string)"/>
+    public string Write(string name, byte[] bytes)
+    {
+        string path = PathOf(name);
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
     public void Dispose() => Directory.Delete(Root, recursive: true);
 }

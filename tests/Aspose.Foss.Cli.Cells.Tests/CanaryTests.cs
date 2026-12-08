@@ -62,7 +62,7 @@ public sealed class CanaryTests : IDisposable
 
             for (int i = 0; i < images.Length; i++)
             {
-                sheet.Pictures.Add(i * 3, 4, i * 3 + 2, 6, Images.Png(2, 2));
+                sheet.Pictures.Add(i * 3, 4, i * 3 + 2, 6, Png.Red(2, 2));
             }
 
             workbook.Save(path, SaveFormat.Xlsx);

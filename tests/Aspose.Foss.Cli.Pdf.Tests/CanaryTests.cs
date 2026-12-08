@@ -49,7 +49,7 @@ public class CanaryTests
             "render" => ["pdf", "render", document, "--to", "png", "--out-dir", output],
             "merge" => ["pdf", "merge", plain, document, "--out", output + ".pdf"],
             "split" => ["pdf", "split", document, "--pages", "1", "--out-dir", output],
-            "sign" => ["pdf", "sign", document, "--certificate", Engine.Certificate(workspace.PathOf("signer.pfx"), password.Value),
+            "sign" => ["pdf", "sign", document, "--certificate", workspace.Write("signer.pfx", Certificates.Pfx(password.Value)),
                 "--certificate-password-env", password.Name, "--rect", "10 10 100 50", "--out", output + ".pdf"],
             "validate" => ["pdf", "validate", document, "--profile", "pdfa-1b"],
             "edit" when words.Length == 1 => ["pdf", "edit", document, "--ops", """{"ops": [{"set": "document", "props": {"title": "Edited"}}]}""", "--out", output + ".pdf"],

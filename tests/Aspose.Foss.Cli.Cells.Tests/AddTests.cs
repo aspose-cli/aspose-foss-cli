@@ -197,7 +197,7 @@ public sealed class AddTests : IDisposable
     [Covers("add picture")]
     public void A_picture_holds_the_bytes_of_its_file_over_its_area()
     {
-        byte[] png = Images.Png(4, 2);
+        byte[] png = Png.Red(4, 2);
         string image = workspace.PathOf("logo.png");
         File.WriteAllBytes(image, png);
 

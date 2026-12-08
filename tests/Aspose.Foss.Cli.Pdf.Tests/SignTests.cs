@@ -15,7 +15,7 @@ public sealed class SignTests : IDisposable
 
     public SignTests()
     {
-        certificate = Engine.Certificate(workspace.PathOf("signer.pfx"), CertificatePassword);
+        certificate = workspace.Write("signer.pfx", Certificates.Pfx(CertificatePassword));
         input = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Alpha"), new PageSpec("Beta")], also: document => document.Info.Title = "Signed title");
     }
 
@@ -257,7 +257,7 @@ public sealed class SignTests : IDisposable
     [Fact]
     public void A_certificate_without_a_password_signs_without_one()
     {
-        string open = Engine.Certificate(workspace.PathOf("open.p12"), null);
+        string open = workspace.Write("open.p12", Certificates.Pfx(null));
         string output = workspace.PathOf("signed.pdf");
 
         string at = (string)Cli.Success(Cli.Run("pdf", "sign", input, "--certificate", open, "--out", output))["at"]!;

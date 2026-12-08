@@ -1,4 +1,5 @@
 using Aspose.Cells_FOSS;
+using Aspose.Foss.Cli.TestKit;
 
 namespace Aspose.Foss.Cli.Cells.Tests;
 
@@ -106,7 +107,7 @@ internal static class RichBook
         table.DisplayName = "Regions";
         table.TableStyleType = TableStyleType.TableStyleLight9;
 
-        sheet.Pictures.Add(9, 1, 12, 3, Images.Png(3, 2));
+        sheet.Pictures.Add(9, 1, 12, 3, Png.Red(3, 2));
         sheet.Shapes.Add(14, 1, 16, 2, AutoShapeType.Heart);
         sheet.Charts.Add(ChartType.Pie, $"{Sheet}!$B$2:$B$3", 18, 1, 28, 6);
 

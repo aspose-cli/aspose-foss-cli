@@ -80,7 +80,7 @@ public partial class ConvertTests
     {
         using var workspace = new Workspace();
         using var password = new PasswordVariable("cert-secret");
-        string certificate = Engine.Certificate(workspace.PathOf("signer.pfx"), password.Value);
+        string certificate = workspace.Write("signer.pfx", Certificates.Pfx(password.Value));
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
         string signed = workspace.PathOf("signed.pdf");
         Cli.Success(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--certificate-password-env", password.Name, "--out", signed));

@@ -16,7 +16,7 @@ public class ResultSchemaTests
         using var workspace = new Workspace();
         using var password = new PasswordVariable("cert-secret");
         string rich = Engine.Rich(workspace.PathOf("rich.pdf"));
-        string certificate = Engine.Certificate(workspace.PathOf("signer.pfx"), password.Value);
+        string certificate = workspace.Write("signer.pfx", Certificates.Pfx(password.Value));
         string[] sign = ["pdf", "sign", rich, "--certificate", certificate, "--certificate-password-env", password.Name, "--reason", "R"];
         string output = workspace.PathOf("out");
 
