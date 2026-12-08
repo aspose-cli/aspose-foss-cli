@@ -42,7 +42,7 @@ public static class ValueKinds
 
     /// <remarks>An engine value that is no number (NaN, an infinity) is written as null.</remarks>
     public static ValueKind<double> Number { get; } = new(
-        new JsonObject { ["type"] = new JsonArray("number", "null") },
+        new JsonObject { ["type"] = "number" },
         static value => value.ValueKind == JsonValueKind.Number && double.IsFinite(value.GetDouble()) ? value.GetDouble() : throw Expected("a number", value),
         static value => double.IsFinite(value) ? value : null);
 

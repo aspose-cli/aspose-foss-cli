@@ -153,5 +153,5 @@ internal static class Addresses
 
     /// <summary>The keys of children, taken only for those a refusal lists: the others are only counted.</summary>
     private static IEnumerable<string> Keys(Placement placement, object parent, IEnumerable<object> children) =>
-        children.Select((child, position) => position < Refusals.Listed ? KeyText(placement.KeyOf(parent, child)) : string.Empty);
+        children.Select((child, position) => position < Undeclared.Listed ? KeyText(placement.KeyOf(parent, child)) : string.Empty);
 }

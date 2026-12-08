@@ -14,6 +14,12 @@ public sealed record Row<N, V>(string Name, string Help, ValueKind<V> Kind, Func
 
     /// <summary>Searches with the engine's own search instead, which can place a match on the page.</summary>
     public Func<N, Query, IEnumerable<Match>>? SearchWith { get; init; }
+
+    /// <summary>
+    /// Whether an object has this row at all, where its type alone does not tell: a shape without a
+    /// text frame has no text. An object that does not is read without the row, and setting it is refused.
+    /// </summary>
+    public Func<N, bool>? When { get; init; }
 }
 
 /// <summary>A type of object the table names, with its rows.</summary>
@@ -32,12 +38,13 @@ public sealed class ObjectKind<N>(string name, string help) : IKind
     {
         Action<S, V>? set = row.Set;
         Func<S, Query, IEnumerable<Match>>? search = row.SearchWith;
+        Func<S, bool>? when = row.When;
         rows.Add(new RowEntry(
             row.Name,
             row.Help,
             row.Kind,
             typeof(S) == typeof(N) ? null : typeof(S).Name,
-            static item => item is S,
+            item => item is S typed && (when is null || when(typed)),
             item => row.Kind.Encode(row.Get((S)item)))
         {
             Write = set is null ? null : (item, value) => set((S)item, (V)value!),
