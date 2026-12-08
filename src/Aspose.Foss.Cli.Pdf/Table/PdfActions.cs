@@ -11,12 +11,12 @@ internal static class PdfActions
 
     private static TableAction<Document> AddText() => new(
         "add_text",
-        "Writes one line of text on a page at x, y, in points from the lower-left corner of the page as displayed.",
+        "Writes one line of text on a page at x, y, upright on the page as displayed.",
         [
             Argument.Address("page", "The page.", "page"),
             Argument.Value("text", "The text.", ValueKinds.Text),
-            Argument.Value("x", "The distance from the left edge of the page as displayed, in points.", ValueKinds.Number),
-            Argument.Value("y", "The distance from the bottom edge of the page as displayed, in points.", ValueKinds.Number),
+            Argument.Value("x", "Where it starts on the page as displayed, in points, in the coordinates of the page's rect.", ValueKinds.Number),
+            Argument.Value("y", "The height of the line on the page as displayed, in points, in the coordinates of the page's rect.", ValueKinds.Number),
         ],
         (document, args) =>
         {

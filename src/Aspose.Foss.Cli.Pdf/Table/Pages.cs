@@ -8,7 +8,7 @@ namespace Aspose.Foss.Cli.Pdf;
 
 /// <summary>
 /// The pages, addressed by position. Every position and rectangle the product reads or takes is on the page as
-/// displayed. The engine searches and writes text and stamps there by itself; annotations, fields, redactions and
+/// displayed, in one set of coordinates per page. The engine searches and writes text there by itself; annotations, fields, redactions and
 /// signatures it keeps in the page's own coordinates, before its rotation.
 /// </summary>
 internal static class Pages
@@ -18,6 +18,7 @@ internal static class Pages
         ObjectKind<Page> page = new("page", "A page.");
         page.Add(new Row<Page, double>("width", "The width as the page is shown, after its rotation, in points.", ValueKinds.Number, p => p.Width));
         page.Add(new Row<Page, double>("height", "The height as the page is shown, after its rotation, in points.", ValueKinds.Number, p => p.Height));
+        page.Add(new Row<Page, Rectangle?>("rect", "The area of the page that is shown, in the coordinates of every position on it; its lower left corner is not 0 0 on every page.", PdfValues.Rectangle, p => Displayed(p, p.GetPageRect(considerRotation: false))));
         page.Add(new Row<Page, Rotation>("rotation", "The rotation of the page, clockwise. Setting it changes the page as displayed, so it also moves the positions that later operations name.", Rotations, Turn)
         {
             Set = (p, rotation) => p.Rotate = rotation,
@@ -36,6 +37,16 @@ internal static class Pages
 
     /// <summary>A rectangle on the page as displayed, in the page's own coordinates.</summary>
     public static Rectangle Own(Page page, Rectangle displayed) => page.RotationMatrix.Inverse().Transform(displayed);
+
+    /// <summary>
+    /// Where the engine counts the position of a stamp from: 0 0 on an upright page, but on a turned one the lower left
+    /// corner of the whole page, which is elsewhere when the page's own box does not start at 0 0.
+    /// </summary>
+    public static Point StampOrigin(Page page)
+    {
+        Rectangle whole = Displayed(page, page.MediaBox)!;
+        return Turn(page) == Rotation.None ? new Point(0, 0) : new Point(whole.LLX, whole.LLY);
+    }
 
     /// <summary>The member that a page's rotation means; a file may write it as -90 or 450, and the engine gives that number as it is.</summary>
     private static Rotation Turn(Page page) => (Rotation)((((int)page.Rotate % 360) + 360) % 360);
