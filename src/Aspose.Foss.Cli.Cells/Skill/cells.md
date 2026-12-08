@@ -53,25 +53,27 @@ A new workbook has one sheet, `Sheet1`. Rename it first, then add the other shee
 ```json
 {"ops": [
   {"set": "sheet/Sheet1", "props": {"name": "Sales"}},
-  {"do": "write_values", "args": {"cell": "sheet/Sales/cell/A1", "values": [["Region", "Date", "Sales"], ["North", 46293, 1200.5], ["South", 46294, 840], ["Total"]]}},
+  {"do": "write_values", "args": {"cell": "sheet/Sales/cell/A1", "values": [["Region", "Date", "Sales", "Checked"], ["North", 46293, 1200.5, "yes"], ["South", 46294, 840], ["Total"]]}},
   {"set": "sheet/Sales/cell/C4", "props": {"value": 2040.5, "formula": "SUM(C2:C3)"}},
-  {"do": "apply_style", "args": {"range": "sheet/Sales/range/A1:C1", "style": {"font.isBold": true, "pattern": "Solid", "foregroundColor": "#D9E2F3"}}},
+  {"do": "apply_style", "args": {"range": "sheet/Sales/range/A1:D1", "style": {"font.isBold": true, "pattern": "Solid", "foregroundColor": "#D9E2F3"}}},
   {"do": "apply_style", "args": {"range": "sheet/Sales/range/B2:B3", "style": {"numberFormat": "yyyy-mm-dd"}}},
   {"do": "apply_style", "args": {"range": "sheet/Sales/range/C2:C4", "style": {"numberFormat": "#,##0.00"}}},
   {"set": "sheet/Sales/column/A", "props": {"width": 16}},
   {"set": "sheet/Sales/column/B", "props": {"width": 12}},
   {"set": "sheet/Sales/column/C", "props": {"width": 14}},
   {"add": "validation", "in": "sheet/Sales", "args": {"area": "C2:C3"}, "props": {"type": "Decimal", "operator": "GreaterOrEqual", "formula1": "0", "showError": true}},
+  {"add": "validation", "in": "sheet/Sales", "args": {"area": "D2:D3"}, "props": {"type": "List", "formula1": "\"yes,no\"", "inCellDropDown": true, "showError": true}},
+  {"add": "table", "in": "sheet/Sales", "args": {"area": "A1:D3", "hasHeaders": true}, "props": {"displayName": "SalesTable"}},
   {"add": "conditionalFormatting", "in": "sheet/Sales", "args": {"area": "C2:C3", "type": "CellValue", "operator": "LessThan", "formula1": "1000"}},
   {"set": "sheet/Sales/conditionalFormatting/C2:C3/rule/1", "props": {"style.pattern": "Solid", "style.foregroundColor": "#FFC7CE"}},
-  {"add": "chart", "in": "sheet/Sales", "args": {"type": "Column", "data": "Sales!$C$2:$C$3", "area": "E2:K16"}},
+  {"add": "chart", "in": "sheet/Sales", "args": {"type": "Column", "data": "Sales!$C$2:$C$3", "area": "F2:L16"}},
   {"set": "sheet/Sales/pageSetup", "props": {"orientation": "Landscape", "fitToPagesWide": 1}}
 ]}
 ```
 
 ```sh
 aspose-foss cells create --ops sales.json --out sales.xlsx
-aspose-foss cells read sales.xlsx --at sheet/Sales/range/A1:C4 --kind cell
+aspose-foss cells read sales.xlsx --at sheet/Sales/range/A1:D4 --kind cell
 ```
 
 - **Formulas are stored, not calculated.** Work out the result yourself and write `value` before `formula` in the same `set`. The other way round, the formula is lost. With `formula` alone, the cell has no value.

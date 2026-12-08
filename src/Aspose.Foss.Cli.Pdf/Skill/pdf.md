@@ -86,7 +86,7 @@ Fill a form. A check box takes `checked`; a drop-down or a radio group takes one
 aspose-foss pdf edit form.pdf --ops fill.json --out filled.pdf
 ```
 
-Remove content for good (redact). Flatten the form first, in the same batch. The rectangle here is the `rect` of `field/applicant`. Then search the output: there must be no hit.
+Remove content for good (redact). Flatten the form first, in the same batch. The rectangle here is the `rect` of `field/applicant`. Then search the output: there must be no hit. In a scan the text is part of a picture, which a search cannot see: `render` the output, and look at the pictures that `extract --what images` writes from it.
 
 ```json
 {"ops": [
@@ -137,6 +137,7 @@ aspose-foss pdf read signed.pdf --kind signature
 - **Deleting is not erasing.** The text of a deleted annotation or bookmark stays in the file, and so does a deleted page that a bookmark or link leads to. Redact first, then delete; a whole page is `"0 0 <width> <height>"`. Before you delete a bookmark, set its `title` to something else. A part from `split` can still hold images of other pages.
 - **`redact_area` clears one area of one page.** The title, bookmarks, attachments and other pages keep their text. Search the output.
 - **Only `sign` keeps signatures valid.** `edit`, `merge`, `split` and `convert --to pdf` write the file anew, and its signatures do not hold in the output (warning `SIGNATURES_INVALIDATED`). Ask the user before you change a signed file. Fill, redact and convert first, sign last. A signed file cannot be converted to PDF/A.
+- The `log` of a conversion to PDF/A lists what was wrong before it. Whether the output conforms, `validate` says.
 - `valid` on a signature says that the signed content is unchanged. It does not say that the signer can be trusted.
 - **Text the system has no font for is lost, with exit code 0.** This happens to Chinese, Japanese or Korean text on a Linux system without such a font. `add_text` and a converted `.txt` store `?`: read the page's `text`. A stamp or a filled field reads back correctly but is drawn blank: `render` the page and look. If text is missing, ask the user to install a font.
 - Use `stamp_text` rather than `add_text`, which has no font size or color. Text already on a page cannot be edited, only redacted and stamped again.
@@ -144,5 +145,5 @@ aspose-foss pdf read signed.pdf --kind signature
 - When a form lists no fields, it can be an XFA form: `extract --what form-json` gives its data, but it cannot be filled.
 - Links are the only annotations that can be added. Put `delete` and `redact_area` before the operations that add or change annotations of the same page: a batch that removes an annotation ahead of one it has already touched is refused.
 - New and inserted pages go to the end. `split` drops the title and the bookmarks, and `merge` keeps only those of its first file: set them again. After deleting a page, delete the bookmarks that have lost their `page`.
-- `merge` takes no password: write an open copy with the action `decrypt` first. Parts from `split` keep the password. `convert` writes files without a password, except `--to pdf`.
+- `merge` takes no password: write an open copy first, with `edit --password-env <name>` and the operations `{"ops": [{"do": "decrypt"}]}`. Parts from `split` keep the password. `convert` writes files without a password, except `--to pdf`.
 - Not possible: Word, Excel or PowerPoint files in or out; HTML, Markdown or SVG in; text recognition in scans; table extraction (read the page's `text`); adding attachments. Tell the user.
