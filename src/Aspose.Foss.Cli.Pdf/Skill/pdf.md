@@ -140,7 +140,7 @@ aspose-foss pdf read signed.pdf --kind signature
 - `valid` on a signature says that the signed content is unchanged. It does not say that the signer can be trusted.
 - **Text the system has no font for is lost, with exit code 0.** This happens to Chinese, Japanese or Korean text on a Linux system without such a font. `add_text` and a converted `.txt` store `?`: read the page's `text`. A stamp or a filled field reads back correctly but is drawn blank: `render` the page and look. If text is missing, ask the user to install a font.
 - Use `stamp_text` rather than `add_text`, which has no font size or color. Text already on a page cannot be edited, only redacted and stamped again.
-- A drop-down or list takes only Western European (Latin-1) text. Fields cannot be added or deleted. For a field inside another field, use `flatten_form`, not `flatten_field`.
+- A drop-down or list takes only Western European (Latin-1) text. For another option, such as a Chinese one, leave the field empty, stamp the text at the field's `rect`, and tell the user that the field itself is empty. Fields cannot be added or deleted. For a field inside another field, use `flatten_form`, not `flatten_field`.
 - When a form lists no fields, it can be an XFA form: `extract --what form-json` gives its data, but it cannot be filled.
 - Links are the only annotations that can be added. Put `delete` and `redact_area` before the operations that add or change annotations of the same page: a batch that removes an annotation ahead of one it has already touched is refused.
 - New and inserted pages go to the end. `split` drops the title and the bookmarks, and `merge` keeps only those of its first file: set them again. After deleting a page, delete the bookmarks that have lost their `page`.
