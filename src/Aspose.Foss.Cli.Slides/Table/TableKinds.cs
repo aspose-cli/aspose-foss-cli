@@ -69,7 +69,11 @@ internal static class TableKinds
         kind.Add(new Row<TableCell, string>("text", "The text, one paragraph per line.", ValueKinds.Text, c => c.Engine.TextFrame!.Text)
         {
             When = c => c.Engine.TextFrame is not null,
-            Set = (c, v) => c.Engine.TextFrame!.Text = v,
+            Set = (c, v) =>
+            {
+                c.Engine.TextFrame!.Text = v;
+                TextKinds.Replaced(TextHolder(c));
+            },
             Searchable = true,
         });
         kind.Add(new Row<TableCell, int>("rowSpan", "How many rows the cell covers.", ValueKinds.Integer, c => c.Engine.RowSpan));
@@ -119,7 +123,9 @@ internal static class TableKinds
         (shape, args) =>
         {
             var table = (ITable)shape;
-            Empty(table.Rows.AddClone(table.Rows[table.Rows.Count - 1], false)[0].AsIEnumerable);
+            IRow last = table.Rows[table.Rows.Count - 1];
+            RefuseMerged(last.AsIEnumerable, "row");
+            Empty(table.Rows.AddClone(last, false)[0].AsIEnumerable);
             return new TableRow(table, table.Rows.Count - 1, Positions.Of(table).Version);
         })
     {
@@ -133,7 +139,9 @@ internal static class TableKinds
         (shape, args) =>
         {
             var table = (ITable)shape;
-            Empty(table.Columns.AddClone(table.Columns[table.Columns.Count - 1], false)[0].AsIEnumerable);
+            IColumn last = table.Columns[table.Columns.Count - 1];
+            RefuseMerged(last.AsIEnumerable, "column");
+            Empty(table.Columns.AddClone(last, false)[0].AsIEnumerable);
             return new TableColumn(table, table.Columns.Count - 1, Positions.Of(table).Version);
         })
     {
@@ -197,7 +205,20 @@ internal static class TableKinds
         }
 
         remove();
-        Positions.Of(table).Changed(axis, index);
+        Positions.Of(table).Changed(axis, index, $"deletes a {axis} at or ahead of");
+    }
+
+    /// <summary>Where the paragraphs of a cell's text are counted: on its table, for its place.</summary>
+    public static TextHolder TextHolder(TableCell cell) => new(cell.Table, $"text {cell.Row} {cell.Column}");
+
+    // The engine copies the last row or column with its merge marks, so the copy would continue the merge instead of holding empty cells.
+    private static void RefuseMerged(IEnumerable<ICell> last, string axis)
+    {
+        if (last.Any(static cell => cell.IsMergedCell))
+        {
+            throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+                $"the last {axis} holds a merged cell, and the engine would copy its merge into the new {axis} instead of empty cells");
+        }
     }
 
     private static IEnumerable<ICell> Merges(ITable table) =>

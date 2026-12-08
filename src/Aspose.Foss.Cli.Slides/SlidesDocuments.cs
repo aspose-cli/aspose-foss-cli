@@ -25,7 +25,21 @@ internal static class SlidesDocuments
         _ => null,
     };
 
-    private static Lease Open(OpenRequest request) => new(new Presentation(request.Path), SlidesFormats.OfPath(request.Path));
+    /// <summary>Opens a presentation for any command; a file the engine finds no presentation in is refused.</summary>
+    public static Presentation Load(string path)
+    {
+        var presentation = new Presentation(path);
+        // The engine opens any zip, a workbook too, as a presentation without slides; every real one has a master.
+        if (presentation.Masters.Count > 0)
+        {
+            return presentation;
+        }
+
+        presentation.Dispose();
+        throw new CliError(ErrorCode.FILE_CORRUPT, $"'{Path.GetFileName(path)}' holds no presentation: the engine finds no master slide in it.");
+    }
+
+    private static Lease Open(OpenRequest request) => new(Load(request.Path), SlidesFormats.OfPath(request.Path));
 
     private static Lease Create(Format format) => new(new Presentation(), format);
 

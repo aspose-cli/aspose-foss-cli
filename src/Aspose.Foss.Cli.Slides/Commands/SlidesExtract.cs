@@ -18,7 +18,7 @@ internal static class SlidesExtract
 
     private static ExtractResult Extract(Call call)
     {
-        using var presentation = new Presentation(call.Args.Get<string>("file"));
+        using Presentation presentation = SlidesDocuments.Load(call.Args.Get<string>("file"));
         List<IPPImage> images = ImageKinds.All(presentation);
         var items = new List<ExtractedItem>();
         for (int index = 0; index < images.Count; index++)

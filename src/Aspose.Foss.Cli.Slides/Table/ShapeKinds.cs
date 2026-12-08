@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.Core;
 using Aspose.Slides.Foss;
 
@@ -35,7 +33,11 @@ internal static class ShapeKinds
         {
             // An auto shape without a text body has no text frame; the core then neither reads nor sets this row.
             When = s => s.TextFrame is not null,
-            Set = (s, v) => s.TextFrame!.Text = v,
+            Set = (s, v) =>
+            {
+                s.TextFrame!.Text = v;
+                TextKinds.Replaced(TextHolder(s));
+            },
             Searchable = true,
         });
         kind.Add(new Row<IPictureFrame, string>("image", "The address of the picture the frame shows.", ValueKinds.Text, s => ImageKinds.AddressOf(s)!)
@@ -110,22 +112,11 @@ internal static class ShapeKinds
         ],
         (s, args) => s.Shapes!.AddTable(X(args), Y(args), args.Get<double[]>("columnWidths"), args.Get<double[]>("rowHeights")));
 
-    private static readonly ValueKind<ShapeType> CommonShapes = Subset(
+    private static readonly ValueKind<ShapeType> CommonShapes = ValueKinds.Enum(
         ShapeType.Rectangle, ShapeType.RoundCornerRectangle, ShapeType.Ellipse, ShapeType.Triangle, ShapeType.RightTriangle,
         ShapeType.Diamond, ShapeType.Pentagon, ShapeType.Hexagon, ShapeType.Octagon, ShapeType.Parallelogram, ShapeType.Trapezoid,
         ShapeType.Chevron, ShapeType.RightArrow, ShapeType.LeftArrow, ShapeType.UpArrow, ShapeType.DownArrow, ShapeType.LeftRightArrow,
         ShapeType.FivePointedStar, ShapeType.Heart, ShapeType.Cloud, ShapeType.Plus, ShapeType.Line);
-
-    private static ValueKind<ShapeType> Subset(params ShapeType[] members)
-    {
-        string[] names = [.. members.Select(static member => member.ToString())];
-        return new(
-            new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. names.Select(static name => (JsonNode)name)]) },
-            value => value.ValueKind == JsonValueKind.String && names.Contains(value.GetString(), StringComparer.Ordinal)
-                ? Enum.Parse<ShapeType>(value.GetString()!)
-                : throw new FormatException($"the value is not one of {string.Join(", ", names)}"),
-            static value => value.ToString());
-    }
 
     private static Argument[] Bounds() =>
     [
@@ -151,6 +142,9 @@ internal static class ShapeKinds
         ITable => "table",
         _ => "group",
     };
+
+    /// <summary>Where the paragraphs of a shape's text are counted.</summary>
+    public static TextHolder TextHolder(IShape shape) => new(shape, "text");
 
     private static string Id(IShape shape) => shape.UniqueId.ToString(CultureInfo.InvariantCulture);
 }

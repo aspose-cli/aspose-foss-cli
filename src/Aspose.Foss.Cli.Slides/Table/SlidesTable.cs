@@ -19,13 +19,13 @@ internal static class SlidesTable
         // No add: the engine links every new slide to slideLayout1.xml, a part a presentation need not have.
         table.Place(presentation, slide, SlideKinds.Slides());
         table.Place(slide, shape, ShapeKinds.Shapes(), ShapeKinds.Adds());
-        table.Place(shape, paragraph, TextKinds.Paragraphs<IShape>(Frame), TextKinds.AddParagraph<IShape>(Frame));
+        table.Place(shape, paragraph, TextKinds.Paragraphs<IShape>(Frame, ShapeKinds.TextHolder), TextKinds.AddParagraph<IShape>(Frame, ShapeKinds.TextHolder));
         table.Place(shape, TableKinds.Row(), TableKinds.Rows(), TableKinds.AddRow());
         table.Place(shape, TableKinds.Column(), TableKinds.Columns(), TableKinds.AddColumn());
         table.Place(shape, cell, TableKinds.Cells());
-        table.Place(cell, paragraph, TextKinds.Paragraphs<TableCell>(c => c.Engine.TextFrame), TextKinds.AddParagraph<TableCell>(c => c.Engine.TextFrame));
+        table.Place(cell, paragraph, TextKinds.Paragraphs<TableCell>(c => c.Engine.TextFrame, TableKinds.TextHolder), TextKinds.AddParagraph<TableCell>(c => c.Engine.TextFrame, TableKinds.TextHolder));
         table.Place(slide, notes, NotesAndComments.NotesOf(), NotesAndComments.AddNotes());
-        table.Place(notes, paragraph, TextKinds.Paragraphs<INotesSlide>(n => n.NotesTextFrame), TextKinds.AddParagraph<INotesSlide>(n => n.NotesTextFrame));
+        table.Place(notes, paragraph, TextKinds.Paragraphs<INotesSlide>(n => n.NotesTextFrame, NotesAndComments.NotesHolder), TextKinds.AddParagraph<INotesSlide>(n => n.NotesTextFrame, NotesAndComments.NotesHolder));
         table.Place(slide, NotesAndComments.Comment(), NotesAndComments.Comments(), NotesAndComments.AddComment());
         // No add: the engine appends a new run after a paragraph's end mark, which the format does not allow.
         table.Place(paragraph, TextKinds.Run(), TextKinds.Runs());

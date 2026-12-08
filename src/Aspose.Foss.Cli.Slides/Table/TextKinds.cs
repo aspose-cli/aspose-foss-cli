@@ -3,13 +3,21 @@ using Aspose.Slides.Foss;
 
 namespace Aspose.Foss.Cli.Slides.Table;
 
+/// <summary>Where the position changes of a text's paragraphs are counted: an engine object that lasts, and a line of it.</summary>
+internal sealed record TextHolder(object Owner, string Line);
+
 /// <summary>
 /// A paragraph of a text frame by its position. The engine makes a new paragraph object on every read, so
-/// the table keeps the frame and the position instead.
+/// the table keeps the frame and the position instead; replacing the whole text makes the handle stale.
 /// </summary>
-internal sealed record TextParagraph(ITextFrame Frame, int Index)
+/// <param name="Version">Where the holder's position changes stood when the handle was made; no part of equality.</param>
+internal sealed record TextParagraph(ITextFrame Frame, int Index, TextHolder Holder, int Version)
 {
     public IParagraph Engine => Frame.Paragraphs[Index];
+
+    public bool Equals(TextParagraph? other) => other is not null && Holder == other.Holder && Index == other.Index;
+
+    public override int GetHashCode() => HashCode.Combine(Holder, Index);
 }
 
 /// <summary>A run of a paragraph by its position, for the same reason.</summary>
@@ -52,16 +60,19 @@ internal static class TextKinds
     }
 
     /// <summary>The paragraphs below an object whose text frame <paramref name="frame"/> gives, null when it has none.</summary>
-    public static Locator<P, TextParagraph> Paragraphs<P>(Func<P, ITextFrame?> frame) => new(
+    public static Locator<P, TextParagraph> Paragraphs<P>(Func<P, ITextFrame?> frame, Func<P, TextHolder> holder) => new(
         "paragraph",
         [SlidesValues.Ordinal],
-        (owner, paragraph) => [SlidesValues.Key(paragraph.Index)],
-        (owner, key) => SlidesValues.At(All(frame(owner)), key[0]))
+        (owner, paragraph) => [Key(paragraph)],
+        (owner, key) => SlidesValues.At(All(frame(owner), holder(owner)), key[0]))
     {
-        List = owner => All(frame(owner)),
+        List = owner => All(frame(owner), holder(owner)),
     };
 
-    public static Adder<P, TextParagraph> AddParagraph<P>(Func<P, ITextFrame?> frame) => new(
+    /// <summary>Records that a text was replaced as a whole: the paragraphs taken from it before name other ones now.</summary>
+    public static void Replaced(TextHolder holder) => Positions.Of(holder.Owner).Changed(holder.Line, 0, "replaces the whole text that held");
+
+    public static Adder<P, TextParagraph> AddParagraph<P>(Func<P, ITextFrame?> frame, Func<P, TextHolder> holder) => new(
         "paragraph",
         "Appends a paragraph with one run of text.",
         [Argument.Value("text", "The paragraph's text.", ValueKinds.Text)],
@@ -69,7 +80,8 @@ internal static class TextKinds
         {
             ITextFrame text = frame(owner)!;
             text.Paragraphs.Add(new Aspose.Slides.Foss.Paragraph { Text = args.Get<string>("text") });
-            return new TextParagraph(text, text.Paragraphs.Count - 1);
+            TextHolder at = holder(owner);
+            return new TextParagraph(text, text.Paragraphs.Count - 1, at, Positions.Of(at.Owner).Version);
         })
     {
         When = owner => frame(owner) is not null,
@@ -84,8 +96,15 @@ internal static class TextKinds
         List = All,
     };
 
-    private static List<TextParagraph> All(ITextFrame? frame) =>
-        frame is null ? [] : [.. Enumerable.Range(0, frame.Paragraphs.Count).Select(index => new TextParagraph(frame, index))];
+    private static string Key(TextParagraph paragraph)
+    {
+        Positions.Of(paragraph.Holder.Owner).Check(paragraph.Version, paragraph.Holder.Line, paragraph.Index, "paragraph");
+        return SlidesValues.Key(paragraph.Index);
+    }
+
+    private static List<TextParagraph> All(ITextFrame? frame, TextHolder holder) => frame is null
+        ? []
+        : [.. Enumerable.Range(0, frame.Paragraphs.Count).Select(index => new TextParagraph(frame, index, holder, Positions.Of(holder.Owner).Version))];
 
     private static List<TextRun> All(TextParagraph paragraph) =>
         [.. Enumerable.Range(0, paragraph.Engine.Portions.Count).Select(index => new TextRun(paragraph, index))];

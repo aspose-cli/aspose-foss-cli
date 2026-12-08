@@ -32,7 +32,7 @@ internal static class SectionKinds
 
     public static Adder<Presentation, ISection> AddSection() => new(
         "section",
-        "Starts a section at a slide after the start of every section there is.",
+        "Starts a section at a slide: the first section at slide/1, each later one after the start of every section there is.",
         [
             Argument.Value("name", "The section's name.", ValueKinds.Text),
             Argument.Address("slide", "The section's first slide.", "slide"),
@@ -41,12 +41,18 @@ internal static class SectionKinds
         {
             ISlide slide = args.Get<ISlide>("slide");
             int start = p.Slides.IndexOf(slide);
-            // The engine appends a section to its list and reads the list in order, so one that starts earlier
-            // than an existing section would take over that section's slides; it has no call that inserts.
-            if (p.Sections.Any(section => section.StartedFromSlide is { } first && p.Slides.IndexOf(first) > start))
+            // The engine starts the first section at the first slide whatever it is given, and appends every later one
+            // to its list, reading the list in order: a section at or before an existing start would take over its slides.
+            if (p.Sections.Count == 0 && start > 0)
             {
                 throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                    $"a section can only start after every existing section's start; slide/{SlidesValues.Key(start)} comes before one, and the engine cannot insert a section");
+                    $"the first section starts at slide/1 on this engine, not at slide/{SlidesValues.Key(start)}");
+            }
+
+            if (p.Sections.Any(section => section.StartedFromSlide is { } first && p.Slides.IndexOf(first) >= start))
+            {
+                throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+                    $"a section can only start after every existing section's start, and slide/{SlidesValues.Key(start)} does not; the engine cannot insert a section");
             }
 
             return p.Sections.AddSection(args.Get<string>("name"), slide);

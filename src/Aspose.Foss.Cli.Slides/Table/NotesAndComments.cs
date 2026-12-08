@@ -11,32 +11,41 @@ internal sealed record CommentAuthor(Presentation Presentation, int Index)
     public ICommentAuthor Engine => Presentation.CommentAuthors[Index];
 }
 
-/// <summary>A comment on a slide by its position among the slide's comments, for the same reason.</summary>
-/// The version takes no part in equality: a handle names the same object as one taken later at the same position.
-internal sealed record SlideComment(ISlide Slide, int Index, int Version)
+/// <summary>
+/// A comment on a slide by its author's position and its position among that author's comments on the slide.
+/// The engine makes new comment and author objects on every read, and two authors may share a name.
+/// </summary>
+/// <param name="Version">Where the slide's position changes stood when the handle was made; no part of equality.</param>
+internal sealed record SlideComment(ISlide Slide, int Author, int Index, int Version)
 {
-    public IComment Engine => Slide.GetSlideComments(null)[Index];
+    public IComment Engine => NotesAndComments.By(Slide, Author)[Index];
 
-    public bool Equals(SlideComment? other) => other is not null && ReferenceEquals(Slide, other.Slide) && Index == other.Index;
+    public bool Equals(SlideComment? other) => other is not null && ReferenceEquals(Slide, other.Slide) && Author == other.Author && Index == other.Index;
 
-    public override int GetHashCode() => HashCode.Combine(Slide, Index);
+    public override int GetHashCode() => HashCode.Combine(Slide, Author, Index);
 }
 
 /// <summary>A slide's notes, the presentation's comment authors and the comments on a slide.</summary>
 internal static class NotesAndComments
 {
-    private const string CommentAxis = "comment";
 
     public static ObjectKind<INotesSlide> Notes()
     {
         ObjectKind<INotesSlide> kind = new("notes", "The speaker notes of a slide.");
         kind.Add(new Row<INotesSlide, string>("text", "The notes, one paragraph per line.", ValueKinds.Text, n => n.NotesTextFrame.Text)
         {
-            Set = (n, v) => n.NotesTextFrame.Text = v,
+            Set = (n, v) =>
+            {
+                n.NotesTextFrame.Text = v;
+                TextKinds.Replaced(NotesHolder(n));
+            },
             Searchable = true,
         });
         return kind;
     }
+
+    /// <summary>Where the paragraphs of the notes are counted.</summary>
+    public static TextHolder NotesHolder(INotesSlide notes) => new(notes, "text");
 
     public static Locator<ISlide, INotesSlide> NotesOf() => new(
         "notes",
@@ -88,7 +97,7 @@ internal static class NotesAndComments
     {
         ObjectKind<SlideComment> kind = new("comment", "A comment on a slide.");
         kind.Add(new Row<SlideComment, string>("text", "The comment.", ValueKinds.Text, c => c.Engine.Text) { Set = (c, v) => c.Engine.Text = v, Searchable = true });
-        kind.Add(new Row<SlideComment, string>("author", "The address of the comment's author.", ValueKinds.Text, AuthorOf));
+        kind.Add(new Row<SlideComment, string>("author", "The address of the comment's author.", ValueKinds.Text, c => $"author/{SlidesValues.Key(c.Author)}"));
         kind.Add(new Row<SlideComment, string>("createdTime", "When the comment was written, as ISO 8601 text.", ValueKinds.Text,
             c => c.Engine.CreatedTime!.Value.ToString("s", CultureInfo.InvariantCulture))
         {
@@ -108,7 +117,7 @@ internal static class NotesAndComments
         Delete = (slide, comment) =>
         {
             comment.Engine.Remove();
-            Positions.Of(slide).Changed(CommentAxis, comment.Index);
+            Positions.Of(slide).Changed(Line(comment.Author), comment.Index, "deletes a comment of the same author at or ahead of");
         },
     };
 
@@ -121,12 +130,10 @@ internal static class NotesAndComments
         ],
         (slide, args) =>
         {
-            ICommentAuthor author = args.Get<CommentAuthor>("author").Engine;
-            author.Comments.AddComment(args.Get<string>("text"), slide, new PointF(0, 0), DateTime.Now);
-            // The slide lists its comments author by author, so a new one lands ahead of the comments of later authors.
-            int index = slide.GetSlideComments(null).FindLastIndex(comment => SameAuthor(comment.Author, author));
-            Positions.Of(slide).Changed(CommentAxis, index);
-            return new SlideComment(slide, index, Positions.Of(slide).Version);
+            CommentAuthor author = args.Get<CommentAuthor>("author");
+            author.Engine.Comments.AddComment(args.Get<string>("text"), slide, new PointF(0, 0), DateTime.Now);
+            // A new comment comes last among its author's comments on the slide, so no handle moves.
+            return new SlideComment(slide, author.Index, By(slide, author.Index).Count - 1, Positions.Of(slide).Version);
         });
 
     private static IEnumerable<INotesSlide> Present(ISlide slide) =>
@@ -135,21 +142,20 @@ internal static class NotesAndComments
     private static List<CommentAuthor> AuthorsOf(Presentation p) =>
         [.. Enumerable.Range(0, p.CommentAuthors.Count).Select(index => new CommentAuthor(p, index))];
 
+    /// <summary>An author's comments on a slide, in the author's order.</summary>
+    public static List<IComment> By(ISlide slide, int author) =>
+        [.. slide.Presentation!.CommentAuthors[author].Comments.ToArray().Where(comment => ReferenceEquals(comment.Slide, slide))];
+
+    // A slide lists its comments author by author.
     private static List<SlideComment> CommentsOf(ISlide slide) =>
-        [.. Enumerable.Range(0, slide.GetSlideComments(null).Count).Select(index => new SlideComment(slide, index, Positions.Of(slide).Version))];
+        [.. Enumerable.Range(0, slide.Presentation!.CommentAuthors.Count).SelectMany(author =>
+            Enumerable.Range(0, By(slide, author).Count).Select(index => new SlideComment(slide, author, index, Positions.Of(slide).Version)))];
 
     private static string Key(SlideComment comment)
     {
-        Positions.Of(comment.Slide).Check(comment.Version, CommentAxis, comment.Index, "comment");
-        return SlidesValues.Key(comment.Index);
+        Positions.Of(comment.Slide).Check(comment.Version, Line(comment.Author), comment.Index, "comment");
+        return SlidesValues.Key(Enumerable.Range(0, comment.Author).Sum(author => By(comment.Slide, author).Count) + comment.Index);
     }
 
-    private static string AuthorOf(SlideComment comment)
-    {
-        ICommentAuthor[] authors = comment.Slide.Presentation!.CommentAuthors.ToArray();
-        return $"author/{SlidesValues.Key(Array.FindIndex(authors, author => SameAuthor(author, comment.Engine.Author)))}";
-    }
-
-    // The engine makes a new author object on every read; the same author has the same name and initials.
-    private static bool SameAuthor(ICommentAuthor one, ICommentAuthor other) => one.Name == other.Name && one.Initials == other.Initials;
+    private static string Line(int author) => $"comments of author {author}";
 }

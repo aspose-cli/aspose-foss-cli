@@ -4,34 +4,40 @@ using Aspose.Foss.Cli.Core;
 namespace Aspose.Foss.Cli.Slides.Table;
 
 /// <summary>
-/// The changes of position among the children of one engine object (a table's rows and columns, a slide's
-/// comments) while a batch runs. The engine rebuilds these children on every read, so the table names them by
-/// position; a handle taken before a child at or ahead of it was inserted or removed names another object now.
+/// The changes of position among the children of one engine object (a table's rows and columns, an author's
+/// comments on a slide, the paragraphs of a text) while a batch runs. The engine rebuilds these children on every
+/// read, so the table names them by position; a handle taken before a child at or ahead of it was inserted or
+/// removed names another object now.
 /// </summary>
 internal sealed class Positions
 {
     private static readonly ConditionalWeakTable<object, Positions> Owners = new();
 
-    private readonly List<(string Axis, int Index)> changes = [];
+    private readonly List<(string Line, int Index, string What)> changes = [];
 
     public static Positions Of(object owner) => Owners.GetOrCreateValue(owner);
 
     /// <summary>What a handle remembers to tell later whether its position still holds.</summary>
     public int Version => changes.Count;
 
-    public void Changed(string axis, int index) => changes.Add((axis, index));
+    /// <summary>Records that the children of one line, from <paramref name="index"/> on, moved or went.</summary>
+    /// <param name="what">The operation's step as a refusal names it, such as <c>deletes a row at or ahead of</c>.</param>
+    public void Changed(string line, int index, string what) => changes.Add((line, index, what));
 
     /// <summary>
     /// Refuses a handle whose position moved since <paramref name="version"/>: the operation that took it ran
     /// before a later one inserted or removed a sibling at or ahead of it.
     /// </summary>
-    public void Check(int version, string axis, int index, string step)
+    public void Check(int version, string line, int index, string step)
     {
-        if (changes.Skip(version).Any(change => change.Axis == axis && change.Index <= index))
+        foreach ((string changed, int at, string what) in changes.Skip(version))
         {
-            throw new CliError(ErrorCode.OPS_INVALID,
-                $"a later operation of this batch adds or deletes a {axis} at or ahead of the {step} this operation touched, which renumbers or removes it; " +
-                $"put the adds and deletes of {axis}s before the other operations");
+            if (changed == line && at <= index)
+            {
+                throw new CliError(ErrorCode.OPS_INVALID,
+                    $"a later operation of this batch {what} the {step} this operation touched, which renumbers or removes it; " +
+                    "put that operation before the ones that change what it renumbers");
+            }
         }
     }
 }

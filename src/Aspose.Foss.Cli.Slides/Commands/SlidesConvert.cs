@@ -18,7 +18,7 @@ internal static class SlidesConvert
     private static ConvertResult Convert(Call call)
     {
         Format format = call.Args.Get<Format>("to");
-        using var presentation = new Presentation(call.Args.Get<string>("file"));
+        using Presentation presentation = SlidesDocuments.Load(call.Args.Get<string>("file"));
         presentation.Save(Path.Combine(call.Stage!, call.FileName!), SlidesFormats.SaveFormatOf(format));
         return new ConvertResult(format.Id);
     }
