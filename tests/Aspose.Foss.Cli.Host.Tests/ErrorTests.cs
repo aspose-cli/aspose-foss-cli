@@ -56,12 +56,42 @@ public class ErrorTests
 
         Assert.Equal("System.InvalidOperationException", (string?)error["details"]!["type"]);
         Assert.Equal("A plain failure.", (string?)error["details"]!["message"]);
+        Assert.False(error["details"]!.AsObject().ContainsKey("index"));
     }
 
     [Fact]
     public void An_exception_the_product_names_takes_the_products_code()
     {
-        Expect.Failure(Toy.Run("toy", "raise", "--as", "corrupt"), "FILE_CORRUPT", 3);
+        JsonObject error = Expect.Failure(Toy.Run("toy", "raise", "--as", "corrupt"), "FILE_CORRUPT", 3);
+
+        Assert.False(error["details"]?.AsObject().ContainsKey("index") ?? false);
+    }
+
+    [Fact]
+    public void A_failed_operation_the_product_does_not_name_is_ENGINE_ERROR_of_its_cause_naming_the_operation()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.Write("out.txt", "old");
+
+        JsonObject error = Expect.Failure(Toy.Run("toy", "fail-op", "--cause", "plain", "--out", target, "--overwrite"), "ENGINE_ERROR", 6);
+
+        Assert.Equal("System.InvalidOperationException", (string?)error["details"]!["type"]);
+        Assert.Equal("A plain failure.", (string?)error["details"]!["message"]);
+        Assert.Equal(Toy.OperationIndex, (int)error["details"]!["index"]!);
+        Assert.StartsWith($"ops[{Toy.OperationIndex}]: ", (string?)error["message"], StringComparison.Ordinal);
+        Assert.Equal("old", File.ReadAllText(target));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Fact]
+    public void A_failed_operation_the_product_names_takes_the_products_code_naming_the_operation()
+    {
+        using var workspace = new Workspace();
+
+        JsonObject error = Expect.Failure(Toy.Run("toy", "fail-op", "--cause", "corrupt", "--out", workspace.PathOf("out.txt")), "FILE_CORRUPT", 3);
+
+        Assert.Equal(Toy.OperationIndex, (int)error["details"]!["index"]!);
+        Assert.StartsWith($"ops[{Toy.OperationIndex}]: ", (string?)error["message"], StringComparison.Ordinal);
     }
 
     [Fact]

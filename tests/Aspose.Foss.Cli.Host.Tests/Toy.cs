@@ -66,6 +66,9 @@ public static class Toy
             ],
             OutputKind.File, Convert),
         new CommandSpec<Done>("fail", "Writes into its stage, then throws.", [], OutputKind.File, Fail),
+        new CommandSpec<Done>("fail-op", "Writes into its stage, then fails at operation 2 of a batch.",
+            [new("cause", "What the engine threw: plain, or corrupt (which the product names).", ParameterKind.Choice) { Required = true, Choices = ["plain", "corrupt"] }],
+            OutputKind.File, FailOperation),
         new CommandSpec<Done>("raise", "Throws what it is told to.",
             [new("as", "An error code, or corrupt, plain or chinese.", ParameterKind.Choice) { Required = true, Choices = [.. Enum.GetNames<ErrorCode>(), "corrupt", "plain", "chinese"] }],
             OutputKind.None, Raise),
@@ -197,6 +200,15 @@ public static class Toy
         File.WriteAllText(Path.Combine(call.Stage!, call.FileName!), "partial");
         throw new InvalidOperationException("The toy failed after staging.");
     }
+
+    private static Done FailOperation(Call call)
+    {
+        File.WriteAllText(Path.Combine(call.Stage!, call.FileName!), "partial");
+        Exception cause = call.Args.Get<string>("cause") == "corrupt" ? new ToyCorruptException() : new InvalidOperationException("A plain failure.");
+        throw new OperationFailure(OperationIndex, cause);
+    }
+
+    public const int OperationIndex = 2;
 
     private static Done Raise(Call call)
     {
