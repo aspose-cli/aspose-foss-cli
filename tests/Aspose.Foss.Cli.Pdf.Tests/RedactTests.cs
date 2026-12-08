@@ -1,6 +1,8 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
+using Aspose.Pdf;
+using Aspose.Pdf.Annotations;
 
 namespace Aspose.Foss.Cli.Pdf.Tests;
 
@@ -40,6 +42,44 @@ public class RedactTests
             "OPS_INVALID",
             4);
         Assert.False(File.Exists(output));
+    }
+
+    [Theory]
+    [InlineData("70 698 274 722", "second")]
+    [InlineData("70 498 174 522", "right")]
+    public void A_redaction_that_would_remove_a_field_beyond_its_area_is_FEATURE_UNSUPPORTED_naming_it(string rect, string other)
+    {
+        using var workspace = new Workspace();
+        string input = Samples.RedactionTraps(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+
+        JsonObject error = Cli.Failure(
+            Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "{{{rect}}}"}}]}""", "--out", output),
+            "FEATURE_UNSUPPORTED",
+            6);
+
+        Assert.Contains(other, (string?)error["message"]);
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void A_redaction_over_a_field_alone_removes_only_it_and_leaves_fields_and_annotations_elsewhere()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.RedactionTraps(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+
+        JsonObject[] reports = Cli.Objects(Cli.Success(Cli.Run("pdf", "edit", input, "--ops", """
+            {"ops": [{"set": "field/alone", "props": {"value": "Gone"}}, {"do": "redact_area", "args": {"page": "page/1", "rect": "70 298 274 322"}}]}
+            """, "--out", output))["ops"]);
+
+        Assert.Equal("field/alone", (string?)reports[0]["at"]);
+        Assert.False(reports[0].ContainsKey("now"));
+        Assert.Equal(["first", "pair.left", "pair.right", "second"], Engine.FieldNames(output).Order(StringComparer.Ordinal));
+        using Document saved = Engine.Open(output);
+        Assert.Contains(saved.Pages[1].Annotations, annotation => annotation is LinkAnnotation);
+        Assert.Contains(saved.Pages[2].Annotations, annotation => annotation is TextAnnotation { Contents: "Note two" });
+        Assert.Contains(saved.Pages[2].Annotations, annotation => annotation is LinkAnnotation);
     }
 
     /// <summary>Whether any stream of the file, stored or inflated, holds the text, as written or as hexadecimal codes.</summary>

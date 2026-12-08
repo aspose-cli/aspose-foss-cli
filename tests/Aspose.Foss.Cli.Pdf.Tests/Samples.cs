@@ -85,8 +85,33 @@ internal static class Samples
         .Object(16, "<< /Type /Annot /Subtype /Widget /Parent 15 0 R /AS /S /Rect [72 500 92 520] /P 3 0 R /AP << /N << /S 18 0 R /Off 18 0 R >> >> >>")
         .Object(17, "<< /Type /Annot /Subtype /Widget /Parent 15 0 R /AS /Off /Rect [100 500 120 520] /P 3 0 R /AP << /N << /L 18 0 R /Off 18 0 R >> >> >>")
         .Stream(18, "/Type /XObject /Subtype /Form /BBox [0 0 20 20]", "")
-        .Object(19, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (loose) /V (Free) /Rect [300 700 500 720] /DA (/Helv 12 Tf 0 g) >>")
-        .Save(path);
+        .Object(19, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (loose) /V (Free) /Rect [300 700 500 720] /DA (/Helv 12 Tf 0 g) >>")        .Save(path);
+
+    /// <summary>
+    /// Two pages of fields laid out to catch a redaction that reaches too far: "first" on page 1 and
+    /// "second" on page 2 at the same rectangle (72 700 272 720); "pair.left" (72 500 172 520) and
+    /// "pair.right" (300 500 400 520) under one parent on page 1; "alone" on page 1 (72 300 272 320),
+    /// with a note and a link at that same rectangle on page 2; and a link on page 1 at 300 100 400 120.
+    /// </summary>
+    public static string RedactionTraps(string path)
+    {
+        const string Text = "/FT /Tx /DA (/Helv 12 Tf 0 g)";
+        return new RawPdf()
+            .Object(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R 11 0 R 12 0 R 15 0 R] {FormResources} >> >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [10 0 R 13 0 R 14 0 R 15 0 R 16 0 R] >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [11 0 R 17 0 R 18 0 R] >>")
+            .Object(10, $"<< /Type /Annot /Subtype /Widget {Text} /T (first) /V (One) /Rect [72 700 272 720] /P 3 0 R >>")
+            .Object(11, $"<< /Type /Annot /Subtype /Widget {Text} /T (second) /V (Two) /Rect [72 700 272 720] /P 4 0 R >>")
+            .Object(12, "<< /T (pair) /Kids [13 0 R 14 0 R] >>")
+            .Object(13, $"<< /Type /Annot /Subtype /Widget {Text} /T (left) /V (L) /Parent 12 0 R /Rect [72 500 172 520] /P 3 0 R >>")
+            .Object(14, $"<< /Type /Annot /Subtype /Widget {Text} /T (right) /V (R) /Parent 12 0 R /Rect [300 500 400 520] /P 3 0 R >>")
+            .Object(15, $"<< /Type /Annot /Subtype /Widget {Text} /T (alone) /V (A) /Rect [72 300 272 320] /P 3 0 R >>")
+            .Object(16, "<< /Type /Annot /Subtype /Link /Rect [300 100 400 120] /A << /S /URI /URI (https://example.invalid/one) >> >>")
+            .Object(17, "<< /Type /Annot /Subtype /Text /Rect [72 300 92 320] /Contents (Note two) >>")
+            .Object(18, "<< /Type /Annot /Subtype /Link /Rect [72 300 272 320] /A << /S /URI /URI (https://example.invalid/two) >> >>")
+            .Save(path);
+    }
 
     /// <summary>One page with a note that has a pop-up, and a link after them.</summary>
     public static string NoteWithPopup(string path) => new RawPdf()
