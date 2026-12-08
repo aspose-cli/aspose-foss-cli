@@ -1,105 +1,42 @@
-using System.Globalization;
 using Aspose.Foss.Cli.Core;
 using Aspose.Slides.Foss;
 
 namespace Aspose.Foss.Cli.Slides.Table;
 
+/// <summary>Where each kind sits. What a kind holds is declared in the file of its subject.</summary>
 internal static class SlidesTable
 {
     public static DocumentTable<Presentation> Build()
     {
-        ObjectKind<Presentation> presentation = Presentation();
-        ObjectKind<ISlide> slide = Slide();
-        ObjectKind<IShape> shape = Shape();
+        ObjectKind<Presentation> presentation = SlideKinds.Presentation();
+        ObjectKind<ISlide> slide = SlideKinds.Slide();
+        ObjectKind<IShape> shape = ShapeKinds.Shape();
+        ObjectKind<TextParagraph> paragraph = TextKinds.Paragraph();
+        ObjectKind<ICell> cell = TableKinds.Cell();
+        ObjectKind<INotesSlide> notes = NotesAndComments.Notes();
 
         DocumentTable<Presentation> table = new(presentation);
         // No add: the engine links every new slide to slideLayout1.xml, a part a presentation need not have.
-        table.Place(presentation, slide, SlideLocator());
-        table.Place(slide, shape, ShapeLocator(), AddShape());
+        table.Place(presentation, slide, SlideKinds.Slides());
+        table.Place(slide, shape, ShapeKinds.Shapes(), ShapeKinds.Adds());
+        table.Place(shape, paragraph, TextKinds.Paragraphs<IShape>(Frame), TextKinds.AddParagraph<IShape>(Frame));
+        table.Place(shape, TableKinds.Row(), TableKinds.Rows(), TableKinds.AddRow());
+        table.Place(shape, TableKinds.Column(), TableKinds.Columns(), TableKinds.AddColumn());
+        table.Place(shape, cell, TableKinds.Cells());
+        table.Place(cell, paragraph, TextKinds.Paragraphs<ICell>(c => c.TextFrame), TextKinds.AddParagraph<ICell>(c => c.TextFrame));
+        table.Place(slide, notes, NotesAndComments.NotesOf(), NotesAndComments.AddNotes());
+        table.Place(notes, paragraph, TextKinds.Paragraphs<INotesSlide>(n => n.NotesTextFrame), TextKinds.AddParagraph<INotesSlide>(n => n.NotesTextFrame));
+        table.Place(slide, NotesAndComments.Comment(), NotesAndComments.Comments(), NotesAndComments.AddComment());
+        // No add: the engine appends a new run after a paragraph's end mark, which the format does not allow.
+        table.Place(paragraph, TextKinds.Run(), TextKinds.Runs());
+        table.Place(presentation, SlideKinds.Layout(), SlideKinds.Layouts());
+        table.Place(presentation, SlideKinds.Master(), SlideKinds.Masters());
+        table.Place(presentation, SectionKinds.Section(), SectionKinds.Sections(), SectionKinds.AddSection());
+        table.Place(presentation, NotesAndComments.Author(), NotesAndComments.Authors(), NotesAndComments.AddAuthor());
+        table.Place(presentation, ImageKinds.Image(), ImageKinds.Images());
+        table.Action(TableKinds.MergeCells());
         return table;
     }
 
-    private static ObjectKind<Presentation> Presentation()
-    {
-        ObjectKind<Presentation> kind = new("presentation", "The presentation.");
-        kind.Add(new Row<Presentation, int>("slideCount", "The number of slides.", ValueKinds.Integer, p => p.Slides.Count));
-        return kind;
-    }
-
-    private static ObjectKind<ISlide> Slide()
-    {
-        ObjectKind<ISlide> kind = new("slide", "A slide.");
-        kind.Add(new Row<ISlide, string>("name", "The slide's name.", ValueKinds.Text, s => s.Name) { Set = (s, v) => s.Name = v });
-        kind.Add(new Row<ISlide, bool>("hidden", "Whether the slide is left out of the show.", ValueKinds.Boolean, s => s.Hidden) { Set = (s, v) => s.Hidden = v });
-        return kind;
-    }
-
-    private static ObjectKind<IShape> Shape()
-    {
-        ObjectKind<IShape> kind = new("shape", "A shape on a slide. Lengths are in points.");
-        kind.Add(new Row<IShape, string>("name", "The shape's name.", ValueKinds.Text, s => s.Name) { Set = (s, v) => s.Name = v });
-        kind.Add(new Row<IShape, double>("x", "The left edge.", ValueKinds.Number, s => Points(s.X)) { Set = (s, v) => s.X = (float)v });
-        kind.Add(new Row<IShape, double>("y", "The top edge.", ValueKinds.Number, s => Points(s.Y)) { Set = (s, v) => s.Y = (float)v });
-        kind.Add(new Row<IShape, double>("width", "The width.", ValueKinds.Number, s => Points(s.Width)) { Set = (s, v) => s.Width = (float)v });
-        kind.Add(new Row<IShape, double>("height", "The height.", ValueKinds.Number, s => Points(s.Height)) { Set = (s, v) => s.Height = (float)v });
-        kind.Add(new Row<IAutoShape, string>("text", "The text, one paragraph per line.", ValueKinds.Text, s => s.TextFrame!.Text)
-        {
-            // An auto shape without a text body has no text frame; the core then neither reads nor sets this row.
-            When = s => s.TextFrame is not null,
-            Set = (s, v) => s.TextFrame!.Text = v,
-            Searchable = true,
-        });
-        return kind;
-    }
-
-    // The engine's slide id is 0 for every slide, so a slide is named by its position.
-    private static Locator<Presentation, ISlide> SlideLocator() => new(
-        "slide",
-        [ValueKinds.Key("ordinal", "[1-9][0-9]{0,8}")],
-        (p, s) => [(p.Slides.IndexOf(s) + 1).ToString(CultureInfo.InvariantCulture)],
-        (p, key) => int.Parse(key[0], CultureInfo.InvariantCulture) is int n && n <= p.Slides.Count ? [p.Slides[n - 1]] : [])
-    {
-        List = p => p.Slides,
-        Delete = (p, s) => p.Slides.Remove(s),
-    };
-
-    // A shape's id is kept across a save and unique on its slide; its index in the collection is not stable.
-    private static Locator<ISlide, IShape> ShapeLocator() => new(
-        "shape",
-        [ValueKinds.Key("id", "0|[1-9][0-9]*")],
-        (s, shape) => [Id(shape)],
-        (s, key) => s.Shapes!.Where(shape => Id(shape) == key[0]))
-    {
-        List = s => s.Shapes!,
-        Delete = (s, shape) => s.Shapes!.Remove(shape),
-        // The engine's reorder counts every shape in the z-order, the ones it does not list (charts) too.
-        Move = (s, shape, to) => s.Shapes!.Reorder(to, shape),
-    };
-
-    private static Adder<ISlide, IShape> AddShape() => new(
-        "shape",
-        "Adds a rectangle.",
-        [
-            Argument.Value("x", "The left edge.", ValueKinds.Number),
-            Argument.Value("y", "The top edge.", ValueKinds.Number),
-            Argument.Value("width", "The width.", ValueKinds.Number),
-            Argument.Value("height", "The height.", ValueKinds.Number),
-            Argument.Value("text", "The text, one paragraph per line.", ValueKinds.Text, required: false),
-        ],
-        (s, args) =>
-        {
-            IAutoShape added = s.Shapes!.AddAutoShape(ShapeType.Rectangle,
-                (float)args.Get<double>("x"), (float)args.Get<double>("y"), (float)args.Get<double>("width"), (float)args.Get<double>("height"));
-            if (args.Has("text"))
-            {
-                added.TextFrame!.Text = args.Get<string>("text");
-            }
-
-            return added;
-        });
-
-    private static string Id(IShape shape) => shape.UniqueId.ToString(CultureInfo.InvariantCulture);
-
-    // The engine keeps lengths as floats; widening one to a double would show digits the float never had (28.8 as 28.799999237060547).
-    private static double Points(float value) => double.Parse(value.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+    private static ITextFrame? Frame(IShape shape) => (shape as IAutoShape)?.TextFrame;
 }
