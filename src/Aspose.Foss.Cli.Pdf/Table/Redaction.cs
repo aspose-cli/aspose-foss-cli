@@ -26,8 +26,11 @@ internal static class Redaction
                 redaction.FillColor = Color.FromRgb(args.Get<System.Drawing.Color>("color"));
             }
 
-            page.Annotations.Add(redaction);
-            redaction.Redact();
-            return new Effect(At: $"page/{document.Pages.IndexOf(page)}");
+            IReadOnlyList<string> removed = FormFields.Removed(document, () =>
+            {
+                page.Annotations.Add(redaction);
+                redaction.Redact();
+            });
+            return new Effect(At: $"page/{document.Pages.IndexOf(page)}") { Deleted = removed };
         });
 }

@@ -38,7 +38,7 @@ internal static class Signatures
     };
 
     private static IEnumerable<Signed> All(Document document) =>
-        document.Form.Fields.OfType<SignatureField>().Where(static f => f.Signature is not null).Select(f => new Signed(document, f));
+        FormFields.Named(document).OfType<SignatureField>().Where(static f => f.Signature is not null).Select(f => new Signed(document, f));
 
     /// <remarks>
     /// The engine's non-throwing, offline check: a forgery it detects is a verdict, not an exception. It goes

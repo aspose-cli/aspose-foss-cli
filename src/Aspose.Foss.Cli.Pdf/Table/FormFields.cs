@@ -10,7 +10,7 @@ internal static class FormFields
 {
     public static void Place(DocumentTable<Document> table, ObjectKind<Document> document)
     {
-        ObjectKind<Field> field = new("field", "A form field; a group of radio buttons is one field.");
+        ObjectKind<Field> field = new("field", "A form field, by its full name; a group of radio buttons is one field. A field without a name cannot be addressed and is not listed.");
         field.Add(new Row<Field, string>("type", "The engine's type of the field, such as TextBoxField, CheckboxField or ComboBoxField.", ValueKinds.Text, f => f.GetType().Name));
         field.Add(new Row<Field, string>("value",
             "The value; for a radio group, list or drop-down, one of its options. Signature fields have none. A list or drop-down takes only an option, and only text in Latin-1, which the engine can draw.",
@@ -54,8 +54,9 @@ internal static class FormFields
         bool freeText = field is ComboBoxField { Editable: true };
         if (!freeText && !options.Contains(value, StringComparer.Ordinal))
         {
-            throw new CliError(ErrorCode.OPS_INVALID, $"\"{value}\" is not one of the options of {field.FullName}",
-                new JsonObject { ["requested"] = value, ["available"] = new JsonArray([.. options.Select(static option => (JsonNode)option)]) });
+            var details = new JsonObject();
+            Undeclared.Describe(details, value, options);
+            throw new CliError(ErrorCode.OPS_INVALID, $"\"{value}\" is not one of the options of {field.FullName}", details);
         }
 
         // The engine draws a list's choice in Latin-1 (Forms/Field/Appearance.cs:170), so any other character would show as ?.
@@ -72,30 +73,60 @@ internal static class FormFields
         "flatten_form",
         "Turns every field into page content showing its value; the fields are gone.",
         [],
-        (document, args) => Removing(document, () => document.Form.Flatten()));
+        (document, args) => new Effect { Deleted = Removed(document, () => document.Form.Flatten()) });
 
     private static TableAction<Document> FlattenField() => new(
         "flatten_field",
         "Turns one field into page content showing its value; the field is gone.",
         [Argument.Address("field", "The field.", "field")],
-        (document, args) => Removing(document, () => args.Get<Field>("field").Flatten()));
-
-    /// <summary>Runs a flatten and names the fields, and the signatures among them, it took away.</summary>
-    private static Effect Removing(Document document, Action flatten)
-    {
-        Field[] before = document.Form.Fields;
-        flatten();
-        HashSet<string?> left = [.. document.Form.Fields.Select(static f => f.FullName)];
-        Field[] removed = [.. before.Where(f => !left.Contains(f.FullName))];
-        return new Effect
+        (document, args) =>
         {
-            Deleted =
-            [
-                .. removed.Select(static f => $"field/{Key(f.FullName!)}"),
-                .. removed.OfType<SignatureField>().Where(static f => f.Signature is not null).Select(static f => $"signature/{Key(f.FullName!)}"),
-            ],
-        };
+            Field field = args.Get<Field>("field");
+            // The engine stamps a field below another one but leaves it in its parent, a field without a control.
+            if (field.FullName != field.PartialName)
+            {
+                throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+                    $"the engine cannot flatten {field.FullName} alone, a field inside another one: it would leave the field behind without its control; flatten the form instead");
+            }
+
+            return new Effect { Deleted = Removed(document, field.Flatten) };
+        });
+
+    /// <summary>
+    /// Runs a change that can take fields away, such as a flatten or a redaction, and gives the addresses the
+    /// fields it took, and the signatures among them, had before it. Names are taken before the change: a
+    /// field it detaches from its parent no longer reads its full name.
+    /// </summary>
+    public static IReadOnlyList<string> Removed(Document document, Action change)
+    {
+        (string Name, bool Signed)[] before = [.. Present(document).Select(static f => (f.FullName!, f is SignatureField { Signature: not null }))];
+        change();
+        HashSet<string> left = [.. Present(document).Select(static f => f.FullName!)];
+        (string Name, bool Signed)[] removed = [.. before.Where(f => !left.Contains(f.Name))];
+        return
+        [
+            .. removed.Select(static f => $"field/{Key(f.Name)}"),
+            .. removed.Where(static f => f.Signed).Select(static f => $"signature/{Key(f.Name)}"),
+        ];
     }
+
+    /// <summary>
+    /// The named fields with a control on a page. A redaction takes fields out of the form's dictionary
+    /// without the engine's list of fields noticing, but the page no longer holds their controls.
+    /// </summary>
+    private static IEnumerable<Field> Present(Document document) =>
+        Named(document).Where(f => Controls(f).Any(control => document.Pages.Any(page => page.Annotations.Contains(control))));
+
+    /// <summary>A field's controls on pages: the field itself, or each of its kids.</summary>
+    private static IEnumerable<Aspose.Pdf.Annotations.WidgetAnnotation> Controls(Field field) =>
+        field.Count == 0 ? [field] : Enumerable.Range(1, field.Count).Select(index => field[index]);
+
+    /// <summary>The fields an address can name: those with a full name.</summary>
+    /// <remarks>The engine lists each button of a radio group as a field of the group's name; the group is the field.</remarks>
+    public static IEnumerable<Field> Named(Document document) =>
+        document.Form.Fields.Where(static f => !string.IsNullOrEmpty(f.FullName))
+            .GroupBy(static f => f.FullName!, StringComparer.Ordinal)
+            .Select(same => same.Skip(1).Any() ? document.Form.FindByName(same.Key) ?? same.First() : same.First());
 
     /// <summary>A field name as an address key: a slash or backslash in it is escaped.</summary>
     private static string Key(string name) => name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("/", "\\/", StringComparison.Ordinal);
@@ -104,8 +135,8 @@ internal static class FormFields
         "field",
         [ValueKinds.Key("name", ".+")],
         (d, f) => [f.FullName!],
-        (d, key) => d.Form.Fields.Where(f => f.FullName == key[0]))
+        (d, key) => Named(d).Where(f => f.FullName == key[0]))
     {
-        List = d => d.Form.Fields,
+        List = Named,
     };
 }
