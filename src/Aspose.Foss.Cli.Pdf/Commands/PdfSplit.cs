@@ -8,7 +8,7 @@ internal static class PdfSplit
 {
     public static CommandSpec Spec { get; } = new CommandSpec<SplitResult>(
         "split",
-        "Write one document part-<n>.pdf for each page list, in the order given; a part holds only its pages and keeps the input's password and restrictions.",
+        "Write one document part-<n>.pdf for each page list, in the order given. A part shows only its pages and keeps the input's password and restrictions; it can still hold an image of another page where pages share their resources, so it is no way to remove content.",
         [
             new("file", "The document.", ParameterKind.InputFile) { Positional = true, Required = true, Formats = [PdfFormats.Pdf] },
             new("pages", "The pages of one part, such as 1-3,5; give it once for each part.", ParameterKind.Text) { Required = true, Repeatable = true },
