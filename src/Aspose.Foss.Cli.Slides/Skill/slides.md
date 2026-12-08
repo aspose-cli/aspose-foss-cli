@@ -67,7 +67,7 @@ aspose-foss slides create --ops welcome.json --out welcome.pptx
   {"set": "slide/1/shape/2/paragraph/1/run/1", "props": {"text": "Annual report"}},
   {"set": "slide/3/shape/2", "props": {"text": "Next steps\nHire two people"}},
   {"set": "slide/3/shape/2/paragraph/1/run/1", "props": {"fontHeight": 28, "fontBold": true}},
-  {"set": "slide/3/shape/2/paragraph/2", "props": {"alignment": "Left"}},
+  {"set": "slide/3/shape/2/paragraph/2", "props": {"alignment": "Left", "bullet.type": "Symbol", "bullet.char": "•"}},
   {"add": "table", "in": "slide/2", "args": {"x": 36, "y": 120, "columnWidths": [200, 120], "rowHeights": [30, 30]}}
 ]}
 ```

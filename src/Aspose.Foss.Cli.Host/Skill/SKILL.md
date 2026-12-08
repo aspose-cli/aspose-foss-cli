@@ -90,7 +90,7 @@ Never write a password on the command line or in an ops document. It stays in an
 
 ## Errors
 
-On failure the exit code is not 0 and stderr holds `{"error": {"code", "message", "details"}}`. In `details`, `index` is the operation that failed, counted from 0; `requested` is what you wrote; **`available` is the list to pick from** (at most 50 entries; `availableCount` is then the total). Never send the same command again unchanged.
+On failure the exit code is not 0 and stderr holds `{"error": {"code", "message", "details"}}`. In `details`, `index` is the operation that failed, counted from 0; `requested` is what you wrote; **`available` is the list to pick from** (at most 50 entries; `availableCount` is then the total). Never send the same command again unchanged. Go by `code`: a shell that wraps the command can replace the exit code by 1.
 
 | Exit | Codes | What to do |
 |---|---|---|
