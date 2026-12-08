@@ -16,7 +16,11 @@ internal static class CommandTree
 {
     public static RootCommand Build(IReadOnlyList<ProductDefinition> products, TextWriter output)
     {
-        var root = new RootCommand("Read, edit and convert documents with the Aspose FOSS engines.") { SchemaCommand.Create(products, output) };
+        var root = new RootCommand("Read, edit and convert documents with the Aspose FOSS engines.")
+        {
+            SchemaCommand.Create(products, output),
+            SkillCommand.Create(products, output),
+        };
         root.Options.OfType<VersionOption>().Single().Action = new PrintVersion(output);
         foreach (ProductDefinition product in products)
         {

@@ -24,7 +24,27 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         OutputKind.Directory => ForDirectory(request),
     };
 
-    public string CreateStage()
+    /// <summary>Has the stage filled, then publishes it.</summary>
+    /// <param name="fill">
+    /// Writes into the stage it is given and returns the result, already as JSON: a result that cannot
+    /// be written never leaves a published target behind.
+    /// </param>
+    public JsonObject Produce(Func<string, JsonObject> fill)
+    {
+        string stage = CreateStage();
+        try
+        {
+            JsonObject result = fill(stage);
+            Publish(stage, result);
+            return result;
+        }
+        finally
+        {
+            Remove(stage);
+        }
+    }
+
+    private string CreateStage()
     {
         string stage = System.IO.Path.Combine(Parent(Path), ".aspose-foss-" + Guid.NewGuid().ToString("N")[..12]);
         try
@@ -38,11 +58,9 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         }
     }
 
-    /// <summary>
-    /// Moves the staged output to the target and adds <c>output</c> or <c>outputs</c> to the result.
-    /// Sizes are read in the stage: after the rename another invocation may already have replaced the target.
-    /// </summary>
-    public void Publish(string stage, JsonObject result)
+    // Adds output or outputs to the result. Sizes are read in the stage: after the rename another
+    // invocation may already have replaced the target.
+    private void Publish(string stage, JsonObject result)
     {
         if (Kind == OutputKind.File)
         {
@@ -70,8 +88,8 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         result["outputs"] = new JsonArray([.. files.Select(file => Describe(file.Path, file.Size))]);
     }
 
-    /// <summary>After a published file the stage is empty; after a failure it holds whatever the command left.</summary>
-    public static void Remove(string stage)
+    // After a published file the stage is empty; after a failure it holds whatever the command left.
+    private static void Remove(string stage)
     {
         if (Directory.Exists(stage))
         {
@@ -150,7 +168,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
 
     private static string Parent(string path) => System.IO.Path.GetDirectoryName(path)!;
 
-    private static CliError Exists(string path, string why) =>
+    public static CliError Exists(string path, string why) =>
         new(ErrorCode.OUTPUT_EXISTS, $"{path} already exists; {why}", new JsonObject { ["path"] = path });
 
     private static JsonObject Describe(string path, long size) => new() { ["path"] = path, ["sizeBytes"] = size };

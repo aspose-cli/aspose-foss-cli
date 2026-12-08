@@ -18,7 +18,7 @@ internal static class CommandRunner
         var warnings = new List<Warning>();
         JsonObject result = target is null
             ? Wire.Serialize(Execute(product, spec, new Call(args, null, null, inputs, warnings.Add)), spec.ResultType)
-            : Produce(product, spec, new Call(args, null, target.FileName, inputs, warnings.Add), target);
+            : target.Produce(stage => Wire.Serialize(Execute(product, spec, new Call(args, stage, target.FileName, inputs, warnings.Add)), spec.ResultType));
 
         warnings.AddRange(NetworkGate.Blocked());
         if (warnings.Count > 0)
@@ -28,23 +28,6 @@ internal static class CommandRunner
 
         Wire.WriteLine(output, result);
         return 0;
-    }
-
-    private static JsonObject Produce(ProductDefinition product, CommandSpec spec, Call call, OutputTarget target)
-    {
-        string stage = target.CreateStage();
-        try
-        {
-            object value = Execute(product, spec, call with { Stage = stage });
-            // Serialized before publishing, so a result that cannot be written never leaves a published target behind.
-            JsonObject result = Wire.Serialize(value, spec.ResultType);
-            target.Publish(stage, result);
-            return result;
-        }
-        finally
-        {
-            OutputTarget.Remove(stage);
-        }
     }
 
     // What a command throws is a boundary: an engine's exception becomes the product's error or ENGINE_ERROR.
