@@ -1,5 +1,6 @@
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
+using Aspose.Pdf.Forms;
 
 namespace Aspose.Foss.Cli.Pdf;
 
@@ -31,7 +32,17 @@ internal static class PdfDocuments
     private static ILease<Document> Create(Format format) => new Lease(new Document(), encrypted: false);
 
     // The password is the document's own: a plain save keeps the encryption it was opened with, and encrypt and decrypt change it.
-    private static void Save(Document document, SaveRequest request) => document.Save(request.Path, SaveFormat.Pdf);
+    private static void Save(Document document, SaveRequest request)
+    {
+        // The engine writes the whole file anew, so a signature over the bytes as they were cannot verify in the output.
+        int signed = document.Form.Fields.OfType<SignatureField>().Count(static field => field.Signature is not null);
+        if (signed > 0)
+        {
+            request.Warn(new Warning("SIGNATURES_INVALIDATED", $"The document holds {signed} signature(s). The engine rewrites the whole file on save, so they do not verify in the output."));
+        }
+
+        document.Save(request.Path, SaveFormat.Pdf);
+    }
 
     /// <summary>Every document the engine opens is a PDF; anything else it refuses to open.</summary>
     private sealed class Lease(Document document, bool encrypted) : ILease<Document>
