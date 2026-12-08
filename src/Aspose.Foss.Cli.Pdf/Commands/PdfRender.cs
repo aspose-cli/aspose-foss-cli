@@ -44,10 +44,11 @@ internal static class PdfRender
     /// <summary>The pages a list such as 1-3,5 names, ascending, each once.</summary>
     private static IReadOnlyList<int> Pages(string written, int count)
     {
+        // The whole list is read before any page is looked for: a list that is not well formed is refused as such.
+        (int First, int Last)[] ranges = [.. written.Split(',').Select(part => Range(part, written))];
         var pages = new SortedSet<int>();
-        foreach (string part in written.Split(','))
+        foreach ((int first, int last) in ranges)
         {
-            (int first, int last) = Range(part, written);
             if (last > count)
             {
                 throw PageNotFound(Math.Max(first, count + 1), count);
