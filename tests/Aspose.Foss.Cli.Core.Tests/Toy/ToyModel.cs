@@ -1,0 +1,300 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+
+namespace Aspose.Foss.Cli.Core.Tests.Toy;
+
+// A small engine object model: every shape of address and row the table language names.
+public sealed class ToyDoc
+{
+    public string Title { get; set; } = "";
+
+    public int Version { get; set; } = 1;
+
+    public List<Page> Pages { get; set; } = [];
+
+    public Dictionary<string, Cell> Cells { get; set; } = [];
+
+    public List<string> Attachments { get; set; } = [];
+}
+
+public sealed class Page
+{
+    public int Width { get; set; }
+
+    public string Text { get; set; } = "";
+
+    public List<Shape> Shapes { get; set; } = [];
+
+    public Notes? Notes { get; set; }
+}
+
+[JsonPolymorphic]
+[JsonDerivedType(typeof(Shape), "plain")]
+[JsonDerivedType(typeof(TextShape), "text")]
+[JsonDerivedType(typeof(ImageShape), "image")]
+public class Shape
+{
+    public string Name { get; set; } = "";
+
+    public int X { get; set; }
+}
+
+public sealed class TextShape : Shape
+{
+    public string Caption { get; set; } = "";
+}
+
+public sealed class ImageShape : Shape
+{
+    public string Uri { get; set; } = "";
+}
+
+public sealed class Notes
+{
+    public string Text { get; set; } = "";
+}
+
+public sealed class Cell
+{
+    public string Value { get; set; } = "";
+}
+
+public static class ToyFormats
+{
+    public static readonly Format Toy = new("toy", ".toy");
+
+    public static readonly Format ToyX = new("toyx", ".toyx");
+
+    public static readonly Format Bin = new("bin", ".bin");
+}
+
+public static class ToyTable
+{
+    public const string ShapeNameWithSlashes = @"a/b\c";
+
+    public const string ShapeAddressWithSlashes = @"page/1/shape/a\/b\\c";
+
+    // Pages are keyed by position, shapes by name, cells by reference; notes have no key.
+    public static DocumentTable<ToyDoc> Build()
+    {
+        ObjectKind<ToyDoc> document = new("document", "The toy document.");
+        document.Add(new Row<ToyDoc, string>("title", "The title.", ValueKinds.Text, d => d.Title)
+        {
+            Set = (d, v) => d.Title = v,
+            Searchable = true,
+        });
+        document.Add(new Row<ToyDoc, int>("version", "The format version.", ValueKinds.Integer, d => d.Version));
+
+        ObjectKind<Page> page = new("page", "A page.");
+        page.Add(new Row<Page, int>("width", "The width.", ValueKinds.Integer, p => p.Width) { Set = (p, v) => p.Width = v });
+        page.Add(new Row<Page, string>("text", "The body text.", ValueKinds.Text, p => p.Text)
+        {
+            Set = (p, v) => p.Text = v,
+            SearchWith = (p, q) => Find(p.Text, q).Select(m => new Match(m.Value, m.Index, "1 2 3 4")),
+        });
+
+        ObjectKind<Shape> shape = new("shape", "A shape on a page.");
+        shape.Add(new Row<Shape, string>("name", "The name.", ValueKinds.Text, s => s.Name));
+        shape.Add(new Row<Shape, int>("x", "The left edge.", ValueKinds.Integer, s => s.X) { Set = (s, v) => s.X = v });
+        shape.Add(new Row<TextShape, string>("caption", "The caption of a text shape.", ValueKinds.Text, s => s.Caption)
+        {
+            Set = (s, v) => s.Caption = v,
+            Searchable = true,
+        });
+        shape.Add(new Row<ImageShape, string>("uri", "The source of an image shape.", ValueKinds.Text, s => s.Uri) { Set = (s, v) => s.Uri = v });
+
+        ObjectKind<Notes> notes = new("notes", "The notes of a page.");
+        notes.Add(new Row<Notes, string>("text", "The notes text.", ValueKinds.Text, n => n.Text)
+        {
+            Set = (n, v) => n.Text = v,
+            Searchable = true,
+        });
+
+        ObjectKind<Cell> cell = new("cell", "A cell, reached by its reference only.");
+        cell.Add(new Row<Cell, string>("value", "The value.", ValueKinds.Text, c => c.Value)
+        {
+            Set = (c, v) => c.Value = v,
+            Searchable = true,
+        });
+
+        DocumentTable<ToyDoc> table = new(document);
+
+        table.Place(document, page,
+            new Locator<ToyDoc, Page>(
+                "page",
+                [ValueKinds.Key("ordinal", "^[1-9][0-9]*$")],
+                (d, p) => [(d.Pages.IndexOf(p) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)],
+                (d, key) => int.Parse(key[0], System.Globalization.CultureInfo.InvariantCulture) is int n && n <= d.Pages.Count ? [d.Pages[n - 1]] : [])
+            {
+                List = d => d.Pages,
+                Delete = (d, p) => d.Pages.Remove(p),
+                Move = (d, p, to) =>
+                {
+                    d.Pages.Remove(p);
+                    d.Pages.Insert(to, p);
+                },
+            },
+            new Adder<ToyDoc, Page>("page", "Appends a page.", [Argument.Value("width", "The width.", ValueKinds.Integer)], (d, args) =>
+            {
+                Page added = new() { Width = args.Get<int>("width") };
+                d.Pages.Add(added);
+                return added;
+            }));
+
+        table.Place(page, shape,
+            new Locator<Page, Shape>(
+                "shape",
+                [ValueKinds.Key("name", "^.+$")],
+                (p, s) => [s.Name],
+                (p, key) => p.Shapes.Where(s => s.Name == key[0]))
+            {
+                List = p => p.Shapes,
+                Delete = (p, s) => p.Shapes.Remove(s),
+            },
+            new Adder<Page, Shape>("shape", "Adds a shape; with a caption it is a text shape.",
+                [
+                    Argument.Value("name", "The name.", ValueKinds.Text),
+                    Argument.Value("caption", "The caption.", ValueKinds.Text, required: false),
+                ],
+                (p, args) =>
+                {
+                    Shape added = args.Has("caption")
+                        ? new TextShape { Name = args.Get<string>("name"), Caption = args.Get<string>("caption") }
+                        : new Shape { Name = args.Get<string>("name") };
+                    p.Shapes.Add(added);
+                    return added;
+                }),
+            new Adder<Page, Shape>("image", "Adds an image shape.",
+                [
+                    Argument.Value("name", "The name.", ValueKinds.Text),
+                    Argument.Value("uri", "The source.", ValueKinds.Text),
+                ],
+                (p, args) =>
+                {
+                    ImageShape added = new() { Name = args.Get<string>("name"), Uri = args.Get<string>("uri") };
+                    p.Shapes.Add(added);
+                    return added;
+                }));
+
+        table.Place(page, notes,
+            new Locator<Page, Notes>("notes", [], (p, n) => [], (p, key) => p.Notes is null ? [] : [p.Notes])
+            {
+                List = p => p.Notes is null ? [] : [p.Notes],
+            });
+
+        table.Place(document, cell,
+            new Locator<ToyDoc, Cell>(
+                "cell",
+                [ValueKinds.Key("ref", "^[A-Z][1-9][0-9]*$")],
+                (d, c) => [d.Cells.Single(pair => pair.Value == c).Key],
+                (d, key) => d.Cells.TryGetValue(key[0], out Cell? found) ? [found] : []));
+
+        table.Action(new TableAction<ToyDoc>("stamp", "Appends text to a page's text.",
+            [Argument.Value("text", "The text.", ValueKinds.Text), Argument.Address("target", "The page.", "page")],
+            (d, args) =>
+            {
+                Page target = args.Get<Page>("target");
+                target.Text += args.Get<string>("text");
+                return new Effect(At: $"page/{d.Pages.IndexOf(target) + 1}");
+            }));
+
+        table.Action(new TableAction<ToyDoc>("count", "Counts the pages.", [],
+            (d, args) => new Effect(Returned: JsonValue.Create(d.Pages.Count))));
+
+        table.Action(new TableAction<ToyDoc>("attach", "Attaches a file's bytes.",
+            [Argument.File("data", "The file.", ToyFormats.Bin)],
+            (d, args) =>
+            {
+                byte[] bytes = args.Get<byte[]>("data");
+                d.Attachments.Add(Convert.ToBase64String(bytes));
+                return new Effect(Returned: JsonValue.Create(bytes.Length));
+            }));
+
+        table.Action(new TableAction<ToyDoc>("seal", "Attaches a file's bytes and sets the password.",
+            [Argument.Password("key", "The variable of the new password."), Argument.File("data", "The file.", ToyFormats.Bin)],
+            (d, args) =>
+            {
+                d.Attachments.Add(Convert.ToBase64String(args.Get<byte[]>("data")));
+                return new Effect { PasswordChanged = true, Password = args.Get<Secret>("key") };
+            }));
+
+        table.Action(new TableAction<ToyDoc>("protect", "Sets the password.",
+            [Argument.Password("password", "The variable of the new password.")],
+            (d, args) => new Effect { PasswordChanged = true, Password = args.Get<Secret>("password") }));
+
+        table.Action(new TableAction<ToyDoc>("append", "Appends the pages of another document.",
+            [Argument.Document("source", "The other document.", password: "sourcePassword")],
+            (d, args) =>
+            {
+                d.Pages.AddRange(args.Get<ToyDoc>("source").Pages);
+                // Tells the test whether the password variable leaked into the handler's arguments.
+                return new Effect(Returned: JsonValue.Create(args.Has("sourcePassword")));
+            }));
+
+        return table;
+    }
+
+    // document, page/1, page/1/shape/logo, page/1/shape/a\/b\\c, page/1/notes, page/2, page/2/shape/star, page/3; cell/B2 is not listed.
+    public static ToyDoc Sample() => new()
+    {
+        Title = "Quarterly report",
+        Version = 3,
+        Pages =
+        [
+            new Page
+            {
+                Width = 100,
+                Text = "Hello world",
+                Shapes = [new Shape { Name = "logo", X = 1 }, new TextShape { Name = ShapeNameWithSlashes, X = 2, Caption = "hello caption" }],
+                Notes = new Notes { Text = "speaker hello" },
+            },
+            new Page { Width = 200, Text = "second", Shapes = [new Shape { Name = "star", X = 3 }] },
+            new Page { Width = 300, Text = "third" },
+        ],
+        Cells = new() { ["B2"] = new Cell { Value = "hello cell" } },
+    };
+
+    private static IEnumerable<System.Text.RegularExpressions.Match> Find(string text, Query query)
+    {
+        string pattern = query.Regex ? query.Text : Regex.Escape(query.Text);
+        return Regex.Matches(text, pattern, query.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase);
+    }
+}
+
+// The toy file: the document as JSON with its format and password. Like an engine that does
+// not keep everything, it holds a width of at most 1000 and drops a shape named "volatile".
+public static class ToyFile
+{
+    public const int MaxWidth = 1000;
+
+    public const string Volatile = "volatile";
+
+    private sealed record Content(string Format, string? Password, ToyDoc Doc);
+
+    public static string Serialize(ToyDoc doc, Format format, string? password)
+    {
+        ToyDoc kept = JsonSerializer.Deserialize<ToyDoc>(JsonSerializer.Serialize(doc))!;
+        foreach (Page page in kept.Pages)
+        {
+            page.Width = Math.Min(page.Width, MaxWidth);
+            page.Shapes.RemoveAll(s => s.Name == Volatile);
+        }
+
+        return JsonSerializer.Serialize(new Content(format.Id, password, kept));
+    }
+
+    public static (ToyDoc Doc, string Format, string? Password) Deserialize(string text)
+    {
+        Content content = JsonSerializer.Deserialize<Content>(text)!;
+        return (content.Doc, content.Format, content.Password);
+    }
+
+    public static ToyDoc RoundTrip(ToyDoc doc) => Deserialize(Serialize(doc, ToyFormats.Toy, null)).Doc;
+
+    public static void Write(string path, ToyDoc doc, Format? format = null, string? password = null) =>
+        File.WriteAllText(path, Serialize(doc, format ?? ToyFormats.Toy, password));
+
+    public static (ToyDoc Doc, string Format, string? Password) Read(string path) => Deserialize(File.ReadAllText(path));
+}

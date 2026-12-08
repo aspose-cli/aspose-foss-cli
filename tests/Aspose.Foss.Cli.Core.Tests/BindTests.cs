@@ -1,0 +1,122 @@
+using Aspose.Foss.Cli.Core.Tests.Toy;
+
+namespace Aspose.Foss.Cli.Core.Tests;
+
+public class BindTests
+{
+    private const string Ops = """
+        {"ops": [
+          {"do": "count"},
+          {"do": "seal", "args": {"data": "sealed.bin", "key": "KEY"}},
+          {"do": "attach", "args": {"data": "logo.bin"}},
+          {"do": "protect", "args": {"password": "NEW_PW"}},
+          {"do": "append", "args": {"source": "other.toy", "sourcePassword": "SRC_PW"}}
+        ]}
+        """;
+
+    private sealed class Owner : IDisposable
+    {
+        public bool Disposed { get; private set; }
+
+        public void Dispose() => Disposed = true;
+    }
+
+    private static object ValueOf(ResourceRef reference) => reference.Declaration.Name switch
+    {
+        "data" => new byte[] { 1, 2, 3 },
+        "password" or "key" => new Secret("s3cret"),
+        "source" => new ToyDoc { Pages = [new Page { Width = 9, Text = "appended" }] },
+        _ => throw new InvalidOperationException(reference.Declaration.Name),
+    };
+
+    [Fact]
+    public void Parse_lists_every_outside_thing_in_operation_then_declaration_order_and_reads_none()
+    {
+        Plan plan = Table.Parse(ToyTable.Build(), Json.Parse(Ops));
+
+        Assert.Equal(
+            [(1, "key", "KEY"), (1, "data", "sealed.bin"), (2, "data", "logo.bin"), (3, "password", "NEW_PW"), (4, "source", "other.toy")],
+            plan.References.Select(r => (r.Index, r.Declaration.Name, r.Name)));
+    }
+
+    [Theory]
+    [InlineData("""{"source": "other.toy", "sourcePassword": "SRC_PW"}""", "SRC_PW")]
+    [InlineData("""{"source": "other.toy"}""", null)]
+    public void A_second_document_s_password_variable_goes_with_its_reference_and_is_no_reference_of_its_own(string args, string? variable)
+    {
+        Plan plan = Table.Parse(ToyTable.Build(), Json.Parse($$"""{"ops": [{"do": "append", "args": {{args}} }]}"""));
+
+        ResourceRef reference = Assert.Single(plan.References);
+        Assert.Equal(("source", "other.toy", variable), (reference.Declaration.Name, reference.Name, reference.PasswordVariable));
+    }
+
+    [Fact]
+    public void Bind_fetches_every_outside_thing_in_operation_then_declaration_order_and_each_action_receives_its_value()
+    {
+        DocumentTable<ToyDoc> table = ToyTable.Build();
+        Plan plan = Table.Parse(table, Json.Parse(Ops));
+        List<string> fetched = [];
+
+        using BoundBatch batch = Table.Bind(plan, r =>
+        {
+            fetched.Add(r.Name);
+            return (ValueOf(r), null);
+        });
+        Assert.Equal(["KEY", "sealed.bin", "logo.bin", "NEW_PW", "other.toy"], fetched);
+
+        ToyDoc doc = ToyTable.Sample();
+        Table.Apply(table, doc, batch);
+        Assert.Equal([Convert.ToBase64String([1, 2, 3]), Convert.ToBase64String([1, 2, 3])], doc.Attachments);
+        Assert.Equal("appended", doc.Pages[^1].Text);
+    }
+
+    [Fact]
+    public void Disposing_the_bound_batch_releases_every_owner()
+    {
+        List<Owner> owners = [];
+        BoundBatch batch = Table.Bind(Table.Parse(ToyTable.Build(), Json.Parse(Ops)), r =>
+        {
+            Owner owner = new();
+            owners.Add(owner);
+            return (ValueOf(r), owner);
+        });
+
+        batch.Dispose();
+
+        Assert.Equal(5, owners.Count);
+        Assert.All(owners, o => Assert.True(o.Disposed));
+    }
+
+    [Fact]
+    public void When_binding_stops_half_way_the_owners_already_handed_are_released_and_the_error_reaches_the_caller()
+    {
+        List<Owner> owners = [];
+        Plan plan = Table.Parse(ToyTable.Build(), Json.Parse(Ops));
+
+        CliError error = Assert.Throws<CliError>(() => Table.Bind(plan, r =>
+        {
+            if (owners.Count == 2)
+            {
+                throw new CliError(ErrorCode.FILE_NOT_FOUND, "Gone.");
+            }
+
+            Owner owner = new();
+            owners.Add(owner);
+            return (ValueOf(r), owner);
+        }));
+
+        Assert.Equal(ErrorCode.FILE_NOT_FOUND, error.Code);
+        Assert.All(owners, o => Assert.True(o.Disposed));
+    }
+
+    [Fact]
+    public void A_password_change_reaches_the_command_and_stays_out_of_the_report()
+    {
+        (IReadOnlyList<OpReport> reports, Applied applied) = Batches.Edit(ToyTable.Sample(),
+            """{"ops": [{"do": "protect", "args": {"password": "NEW_PW"}}]}""", r => (ValueOf(r), null));
+
+        Assert.True(applied.PasswordChanged);
+        Assert.Equal("s3cret", applied.Password!.Reveal());
+        Assert.DoesNotContain("s3cret", System.Text.Json.JsonSerializer.Serialize(Assert.Single(reports)));
+    }
+}
