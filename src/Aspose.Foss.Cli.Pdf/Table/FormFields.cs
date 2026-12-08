@@ -99,9 +99,9 @@ internal static class FormFields
     /// </summary>
     public static IReadOnlyList<string> Removed(Document document, Action change)
     {
-        (string Name, bool Signed)[] before = [.. Present(document).Select(static f => (f.FullName!, f is SignatureField { Signature: not null }))];
+        (string Name, bool Signed)[] before = [.. Of(document).Select(static f => (f.FullName!, f is SignatureField { Signature: not null }))];
         change();
-        HashSet<string> left = [.. Present(document).Select(static f => f.FullName!)];
+        HashSet<string> left = [.. Of(document).Select(static f => f.FullName!)];
         (string Name, bool Signed)[] removed = [.. before.Where(f => !left.Contains(f.Name))];
         return
         [
@@ -111,22 +111,23 @@ internal static class FormFields
     }
 
     /// <summary>
-    /// The named fields with a control on a page. A redaction takes fields out of the form's dictionary
-    /// without the engine's list of fields noticing, but the page no longer holds their controls.
+    /// The fields of the document as the table lists, finds and reports them: each named field once, a radio
+    /// group as one field. A field whose controls are on no page any more is not one: a redaction takes fields
+    /// out of the form's dictionary without the engine's own list noticing, and leaves their controls off the
+    /// page. A field that never had a control stays one.
     /// </summary>
-    private static IEnumerable<Field> Present(Document document) =>
-        Named(document).Where(f => Controls(f).Any(control => document.Pages.Any(page => page.Annotations.Contains(control))));
+    public static IEnumerable<Field> Of(Document document) =>
+        document.Form.Fields.Where(static f => !string.IsNullOrEmpty(f.FullName))
+            .GroupBy(static f => f.FullName!, StringComparer.Ordinal)
+            .Select(same => same.Skip(1).Any() ? document.Form.FindByName(same.Key) ?? same.First() : same.First())
+            .Where(f => Controls(f).All(static control => control.Rect is null) || Controls(f).Any(control => OnPage(document, control)));
 
-    /// <summary>A field's controls on pages: the field itself, or each of its kids.</summary>
+    /// <summary>A field's controls: the field itself, or each of its kids.</summary>
     private static IEnumerable<Aspose.Pdf.Annotations.WidgetAnnotation> Controls(Field field) =>
         field.Count == 0 ? [field] : Enumerable.Range(1, field.Count).Select(index => field[index]);
 
-    /// <summary>The fields an address can name: those with a full name.</summary>
-    /// <remarks>The engine lists each button of a radio group as a field of the group's name; the group is the field.</remarks>
-    public static IEnumerable<Field> Named(Document document) =>
-        document.Form.Fields.Where(static f => !string.IsNullOrEmpty(f.FullName))
-            .GroupBy(static f => f.FullName!, StringComparer.Ordinal)
-            .Select(same => same.Skip(1).Any() ? document.Form.FindByName(same.Key) ?? same.First() : same.First());
+    private static bool OnPage(Document document, Aspose.Pdf.Annotations.WidgetAnnotation control) =>
+        document.Pages.Any(page => page.Annotations.Contains(control));
 
     /// <summary>A field name as an address key: a slash or backslash in it is escaped.</summary>
     private static string Key(string name) => name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("/", "\\/", StringComparison.Ordinal);
@@ -135,8 +136,8 @@ internal static class FormFields
         "field",
         [ValueKinds.Key("name", ".+")],
         (d, f) => [f.FullName!],
-        (d, key) => Named(d).Where(f => f.FullName == key[0]))
+        (d, key) => Of(d).Where(f => f.FullName == key[0]))
     {
-        List = Named,
+        List = Of,
     };
 }
