@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
@@ -99,8 +100,10 @@ internal static class FormFields
     /// </summary>
     public static IReadOnlyList<string> Removed(Document document, Action change)
     {
-        (string Name, bool Signed)[] before = [.. Of(document).Select(static f => (f.FullName!, f is SignatureField { Signature: not null }))];
+        (Field Field, bool Placed)[] fields = [.. Of(document).Select(f => (f, OnPage(document, f)))];
+        (string Name, bool Signed)[] before = [.. fields.Select(static f => (f.Field.FullName!, f.Field is SignatureField { Signature: not null }))];
         change();
+        Stripped.GetOrCreateValue(document).UnionWith(fields.Where(f => f.Placed && !OnPage(document, f.Field)).Select(static f => f.Field.FullName!));
         HashSet<string> left = [.. Of(document).Select(static f => f.FullName!)];
         (string Name, bool Signed)[] removed = [.. before.Where(f => !left.Contains(f.Name))];
         return
@@ -112,23 +115,23 @@ internal static class FormFields
 
     /// <summary>
     /// The fields of the document as the table lists, finds and reports them: each named field once, a radio
-    /// group as one field. A field whose controls are on no page any more is not one: a redaction takes fields
-    /// out of the form's dictionary without the engine's own list noticing, and leaves their controls off the
-    /// page. A field that never had a control stays one.
+    /// group as one field, less those a change of this batch stripped. A redaction takes fields out of the
+    /// form's dictionary without the engine's own list noticing, so the fields it took are remembered here.
     /// </summary>
-    public static IEnumerable<Field> Of(Document document) =>
-        document.Form.Fields.Where(static f => !string.IsNullOrEmpty(f.FullName))
+    public static IEnumerable<Field> Of(Document document)
+    {
+        HashSet<string> stripped = Stripped.GetOrCreateValue(document);
+        return document.Form.Fields.Where(f => !string.IsNullOrEmpty(f.FullName) && !stripped.Contains(f.FullName))
             .GroupBy(static f => f.FullName!, StringComparer.Ordinal)
-            .Select(same => same.Skip(1).Any() ? document.Form.FindByName(same.Key) ?? same.First() : same.First())
-            .Where(f => Controls(f).All(static control => control.Rect is null) || Controls(f).Any(control => OnPage(document, control)));
+            .Select(same => same.Skip(1).Any() ? document.Form.FindByName(same.Key) ?? same.First() : same.First());
+    }
 
-    /// <summary>A field's controls: the field itself, or each of its kids.</summary>
-    private static IEnumerable<Aspose.Pdf.Annotations.WidgetAnnotation> Controls(Field field) =>
-        field.Count == 0 ? [field] : Enumerable.Range(1, field.Count).Select(index => field[index]);
+    private static readonly ConditionalWeakTable<Document, HashSet<string>> Stripped = [];
 
-    private static bool OnPage(Document document, Aspose.Pdf.Annotations.WidgetAnnotation control) =>
-        document.Pages.Any(page => page.Annotations.Contains(control));
-
+    /// <summary>Whether one of a field's controls, the field itself or one of its kids, is on a page.</summary>
+    private static bool OnPage(Document document, Field field) =>
+        (field.Count == 0 ? [field] : Enumerable.Range(1, field.Count).Select(index => field[index]))
+            .Any(control => document.Pages.Any(page => page.Annotations.Contains(control)));
     /// <summary>A field name as an address key: a slash or backslash in it is escaped.</summary>
     private static string Key(string name) => name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("/", "\\/", StringComparison.Ordinal);
 
