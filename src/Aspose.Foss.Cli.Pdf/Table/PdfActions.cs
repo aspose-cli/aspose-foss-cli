@@ -1,0 +1,61 @@
+using System.Text.Json.Nodes;
+using Aspose.Foss.Cli.Core;
+using Aspose.Pdf;
+using Aspose.Pdf.Text;
+
+namespace Aspose.Foss.Cli.Pdf;
+
+internal static class PdfActions
+{
+    public static IEnumerable<TableAction<Document>> All => [AddText(), InsertPages(), Encrypt(), Decrypt()];
+
+    private static TableAction<Document> AddText() => new(
+        "add_text",
+        "Writes one line of text on a page at x, y, in points from the lower-left corner.",
+        [
+            Argument.Address("page", "The page.", "page"),
+            Argument.Value("text", "The text.", ValueKinds.Text),
+            Argument.Value("x", "The distance from the left edge, in points.", ValueKinds.Number),
+            Argument.Value("y", "The distance from the bottom edge, in points.", ValueKinds.Number),
+        ],
+        (document, args) =>
+        {
+            Page page = args.Get<Page>("page");
+            var fragment = new TextFragment(args.Get<string>("text")) { Position = new Position(args.Get<double>("x"), args.Get<double>("y")) };
+            new TextBuilder(page).AppendText(fragment);
+            return new Effect(At: $"page/{document.Pages.IndexOf(page)}");
+        });
+
+    private static TableAction<Document> InsertPages() => new(
+        "insert_pages",
+        "Appends every page of another document; returns how many pages were added.",
+        [Argument.Document("source", "The document whose pages are appended.", password: "sourcePasswordEnv")],
+        (document, args) =>
+        {
+            int before = document.Pages.Count;
+            document.Pages.Add(args.Get<Document>("source").Pages);
+            return new Effect(Returned: JsonValue.Create(document.Pages.Count - before));
+        });
+
+    private static TableAction<Document> Encrypt() => new(
+        "encrypt",
+        "Encrypts the document with a password when it is saved.",
+        [Argument.Password("passwordEnv", "The environment variable that holds the password.")],
+        (document, args) =>
+        {
+            Secret password = args.Get<Secret>("passwordEnv");
+            // The caller holds one password, so it is the owner password too; the engine would otherwise make up one nobody knows.
+            document.Encrypt(password.Reveal(), password.Reveal());
+            return new Effect { PasswordChanged = true, Password = password };
+        });
+
+    private static TableAction<Document> Decrypt() => new(
+        "decrypt",
+        "Saves the document without encryption.",
+        [],
+        (document, args) =>
+        {
+            document.Decrypt();
+            return new Effect { PasswordChanged = true };
+        });
+}

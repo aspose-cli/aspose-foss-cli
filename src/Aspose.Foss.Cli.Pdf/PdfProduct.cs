@@ -10,6 +10,13 @@ public static class PdfProduct
         "Read, edit, convert and render PDF documents through the Aspose.PDF FOSS object model.",
         "Aspose.PDF.FOSS",
         PdfDocuments.EngineVersion,
-        [],
-        _ => null);
+        [
+            TableCommands.Read(PdfDocuments.Access),
+            TableCommands.Search(PdfDocuments.Access),
+            TableCommands.Create(PdfDocuments.Access),
+            TableCommands.Edit(PdfDocuments.Access),
+            PdfRender.Spec,
+            PdfMerge.Spec,
+        ],
+        PdfDocuments.Translate);
 }
