@@ -91,6 +91,13 @@ internal static partial class CellsForms
         static written => ValueKinds.Color.Decode(written) is { IsEmpty: false } color ? EngineColor.FromArgb(255, color.R, color.G, color.B) : EngineColor.Empty,
         static color => color.Equals(EngineColor.Empty) ? null : ValueKinds.Color.Encode(System.Drawing.Color.FromArgb(255, color.R, color.G, color.B)));
 
+    /// <summary>The members of an engine enumeration but those the engine accepts and then cannot write.</summary>
+    public static ValueKind<T> EnumWithout<T>(params T[] unwritable) where T : struct, Enum
+    {
+        T[] members = [.. Enum.GetValues<T>().Except(unwritable)];
+        return ValueKinds.Enum(members[0], members[1..]);
+    }
+
     /// <summary>A whole number, or null where the engine holds none.</summary>
     public static ValueKind<int?> OptionalInteger { get; } = Optional(ValueKinds.Integer);
 

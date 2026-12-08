@@ -25,7 +25,10 @@ internal static class SheetKinds
     public static ObjectKind<Sheet> PlaceSheets(DocumentTable<Workbook> table)
     {
         ObjectKind<Sheet> sheet = new("sheet", "A worksheet, named by its name.");
-        sheet.Add(new Row<Sheet, string>("name", "The name.", CellsForms.SheetName, static found => found.Worksheet.Name) { Set = static (found, name) => found.Worksheet.Name = name });
+        sheet.Add(new Row<Sheet, string>("name", "The name, unique in the workbook whatever the case. Formulas that name the sheet keep the old name: rename before writing them.", CellsForms.SheetName, static found => found.Worksheet.Name)
+        {
+            Set = static (found, name) => found.Worksheet.Name = Unique(found.Book, name, found.Worksheet.Name),
+        });
         sheet.Add(new Row<Sheet, int>("index", "The position in the workbook, from 0.", ValueKinds.Integer, static found => found.Index));
         sheet.Add(new Row<Sheet, VisibilityType>("visibilityType", "Whether the sheet shows; VeryHidden cannot be shown from Excel's menus.", ValueKinds.Enum<VisibilityType>(), static found => found.Worksheet.VisibilityType) { Set = static (found, value) => found.Worksheet.VisibilityType = value });
         sheet.Add(new Row<Sheet, Color>("tabColor", "The color of the sheet's tab; null for none.", CellsForms.Color, static found => found.Worksheet.TabColor) { Set = static (found, value) => found.Worksheet.TabColor = value });
@@ -50,7 +53,7 @@ internal static class SheetKinds
             [Argument.Value("name", "The new sheet's name, unique in the workbook whatever the case.", CellsForms.SheetName)],
             static (book, args) =>
             {
-                int index = book.Worksheets.Add(args.Get<string>("name"));
+                int index = book.Worksheets.Add(Unique(book, args.Get<string>("name"), null));
                 return new Sheet(book.Worksheets[index], index, book);
             }));
         return sheet;
@@ -105,6 +108,18 @@ internal static class SheetKinds
         protection.Add(Guard("selectLockedCells", "On a protected sheet (protect it in an earlier operation): whether locked cells cannot even be selected.", ValueKinds.Boolean, static p => p.SelectLockedCells, static (p, v) => p.SelectLockedCells = v) with { When = static p => p.IsProtected });
         protection.Add(Guard("selectUnlockedCells", "On a protected sheet (protect it in an earlier operation): whether unlocked cells cannot be selected either.", ValueKinds.Boolean, static p => p.SelectUnlockedCells, static (p, v) => p.SelectUnlockedCells = v) with { When = static p => p.IsProtected });
         table.Place(sheet, protection, CellsTable.Single<Sheet, WorksheetProtection>("protection", static found => found.Worksheet.Protection));
+    }
+
+    /// <summary>A name Excel accepts beside the other sheets' names: they differ in more than case.</summary>
+    /// <param name="own">The sheet's current name when it is renamed, which the new name may equal but for case.</param>
+    private static string Unique(Workbook book, string name, string? own)
+    {
+        string? taken = book.Worksheets.Select(static worksheet => worksheet.Name)
+            .FirstOrDefault(other => other != own && string.Equals(other, name, StringComparison.OrdinalIgnoreCase));
+        return taken is null
+            ? name
+            : throw new CliError(ErrorCode.OPS_INVALID, $"the name '{name}' is the name of sheet '{taken}' but for case; sheet names differ in more than case",
+                new System.Text.Json.Nodes.JsonObject { ["requested"] = name });
     }
 
     private static IEnumerable<Sheet> Sheets(Workbook book) => book.Worksheets.Select((worksheet, index) => new Sheet(worksheet, index, book));

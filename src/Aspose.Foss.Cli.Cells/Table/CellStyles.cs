@@ -17,7 +17,8 @@ internal static class CellStyles
         Member("font.size", "The font's size, in points.", ValueKinds.Number, static s => s.Font.Size, static (s, v) => s.Font.Size = v),
         Member("font.isBold", "Whether the font is bold.", ValueKinds.Boolean, static s => s.Font.IsBold, static (s, v) => s.Font.IsBold = v),
         Member("font.isItalic", "Whether the font is italic.", ValueKinds.Boolean, static s => s.Font.IsItalic, static (s, v) => s.Font.IsItalic = v),
-        Member("font.underline", "The font's underline.", ValueKinds.Enum<FontUnderlineType>(), static s => s.Font.Underline, static (s, v) => s.Font.Underline = v),
+        // The engine saves every other underline as Single.
+        Member("font.underline", "The font's underline.", ValueKinds.Enum(FontUnderlineType.None, FontUnderlineType.Single, FontUnderlineType.Double, FontUnderlineType.Accounting, FontUnderlineType.DoubleAccounting), static s => s.Font.Underline, static (s, v) => s.Font.Underline = v),
         Member("font.isStrikeout", "Whether the font is struck out.", ValueKinds.Boolean, static s => s.Font.IsStrikeout, static (s, v) => s.Font.IsStrikeout = v),
         Member("font.color", "The font's color; null for the automatic one.", CellsForms.Color, static s => s.Font.Color, static (s, v) => s.Font.Color = v),
         Member("pattern", "The fill's pattern; Solid fills the cell with foregroundColor.", ValueKinds.Enum<FillPattern>(), static s => s.Pattern, static (s, v) => s.Pattern = v),

@@ -147,7 +147,7 @@ internal static class SheetObjects
         list.Add(Read<ListObject, string>("area", "The cells it covers, its header row included.", ValueKinds.Text, static t => CellsTable.Anchor(t.StartRow, t.StartColumn, t.EndRow, t.EndColumn)));
         list.Add(Read<ListObject, bool>("showHeaderRow", "Whether its first row is the header row.", ValueKinds.Boolean, static t => t.ShowHeaderRow));
         list.Add(Write<ListObject, bool>("showTotals", "Whether a totals row shows below it.", ValueKinds.Boolean, static t => t.ShowTotals, static (t, v) => t.ShowTotals = v));
-        list.Add(Write<ListObject, TableStyleType>("tableStyleType", "Its built-in style.", ValueKinds.Enum<TableStyleType>(), static t => t.TableStyleType, static (t, v) => t.TableStyleType = v));
+        list.Add(Write<ListObject, TableStyleType>("tableStyleType", "Its built-in style.", CellsForms.EnumWithout(TableStyleType.Custom), static t => t.TableStyleType, static (t, v) => t.TableStyleType = v));
         list.Add(Write<ListObject, bool>("showTableStyleFirstColumn", "Whether the style marks the first column.", ValueKinds.Boolean, static t => t.ShowTableStyleFirstColumn, static (t, v) => t.ShowTableStyleFirstColumn = v) with { When = static t => t.Item.TableStyleType != TableStyleType.None });
         list.Add(Write<ListObject, bool>("showTableStyleLastColumn", "Whether the style marks the last column.", ValueKinds.Boolean, static t => t.ShowTableStyleLastColumn, static (t, v) => t.ShowTableStyleLastColumn = v) with { When = static t => t.Item.TableStyleType != TableStyleType.None });
         list.Add(Write<ListObject, bool>("showTableStyleRowStripes", "Whether the style bands the rows.", ValueKinds.Boolean, static t => t.ShowTableStyleRowStripes, static (t, v) => t.ShowTableStyleRowStripes = v) with { When = static t => t.Item.TableStyleType != TableStyleType.None });
@@ -201,7 +201,7 @@ internal static class SheetObjects
                 "shape",
                 "Draws a shape over an area of cells.",
                 [
-                    Argument.Value("type", "The shape's geometry.", ValueKinds.Enum<AutoShapeType>()),
+                    Argument.Value("type", "The shape's geometry.", CellsForms.EnumWithout(AutoShapeType.Unknown, AutoShapeType.TextBox)),
                     Argument.Value("area", "The cells it covers, such as B2:D8.", CellsForms.AreaForm),
                 ],
                 static (parent, args) =>
@@ -221,7 +221,7 @@ internal static class SheetObjects
                 "chart",
                 "Draws a chart of one series over an area of cells.",
                 [
-                    Argument.Value("type", "The chart's type.", ValueKinds.Enum<ChartType>()),
+                    Argument.Value("type", "The chart's type; the engine creates the classic types only.", CellsForms.EnumWithout(ChartType.Waterfall, ChartType.Treemap, ChartType.Sunburst, ChartType.Histogram, ChartType.BoxAndWhisker, ChartType.Funnel, ChartType.Map, ChartType.Unknown)),
                     Argument.Value("data", "The series' values, such as Sheet1!$B$2:$B$9.", ValueKinds.Text),
                     Argument.Value("area", "The cells it covers, such as F2:M18.", CellsForms.AreaForm),
                 ],
