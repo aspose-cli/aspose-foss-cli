@@ -91,9 +91,17 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
     // After a published file the stage is empty; after a failure it holds whatever the command left.
     private static void Remove(string stage)
     {
-        if (Directory.Exists(stage))
+        try
         {
-            Directory.Delete(stage, recursive: true);
+            if (Directory.Exists(stage))
+            {
+                Directory.Delete(stage, recursive: true);
+            }
+        }
+        catch (Exception held) when (held is IOException or UnauthorizedAccessException)
+        {
+            // Another process holds it. What the command did is decided already: a stage left behind
+            // neither undoes a published output nor may hide the error of a failed command.
         }
     }
 
