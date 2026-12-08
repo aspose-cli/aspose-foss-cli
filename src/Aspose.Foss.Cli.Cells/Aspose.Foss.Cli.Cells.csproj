@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>The Aspose.Cells.FOSS engine as a product: its table, how it opens and saves, and its own commands.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Aspose.Foss.Cli.Core\Aspose.Foss.Cli.Core.csproj" />
+    <PackageReference Include="Aspose.Cells.FOSS" />
+  </ItemGroup>
+
+</Project>

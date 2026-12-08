@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>The language the host and the products share: the object table and the types a product describes itself with. BCL only, no side effects.</Description>
+  </PropertyGroup>
+
+</Project>

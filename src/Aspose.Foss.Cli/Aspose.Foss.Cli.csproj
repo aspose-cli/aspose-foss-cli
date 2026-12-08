@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>aspose-foss</AssemblyName>
+    <Description>The executable: the list of products and nothing else.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Aspose.Foss.Cli.Host\Aspose.Foss.Cli.Host.csproj" />
+    <ProjectReference Include="..\Aspose.Foss.Cli.Cells\Aspose.Foss.Cli.Cells.csproj" />
+    <ProjectReference Include="..\Aspose.Foss.Cli.Pdf\Aspose.Foss.Cli.Pdf.csproj" />
+    <ProjectReference Include="..\Aspose.Foss.Cli.Slides\Aspose.Foss.Cli.Slides.csproj" />
+    <ProjectReference Include="..\Aspose.Foss.Cli.Words\Aspose.Foss.Cli.Words.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,23 @@
+<Project>
+
+  <!-- Repository-wide defaults. A project declares only what makes it different. -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Product>Aspose FOSS CLI</Product>
+    <Authors>Aspose</Authors>
+    <Copyright>Copyright (c) Aspose Pty Ltd</Copyright>
+  </PropertyGroup>
+
+</Project>

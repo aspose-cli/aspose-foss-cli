@@ -1,0 +1,17 @@
+# Reference checkouts of the FOSS SDKs; the CLI references the NuGet packages.
+/SDKs
+
+# Build outputs
+bin/
+obj/
+artifacts/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+
+# Test results
+TestResults/
+*.trx
