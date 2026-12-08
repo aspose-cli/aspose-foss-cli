@@ -48,20 +48,24 @@ public class EditTests
         Assert.Equal([18f, 27f, 360f, 90f], [shape.X, shape.Y, shape.Width, shape.Height]);
     }
 
-    [Fact]
-    public void Adding_a_slide_appends_an_empty_slide()
+    // To counts every shape of the slide in z-order; the slide here holds only shapes the engine lists.
+    [Theory]
+    [InlineData(0, new[] { "C", "A", "B" })]
+    [InlineData(1, new[] { "A", "C", "B" })]
+    public void Moving_a_shape_puts_it_at_that_z_order_position_and_keeps_its_address(int to, string[] order)
     {
         using var workspace = new Workspace();
-        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
+        string deck = Deck.Make(workspace.PathOf("deck.pptx"), new SlideSpec("Stack",
+            new BoxSpec("A", 10, 10, 50, 50), new BoxSpec("B", 20, 20, 50, 50), new BoxSpec("C", 30, 30, 50, 50)));
         string output = workspace.PathOf("out.pptx");
+        int c = Deck.IdOf(deck, 0, "C");
 
-        JsonObject result = Slides.Edit(deck, output, """{"ops": [{"add": "slide", "in": "presentation"}]}""");
+        JsonObject result = Slides.Edit(deck, output, $$$"""{"ops": [{"move": "slide/1/shape/{{{c}}}", "to": {{{to}}}}]}""");
 
-        Assert.Equal("slide/4", (string?)Slides.Op(result, 0)["at"]);
+        Assert.Equal($"slide/1/shape/{c}", (string?)Slides.Op(result, 0)["at"]);
         using Presentation saved = Deck.Open(output);
-        Assert.Equal(["First", "Second", "Third"], saved.Slides.Take(3).Select(slide => slide.Name));
-        Assert.Equal(4, saved.Slides.Count);
-        Assert.Empty(Deck.Shapes(saved.Slides[3]));
+        Assert.Equal(order, Deck.Shapes(saved.Slides[0]).Select(shape => shape.Name));
+        Assert.Equal(c, Deck.IdOf(saved, 0, "C"));
     }
 
     [Fact]

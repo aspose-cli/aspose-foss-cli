@@ -13,7 +13,8 @@ internal static class SlidesTable
         ObjectKind<IShape> shape = Shape();
 
         DocumentTable<Presentation> table = new(presentation);
-        table.Place(presentation, slide, SlideLocator(), AddSlide());
+        // No add: the engine links every new slide to slideLayout1.xml, a part a presentation need not have.
+        table.Place(presentation, slide, SlideLocator());
         table.Place(slide, shape, ShapeLocator(), AddShape());
         return table;
     }
@@ -41,8 +42,10 @@ internal static class SlidesTable
         kind.Add(new Row<IShape, double>("y", "The top edge.", ValueKinds.Number, s => Points(s.Y)) { Set = (s, v) => s.Y = (float)v });
         kind.Add(new Row<IShape, double>("width", "The width.", ValueKinds.Number, s => Points(s.Width)) { Set = (s, v) => s.Width = (float)v });
         kind.Add(new Row<IShape, double>("height", "The height.", ValueKinds.Number, s => Points(s.Height)) { Set = (s, v) => s.Height = (float)v });
-        kind.Add(new Row<IAutoShape, string>("text", "The text, one paragraph per line.", ValueKinds.Text, s => s.TextFrame?.Text ?? "")
+        kind.Add(new Row<IAutoShape, string>("text", "The text, one paragraph per line.", ValueKinds.Text, s => s.TextFrame!.Text)
         {
+            // An auto shape without a text body has no text frame; the core then neither reads nor sets this row.
+            When = s => s.TextFrame is not null,
             Set = (s, v) => s.TextFrame!.Text = v,
             Searchable = true,
         });
@@ -72,13 +75,6 @@ internal static class SlidesTable
         // The engine's reorder counts every shape in the z-order, the ones it does not list (charts) too.
         Move = (s, shape, to) => s.Shapes!.Reorder(to, shape),
     };
-
-    // A new slide is always written with the first layout, whichever is given, so none is asked for.
-    private static Adder<Presentation, ISlide> AddSlide() => new(
-        "slide",
-        "Appends an empty slide.",
-        [],
-        (p, args) => p.Slides.AddEmptySlide(p.LayoutSlides[0]));
 
     private static Adder<ISlide, IShape> AddShape() => new(
         "shape",

@@ -68,6 +68,19 @@ public class ReadTests
     }
 
     [Fact]
+    public void Only_an_auto_shape_with_a_text_frame_has_a_text_row()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeFrameless(workspace.PathOf("deck.pptx"));
+
+        JsonObject[] shapes = Slides.Objects(Slides.Success(Slides.Run("slides", "read", deck, "--kind", "shape")));
+
+        Assert.Equal(
+            [("Label", true), ("Bare", false), ("Link", false)],
+            shapes.Select(shape => ((string?)shape["props"]!["name"], shape["props"]!.AsObject().ContainsKey("text"))));
+    }
+
+    [Fact]
     public void Reading_at_a_slide_gives_that_slide_and_its_shapes_only()
     {
         using var workspace = new Workspace();

@@ -53,19 +53,61 @@ internal static class Deck
         return IdOf(presentation, slideIndex, shapeName);
     }
 
-    /// <summary>A one-slide presentation whose only shape is a connector, which has no text frame.</summary>
-    public static string MakeWithConnector(string path)
+    /// <summary>
+    /// One slide with three shapes, all holding the word "frame" where they can: Label, an auto shape with
+    /// a text frame ("Has a frame"); Bare, an auto shape whose text body is removed; Link, a connector.
+    /// Only Label has a text frame.
+    /// </summary>
+    public static string MakeFrameless(string path)
     {
-        using var presentation = new Presentation();
-        while (presentation.Slides.Count > 0)
+        string draft = Make(path + ".draft" + Path.GetExtension(path), new SlideSpec("Only",
+            new BoxSpec("Label", 10, 10, 100, 50, "Has a frame"),
+            new BoxSpec("Bare", 10, 80, 100, 50, "frame to be removed")));
+        using (Presentation presentation = Open(draft))
         {
-            presentation.Slides.RemoveAt(0);
+            presentation.Slides[0].Shapes!.AddConnector(ShapeType.StraightConnector1, 10, 150, 100, 0).Name = "Link";
+            presentation.Save(path, SaveFormatOf(path));
         }
 
-        ISlide slide = presentation.Slides.AddEmptySlide(presentation.LayoutSlides[0]);
-        slide.Shapes!.AddConnector(ShapeType.StraightConnector1, 10, 10, 100, 0).Name = "Link";
-        presentation.Save(path, SaveFormatOf(path));
+        File.Delete(draft);
+        RemoveTextBody(path, "Bare");
         return path;
+    }
+
+    /// <summary>
+    /// Removes the text body of the named auto shape from the package, which leaves an auto shape without
+    /// a text frame; the engine's API cannot take a text frame away.
+    /// </summary>
+    public static void RemoveTextBody(string path, string shapeName)
+    {
+        XNamespace p = "http://schemas.openxmlformats.org/presentationml/2006/main";
+        using ZipArchive zip = ZipFile.Open(path, ZipArchiveMode.Update);
+        foreach (ZipArchiveEntry entry in zip.Entries.Where(entry => entry.FullName.StartsWith("ppt/slides/slide", StringComparison.Ordinal)).ToList())
+        {
+            XDocument slide;
+            using (Stream read = entry.Open())
+            {
+                slide = XDocument.Load(read);
+            }
+
+            XElement? body = slide.Descendants(p + "sp")
+                .SingleOrDefault(shape => (string?)shape.Element(p + "nvSpPr")?.Element(p + "cNvPr")?.Attribute("name") == shapeName)
+                ?.Element(p + "txBody");
+            if (body is null)
+            {
+                continue;
+            }
+
+            body.Remove();
+            using Stream write = entry.Open();
+            write.SetLength(0);
+            // The engine reads a part as text and refuses a byte order mark before the declaration.
+            using var writer = System.Xml.XmlWriter.Create(write, new System.Xml.XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false) });
+            slide.Save(writer);
+            return;
+        }
+
+        throw new ArgumentException($"no auto shape {shapeName} with a text body in {path}");
     }
 
     // Pictures resolve only after Presentation.Images has been touched once (sdk-survey, Slides trap 11).

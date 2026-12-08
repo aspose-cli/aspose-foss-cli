@@ -22,19 +22,21 @@ public class ErrorTests
         Assert.False(File.Exists(output));
     }
 
-    [Fact]
-    public void Setting_text_on_a_shape_without_a_text_frame_is_refused_when_the_operation_runs()
+    [Theory]
+    [InlineData("Link")]
+    [InlineData("Bare")]
+    public void Setting_text_on_a_shape_without_a_text_frame_is_refused_when_the_operation_runs(string shapeName)
     {
         using var workspace = new Workspace();
-        string deck = Deck.MakeWithConnector(workspace.PathOf("deck.pptx"));
+        string deck = Deck.MakeFrameless(workspace.PathOf("deck.pptx"));
         string output = workspace.PathOf("out.pptx");
-        int link = Deck.IdOf(deck, 0, "Link");
+        int id = Deck.IdOf(deck, 0, shapeName);
 
-        CliRun run = Slides.Run("slides", "edit", deck, "--ops", $$$"""{"ops": [{"set": "slide/1/shape/{{{link}}}", "props": {"text": "Label"}}]}""", "--out", output);
+        CliRun run = Slides.Run("slides", "edit", deck, "--ops", $$$"""{"ops": [{"set": "slide/1/shape/{{{id}}}", "props": {"text": "Label"}}]}""", "--out", output);
 
         JsonNode details = Slides.Failure(run, "OPS_INVALID", 4)["details"]!;
         Assert.Equal(0, (int)details["index"]!);
-        Assert.Equal($"slide/1/shape/{link}", (string?)details["at"]);
+        Assert.Equal($"slide/1/shape/{id}", (string?)details["at"]);
         Assert.Equal("text", (string?)details["requested"]);
         Assert.Equal(["height", "name", "width", "x", "y"], Slides.Strings(details["available"]).Order(StringComparer.Ordinal));
         Assert.False(File.Exists(output));
@@ -42,7 +44,7 @@ public class ErrorTests
 
     [Theory]
     [InlineData("""{"ops": [{"set": "slide/1", "props": {"color": "red"}}]}""", "color", new[] { "hidden", "name" })]
-    [InlineData("""{"ops": [{"add": "chart", "in": "slide/1"}]}""", "chart", new[] { "shape", "slide" })]
+    [InlineData("""{"ops": [{"add": "slide", "in": "presentation"}]}""", "slide", new[] { "shape" })]
     [InlineData("""{"ops": [{"do": "clone", "args": {}}]}""", "clone", new string[0])]
     public void An_unknown_row_add_or_action_is_refused_with_what_is_available(string ops, string requested, string[] available)
     {

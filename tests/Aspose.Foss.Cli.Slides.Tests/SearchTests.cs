@@ -34,6 +34,18 @@ public class SearchTests
     }
 
     [Fact]
+    public void Search_looks_only_in_shapes_with_a_text_frame()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeFrameless(workspace.PathOf("deck.pptx"));
+        int label = Deck.IdOf(deck, 0, "Label");
+
+        JsonObject result = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "frame"));
+
+        Assert.Equal([($"slide/1/shape/{label}", "text", "frame", 6)], Hits(result));
+    }
+
+    [Fact]
     public void A_search_window_ends_with_next_at_the_following_object_and_searching_from_it_continues()
     {
         using var workspace = new Workspace();

@@ -36,16 +36,16 @@ public class CreateTests
         using var workspace = new Workspace();
         string target = workspace.PathOf("new." + format);
 
+        // The engine's new presentation holds one slide; the contract does not say how many create makes.
         JsonObject result = Slides.Success(Slides.Run("slides", "create", "--out", target,
-            "--ops", """{"ops": [{"add": "slide", "in": "presentation", "props": {"name": "Added"}}]}"""));
+            "--ops", """{"ops": [{"set": "slide/1", "props": {"name": "Named"}}]}"""));
 
         Assert.Equal(format, (string?)result["format"]);
         Assert.Equal(contentType, Deck.MainContentType(target));
         using Presentation saved = Deck.Open(target);
-        int count = saved.Slides.Count;
-        Assert.Equal("Added", saved.Slides[count - 1].Name);
-        JsonObject added = Slides.Op(result, 0);
-        Assert.Equal($"slide/{count}", (string?)added["at"]);
-        Assert.Equal("Added", (string?)added["now"]!["name"]);
+        Assert.Equal("Named", saved.Slides[0].Name);
+        JsonObject named = Slides.Op(result, 0);
+        Assert.Equal("slide/1", (string?)named["at"]);
+        Assert.Equal("Named", (string?)named["now"]!["name"]);
     }
 }
