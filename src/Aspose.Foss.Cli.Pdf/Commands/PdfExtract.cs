@@ -66,7 +66,7 @@ internal static class PdfExtract
         foreach (FileSpecification attachment in document.EmbeddedFiles)
         {
             int number = items.Count + 1;
-            string file = $"attachment-{number}{Extension(attachment.UnicodeName ?? attachment.Name)}";
+            string file = $"attachment-{number}{Extension(attachment.GetFileName())}";
             using Stream contents = attachment.Contents
                 ?? throw new CliError(ErrorCode.ENGINE_ERROR, $"The engine gives no contents for attachment {number}.");
             using FileStream output = File.Create(Path.Combine(directory, file));

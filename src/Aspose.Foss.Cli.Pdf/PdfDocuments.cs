@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
 using Aspose.Pdf.Forms;
@@ -7,6 +8,8 @@ namespace Aspose.Foss.Cli.Pdf;
 internal static class PdfDocuments
 {
     public static DocumentAccess<Document> Access { get; } = new(PdfTable.Build, [PdfFormats.Pdf], Passwords: true, Open, Create, Save);
+
+    private static readonly ConditionalWeakTable<Document, object> SignedWhenOpened = [];
 
     public static string EngineVersion() => typeof(Document).Assembly.GetName().Version!.ToString(3);
 
@@ -26,6 +29,12 @@ internal static class PdfDocuments
     private static ILease<Document> Open(OpenRequest request)
     {
         Document document = Load(request.Path, request.Password);
+        int signed = document.Form.Fields.OfType<SignatureField>().Count(static field => field.Signature is not null);
+        if (signed > 0)
+        {
+            SignedWhenOpened.Add(document, signed);
+        }
+
         return new Lease(document, document.IsEncrypted);
     }
 
@@ -35,10 +44,10 @@ internal static class PdfDocuments
     private static void Save(Document document, SaveRequest request)
     {
         // The engine writes the whole file anew, so a signature over the bytes as they were cannot verify in the output.
-        int signed = document.Form.Fields.OfType<SignatureField>().Count(static field => field.Signature is not null);
-        if (signed > 0)
+        // The count is the opened document's: an operation may have taken the signed fields away since.
+        if (SignedWhenOpened.TryGetValue(document, out object? count) && count is int signed)
         {
-            request.Warn(new Warning("SIGNATURES_INVALIDATED", $"The document holds {signed} signature(s). The engine rewrites the whole file on save, so they do not verify in the output."));
+            request.Warn(new Warning("SIGNATURES_INVALIDATED", $"The document held {signed} signature(s). The engine rewrites the whole file on save, so they do not verify in the output."));
         }
 
         document.Save(request.Path, SaveFormat.Pdf);
