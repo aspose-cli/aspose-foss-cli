@@ -25,6 +25,14 @@ public class SearchTests
     }
 
     [Fact]
+    public void A_conditional_row_is_searched_only_on_objects_that_meet_its_condition()
+    {
+        Hit hit = Assert.Single(Search("bright").Items);
+
+        Assert.Equal(("page/2/shape/star", "label"), (hit.At, hit.Row));
+    }
+
+    [Fact]
     public void A_row_with_its_own_search_reports_the_engine_s_match_and_rectangle()
     {
         Hit page = Assert.Single(Search("world").Items);

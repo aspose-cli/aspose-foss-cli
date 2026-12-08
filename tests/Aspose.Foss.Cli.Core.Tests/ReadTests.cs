@@ -34,6 +34,15 @@ public class ReadTests
     }
 
     [Fact]
+    public void A_conditional_row_is_read_only_on_objects_that_meet_its_condition()
+    {
+        Dictionary<string, Item> items = Read().Items.ToDictionary(i => i.At);
+
+        Assert.Equal("bright sky", items["page/2/shape/star"].Props.Text("label"));
+        Assert.False(items["page/1/shape/logo"].Props.ContainsKey("label"));
+    }
+
+    [Fact]
     public void Kind_keeps_only_the_named_kinds()
     {
         Assert.Equal(

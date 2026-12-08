@@ -84,13 +84,16 @@ public class DescribeTests
     };
 
     [Fact]
+    public void A_number_is_written_as_a_JSON_number()
+    {
+        Assert.True(JsonNode.DeepEquals(new JsonObject { ["type"] = "number" }, ValueKinds.Number.Schema));
+    }
+
+    [Fact]
     public void The_description_states_every_kind_row_add_action_and_argument_in_the_contract_s_shape()
     {
         JsonObject actual = Table.Describe(ToyTable.Build());
 
-        JsonArray kinds = actual["kinds"]!.AsArray();
-        // Whether the root counts as listed is not settled; everything else about it is.
-        kinds.Single(k => k!["name"]!.GetValue<string>() == "document")!.AsObject().Remove("listed");
         JsonObject passwordVariable = actual["actions"]!.AsArray()
             .Single(a => a!["name"]!.GetValue<string>() == "append")!["args"]!.AsArray()
             .Single(a => a!["name"]!.GetValue<string>() == "sourcePassword")!.AsObject();
@@ -106,13 +109,15 @@ public class DescribeTests
             ["kinds"] = new JsonArray(
                 Kind("document", "The toy document.", "document", new JsonArray(
                     Row("title", "The title.", text, set: true, searched: true),
-                    Row("version", "The format version.", integer))),
+                    Row("version", "The format version.", integer)), listed: true),
                 Kind("page", "A page.", "page/<ordinal>", new JsonArray(
                     Row("width", "The width.", integer, set: true),
+                    Row("margin", "The margin.", ValueKinds.Number, set: true),
                     Row("text", "The body text.", text, set: true, searched: true)), listed: true, delete: true, move: true),
                 Kind("shape", "A shape on a page.", "page/<ordinal>/shape/<name>", new JsonArray(
                     Row("name", "The name.", text),
                     Row("x", "The left edge.", integer, set: true),
+                    Row("label", "The label of a framed shape.", text, set: true, searched: true),
                     Row("caption", "The caption of a text shape.", text, set: true, searched: true, only: nameof(TextShape)),
                     Row("uri", "The source of an image shape.", text, set: true, only: nameof(ImageShape))), listed: true, delete: true),
                 Kind("notes", "The notes of a page.", "page/<ordinal>/notes", new JsonArray(
@@ -120,7 +125,8 @@ public class DescribeTests
                 Kind("cell", "A cell, reached by its reference only.", "cell/<ref>", new JsonArray(
                     Row("value", "The value.", text, set: true, searched: true)))),
             ["adds"] = new JsonArray(
-                Add("page", "Appends a page.", "document", "page", Value("width", "The width.", integer)),
+                Add("page", "Appends a page.", "document", "page",
+                    Value("width", "The width.", integer), Value("margin", "The margin.", ValueKinds.Number, required: false)),
                 Add("shape", "Adds a shape; with a caption it is a text shape.", "page", "shape",
                     Value("name", "The name.", text), Value("caption", "The caption.", text, required: false)),
                 Add("image", "Adds an image shape.", "page", "shape",

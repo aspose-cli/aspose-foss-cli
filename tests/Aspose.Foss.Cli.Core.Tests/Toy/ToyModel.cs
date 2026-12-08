@@ -25,6 +25,8 @@ public sealed class Page
 
     public string Text { get; set; } = "";
 
+    public double Margin { get; set; }
+
     public List<Shape> Shapes { get; set; } = [];
 
     public Notes? Notes { get; set; }
@@ -39,6 +41,10 @@ public class Shape
     public string Name { get; set; } = "";
 
     public int X { get; set; }
+
+    public bool Framed { get; set; }
+
+    public string Label { get; set; } = "";
 }
 
 public sealed class TextShape : Shape
@@ -89,6 +95,7 @@ public static class ToyTable
 
         ObjectKind<Page> page = new("page", "A page.");
         page.Add(new Row<Page, int>("width", "The width.", ValueKinds.Integer, p => p.Width) { Set = (p, v) => p.Width = v });
+        page.Add(new Row<Page, double>("margin", "The margin.", ValueKinds.Number, p => p.Margin) { Set = (p, v) => p.Margin = v });
         page.Add(new Row<Page, string>("text", "The body text.", ValueKinds.Text, p => p.Text)
         {
             Set = (p, v) => p.Text = v,
@@ -98,6 +105,12 @@ public static class ToyTable
         ObjectKind<Shape> shape = new("shape", "A shape on a page.");
         shape.Add(new Row<Shape, string>("name", "The name.", ValueKinds.Text, s => s.Name));
         shape.Add(new Row<Shape, int>("x", "The left edge.", ValueKinds.Integer, s => s.X) { Set = (s, v) => s.X = v });
+        shape.Add(new Row<Shape, string>("label", "The label of a framed shape.", ValueKinds.Text, s => s.Label)
+        {
+            Set = (s, v) => s.Label = v,
+            Searchable = true,
+            When = s => s.Framed,
+        });
         shape.Add(new Row<TextShape, string>("caption", "The caption of a text shape.", ValueKinds.Text, s => s.Caption)
         {
             Set = (s, v) => s.Caption = v,
@@ -136,12 +149,14 @@ public static class ToyTable
                     d.Pages.Insert(to, p);
                 },
             },
-            new Adder<ToyDoc, Page>("page", "Appends a page.", [Argument.Value("width", "The width.", ValueKinds.Integer)], (d, args) =>
-            {
-                Page added = new() { Width = args.Get<int>("width") };
-                d.Pages.Add(added);
-                return added;
-            }));
+            new Adder<ToyDoc, Page>("page", "Appends a page.",
+                [Argument.Value("width", "The width.", ValueKinds.Integer), Argument.Value("margin", "The margin.", ValueKinds.Number, required: false)],
+                (d, args) =>
+                {
+                    Page added = new() { Width = args.Get<int>("width"), Margin = args.Has("margin") ? args.Get<double>("margin") : 0 };
+                    d.Pages.Add(added);
+                    return added;
+                }));
 
         table.Place(page, shape,
             new Locator<Page, Shape>(
@@ -247,10 +262,10 @@ public static class ToyTable
             {
                 Width = 100,
                 Text = "Hello world",
-                Shapes = [new Shape { Name = "logo", X = 1 }, new TextShape { Name = ShapeNameWithSlashes, X = 2, Caption = "hello caption" }],
+                Shapes = [new Shape { Name = "logo", X = 1, Label = "bright logo" }, new TextShape { Name = ShapeNameWithSlashes, X = 2, Caption = "hello caption" }],
                 Notes = new Notes { Text = "speaker hello" },
             },
-            new Page { Width = 200, Text = "second", Shapes = [new Shape { Name = "star", X = 3 }] },
+            new Page { Width = 200, Text = "second", Shapes = [new Shape { Name = "star", X = 3, Framed = true, Label = "bright sky" }] },
             new Page { Width = 300, Text = "third" },
         ],
         Cells = new() { ["B2"] = new Cell { Value = "hello cell" } },

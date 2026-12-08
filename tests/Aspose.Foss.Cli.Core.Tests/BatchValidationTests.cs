@@ -90,6 +90,17 @@ public class BatchValidationTests
         Assert.Equal(ErrorCode.OPS_INVALID, error.Code);
     }
 
+    [Theory]
+    [InlineData("""{"set": "page/1", "props": {"margin": null}}""")]
+    [InlineData("""{"add": "page", "in": "document", "args": {"width": 1, "margin": null}}""")]
+    public void A_null_is_no_number(string op)
+    {
+        CliError error = Parse(op);
+
+        Assert.Equal(ErrorCode.OPS_INVALID, error.Code);
+        Assert.Equal(1, error.Details!["index"]!.GetValue<int>());
+    }
+
     [Fact]
     public void An_operation_of_no_known_shape_refuses_the_batch()
     {

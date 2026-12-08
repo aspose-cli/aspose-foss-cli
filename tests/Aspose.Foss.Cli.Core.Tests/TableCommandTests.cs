@@ -217,6 +217,7 @@ public sealed class TableCommandTests : IDisposable
     [Theory]
     [InlineData("""{"delete": "page/9"}""", ErrorCode.ADDRESS_NOT_FOUND)]
     [InlineData("""{"set": "page/3/shape/pic", "props": {"caption": "x"}}""", ErrorCode.OPS_INVALID)]
+    [InlineData("""{"set": "page/1/shape/logo", "props": {"label": "x"}}""", ErrorCode.OPS_INVALID)]
     public void A_failing_operation_saves_nothing(string last, ErrorCode code)
     {
         ToyDoc doc = ToyTable.Sample();

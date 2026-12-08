@@ -77,6 +77,38 @@ public class OperationTests
     }
 
     [Fact]
+    public void A_conditional_row_set_on_an_object_that_does_not_meet_its_condition_is_refused_when_the_operation_runs()
+    {
+        CliError error = Batches.Refusal(ToyTable.Sample(),
+            """{"ops": [{"set": "page/1", "props": {"width": 1}}, {"set": "page/1/shape/logo", "props": {"label": "x"}}]}""");
+
+        Assert.Equal(ErrorCode.OPS_INVALID, error.Code);
+        Assert.Equal(1, error.Details!["index"]!.GetValue<int>());
+        Assert.Equal("page/1/shape/logo", error.Details["at"]!.GetValue<string>());
+        Assert.Equal("label", error.Details["requested"]!.GetValue<string>());
+        Assert.Equal(["name", "x"], error.Details["available"].Strings().Order());
+    }
+
+    [Fact]
+    public void A_conditional_row_is_set_and_read_back_on_an_object_that_meets_its_condition()
+    {
+        ToyDoc doc = ToyTable.Sample();
+
+        OpReport report = Assert.Single(Batches.Edit(doc, """{"ops": [{"set": "page/2/shape/star", "props": {"label": "dim star"}}]}"""));
+
+        Assert.Equal("dim star", doc.Pages[1].Shapes[0].Label);
+        Assert.Equal("dim star", report.Now.Text("label"));
+    }
+
+    [Fact]
+    public void The_read_back_leaves_out_a_conditional_row_the_object_does_not_have()
+    {
+        OpReport report = Assert.Single(Batches.Edit(ToyTable.Sample(), """{"ops": [{"set": "page/1/shape/logo", "props": {"x": 5}}]}"""));
+
+        Assert.Equal(["name", "x"], report.Now!.Select(p => p.Key).Order());
+    }
+
+    [Fact]
     public void Delete_removes_the_object_and_reports_the_address_it_had()
     {
         ToyDoc doc = ToyTable.Sample();
