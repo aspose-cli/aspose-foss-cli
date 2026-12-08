@@ -13,8 +13,9 @@ namespace Aspose.Foss.Cli.Host;
 ///   atomically when the target exists; the staged name goes away with the stage.
 ///   Where hard links are missing too, the file is not published.
 /// - A directory where renameat2 is missing: mkdir takes the name, failing when it is taken, and the
-///   stage is then renamed onto the empty directory this invocation just made. Nobody else's directory
-///   is ever replaced; a process that dies between the two steps leaves that empty directory behind.
+///   stage is then renamed onto the empty directory this invocation just made. Invocations of the CLI
+///   never overwrite each other this way, as long as no other process swaps the target in between; the
+///   empty directory is visible for a moment, and stays when the process dies between the two steps.
 /// </summary>
 internal static class NoReplaceRename
 {
