@@ -36,7 +36,7 @@ public static class TableCommands
             Window<Item> window = Table.Read(access.Table(), lease.Document, Optional<string>(call, "at"),
                 call.Args.All<string>("kind"), Optional<string>(call, "from"), call.Args.Get<int>("limit"));
             return new ReadResult(lease.Format.Id, lease.Encrypted, window.Items, window.Next);
-        });
+        }) { Documents = Ops(access) };
 
     public static CommandSpec Search<T>(DocumentAccess<T> access) => new CommandSpec<SearchResult>(
         "search",
@@ -50,7 +50,7 @@ public static class TableCommands
             Window<Hit> window = Table.Search(access.Table(), lease.Document, Optional<string>(call, "at"),
                 query, Optional<string>(call, "from"), call.Args.Get<int>("limit"));
             return new SearchResult(lease.Format.Id, lease.Encrypted, window.Items, window.Next);
-        });
+        }) { Documents = Ops(access) };
 
     /// <summary>Needs <see cref="DocumentAccess{T}.Create"/> and <see cref="DocumentAccess{T}.Save"/>.</summary>
     public static CommandSpec Create<T>(DocumentAccess<T> access) => new CommandSpec<EditResult>(
