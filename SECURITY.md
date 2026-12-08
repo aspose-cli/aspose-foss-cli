@@ -33,9 +33,8 @@ After each boundary come the tests that check it: a project under `tests/`, with
     refused unless `--overwrite` is given. An output directory is first made empty and then replaced
     by the finished one: runs of the CLI do not overwrite each other, but another process that swaps
     it in between is not noticed, and a run killed in between leaves it empty.
-  - A run that is killed can leave its `.aspose-foss-*` directory, with document content in it. When
-    another process holds that directory open, the command reports `INTERNAL_ERROR` even if the
-    output is already in place.
+  - A run that is killed, or one whose `.aspose-foss-*` directory another process holds open, can leave
+    that directory behind, with document content in it.
   - `skill install --overwrite` replaces its files one by one; after a failure those already replaced
     stay (`Host.Tests/SkillInstallTests`).
 - **Names of written files** never come from a document, only the extension of an extracted PDF
@@ -59,9 +58,8 @@ After each boundary come the tests that check it: a project under `tests/`, with
   Rendered pages, extracted files and other conversions of an encrypted PDF are not encrypted, nor are
   its pages once inserted into an unencrypted document.
   Tests: `Pdf.Tests/ConvertTests.Only_pdf_keeps_the_password_of_an_encrypted_input`.
-- **Signatures do not survive a rewrite.** `pdf edit` invalidates them and warns with
-  `SIGNATURES_INVALIDATED`; `merge`, `split` and `convert` invalidate or drop them without a warning.
-  `sign` keeps the earlier ones. `valid` means that the signed bytes are intact, not that the signer
+- **Signatures do not survive a rewrite.** `pdf edit`, `merge`, `split` and `convert --to pdf` write the
+  file anew and warn with `SIGNATURES_INVALIDATED`. `sign` keeps the earlier ones. `valid` means that the signed bytes are intact, not that the signer
   is trusted or the certificate not revoked. Tests: `Pdf.Tests/SignTests`.
 - **There is no sandbox.** The engines parse untrusted files in this process, with your rights.
 - **There is one resource limit.** An input over 512 MB is refused (`Host.Tests/InputTests`). Time,
