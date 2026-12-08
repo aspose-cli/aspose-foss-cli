@@ -125,19 +125,22 @@ internal static class Samples
     /// <summary>
     /// One page with text and a form that is XFA only: no AcroForm field, no widget, one XFA field
     /// form1.page1.name holding "Ann" in its data (built as the engine's own XfaDataBindingTests do).
+    /// <paramref name="variant"/>: "packets" stores the XFA as an array of packets, "one stream" as one
+    /// XDP document, "unnamed field" gives the field no name, "no field" leaves the template without one.
     /// </summary>
-    public static string XfaOnly(string path)
+    public static string XfaOnly(string path, string variant = "packets")
     {
-        const string Template = "<template xmlns=\"http://www.xfa.org/schema/xfa-template/3.3/\"><subform name=\"form1\"><subform name=\"page1\"><field name=\"name\"/></subform></subform></template>";
+        string field = variant switch { "unnamed field" => "<field/>", "no field" => "", _ => "<field name=\"name\"/>" };
+        string template = $"<template xmlns=\"http://www.xfa.org/schema/xfa-template/3.3/\"><subform name=\"form1\"><subform name=\"page1\">{field}</subform></subform></template>";
         const string Datasets = "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data><form1><page1><name>Ann</name></page1></form1></xfa:data></xfa:datasets>";
-        return new RawPdf()
+        var pdf = new RawPdf()
             .Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>")
             .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {Font} >> /Contents 4 0 R >>")
-            .Stream(4, "", "BT /F1 12 Tf 72 700 Td (XFA page) Tj ET")
-            .Object(5, "<< /Fields [] /XFA [(template) 6 0 R (datasets) 7 0 R] >>")
-            .Stream(6, "", Template)
-            .Stream(7, "", Datasets)
+            .Stream(4, "", "BT /F1 12 Tf 72 700 Td (XFA page) Tj ET");
+        return (variant == "one stream"
+                ? pdf.Object(5, "<< /Fields [] /XFA 6 0 R >>").Stream(6, "", $"<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\">{template}{Datasets}</xdp:xdp>")
+                : pdf.Object(5, "<< /Fields [] /XFA [(template) 6 0 R (datasets) 7 0 R] >>").Stream(6, "", template).Stream(7, "", Datasets))
             .Save(path);
     }
 
