@@ -66,6 +66,9 @@ public static class Toy
             ],
             OutputKind.File, Convert),
         new CommandSpec<Done>("fail", "Writes into its stage, then throws.", [], OutputKind.File, Fail),
+        new CommandSpec<Done>("hold", "Writes into its stage and keeps the stage from being removed until the test calls Release.",
+            [new("then", "What happens next, when anything does: it fails, or a rival invocation creates the target.", ParameterKind.Choice) { Choices = ["fail", "rival"] }],
+            OutputKind.File, Hold),
         new CommandSpec<Done>("fail-op", "Writes into its stage, then fails at operation 2 of a batch.",
             [new("cause", "What the engine threw: plain, or corrupt (which the product names).", ParameterKind.Choice) { Required = true, Choices = ["plain", "corrupt"] }],
             OutputKind.File, FailOperation),
@@ -201,6 +204,50 @@ public static class Toy
     {
         File.WriteAllText(Path.Combine(call.Stage!, call.FileName!), "partial");
         throw new InvalidOperationException("The toy failed after staging.");
+    }
+
+    private static FileStream? held;
+
+    private static Done Hold(Call call)
+    {
+        File.WriteAllText(Path.Combine(call.Stage!, call.FileName!), RaceStaged);
+        string directory = Directory.CreateDirectory(Path.Combine(call.Stage!, "held")).FullName;
+        held = File.Open(Path.Combine(directory, "open.bin"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        if (!OperatingSystem.IsWindows())
+        {
+            // Only Windows keeps an open file from being removed; elsewhere a directory that may not be written does.
+            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
+
+        string? then = call.Args.Has("then") ? call.Args.Get<string>("then") : null;
+        if (then == "fail")
+        {
+            throw new CliError(ErrorCode.ADDRESS_NOT_FOUND, "The toy failed while its stage was held.");
+        }
+
+        if (then == "rival")
+        {
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(call.Stage!)!, call.FileName!), RaceRival);
+        }
+
+        return new Done();
+    }
+
+    /// <summary>Lets go of the stage that "hold" left, so that the test can remove it.</summary>
+    public static void Release()
+    {
+        if (held is null)
+        {
+            return;
+        }
+
+        held.Dispose();
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(Path.GetDirectoryName(held.Name)!, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        held = null;
     }
 
     private static Done FailOperation(Call call)

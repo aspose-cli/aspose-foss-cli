@@ -344,4 +344,43 @@ public class OutputTests
 
         Assert.Empty(Expect.Stages(workspace.Root));
     }
+
+    [Fact]
+    public void A_command_that_succeeded_still_succeeds_when_its_stage_cannot_be_removed()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.PathOf("out.txt");
+        try
+        {
+            CliRun run = Toy.Run("toy", "hold", "--out", target);
+
+            Assert.Single(Expect.Stages(workspace.Root));
+            Assert.Equal(target, (string?)Expect.Success(run)["output"]!["path"]);
+            Assert.Empty(run.Stderr);
+            Assert.Equal(Toy.RaceStaged, File.ReadAllText(target));
+        }
+        finally
+        {
+            Toy.Release();
+        }
+    }
+
+    [Theory]
+    [InlineData("fail", "ADDRESS_NOT_FOUND", 4)]
+    [InlineData("rival", "OUTPUT_EXISTS", 5)]
+    public void A_command_that_failed_still_reports_its_own_error_when_its_stage_cannot_be_removed(string then, string code, int exitCode)
+    {
+        using var workspace = new Workspace();
+        try
+        {
+            CliRun run = Toy.Run("toy", "hold", "--then", then, "--out", workspace.PathOf("out.txt"));
+
+            Assert.Single(Expect.Stages(workspace.Root));
+            Expect.Failure(run, code, exitCode);
+        }
+        finally
+        {
+            Toy.Release();
+        }
+    }
 }
