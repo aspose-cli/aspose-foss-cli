@@ -1,0 +1,56 @@
+using System.Text.Json.Nodes;
+using Aspose.Foss.Cli.TestKit;
+
+namespace Aspose.Foss.Cli.Slides.Tests;
+
+public class SearchTests
+{
+    [Fact]
+    public void Search_finds_the_pattern_in_shape_text_with_its_row_and_offset()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
+        int title = Deck.IdOf(deck, 0, "Title");
+        int body = Deck.IdOf(deck, 1, "Body");
+
+        JsonObject result = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "world"));
+
+        Assert.Equal(
+            [($"slide/1/shape/{title}", "text", "world", 6), ($"slide/2/shape/{body}", "text", "world", 0)],
+            Hits(result));
+        Assert.False(result.ContainsKey("next"));
+    }
+
+    [Fact]
+    public void A_pattern_found_nowhere_gives_no_hits_and_no_next()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
+
+        JsonObject result = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "absent"));
+
+        Assert.Empty(result["hits"]!.AsArray());
+        Assert.False(result.ContainsKey("next"));
+    }
+
+    [Fact]
+    public void A_search_window_ends_with_next_at_the_following_object_and_searching_from_it_continues()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
+        int title = Deck.IdOf(deck, 0, "Title");
+        int plain = Deck.IdOf(deck, 0, "Plain");
+        int body = Deck.IdOf(deck, 1, "Body");
+
+        JsonObject first = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "world", "--limit", "1"));
+        JsonObject rest = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "world", "--from", (string)first["next"]!));
+
+        Assert.Equal([($"slide/1/shape/{title}", "text", "world", 6)], Hits(first));
+        Assert.Equal($"slide/1/shape/{plain}", (string?)first["next"]);
+        Assert.Equal([($"slide/2/shape/{body}", "text", "world", 0)], Hits(rest));
+        Assert.False(rest.ContainsKey("next"));
+    }
+
+    private static (string?, string?, string?, int)[] Hits(JsonObject result) =>
+        [.. result["hits"]!.AsArray().Select(hit => ((string?)hit!["at"], (string?)hit["row"], (string?)hit["text"], (int)hit["offset"]!))];
+}
