@@ -10,15 +10,19 @@ namespace Aspose.Foss.Cli.Host;
 /// - Windows: the system's move without replace is atomic already.
 /// - Linux: renameat2 with RENAME_NOREPLACE, for a file and a directory.
 /// - A file where that is missing (v9fs under WSL's /mnt, any other Unix): a hard link, which fails
-///   atomically when the target exists; the staged name goes away with the stage. Where hard links are
-///   missing too, the file is not published: this file system cannot publish without replacing.
-/// - A directory where renameat2 is missing: the system's rename. It never replaces a non-empty
-///   directory that appeared meanwhile; an empty one it does replace, which loses nothing.
+///   atomically when the target exists; the staged name goes away with the stage.
+///   Where hard links are missing too, the file is not published.
+/// - A directory where renameat2 is missing: mkdir takes the name, failing when it is taken, and the
+///   stage is then renamed onto the empty directory this invocation just made. Nobody else's directory
+///   is ever replaced; a process that dies between the two steps leaves that empty directory behind.
 /// </summary>
 internal static class NoReplaceRename
 {
     private const int AtFdCwd = -100;
     private const uint RenameNoReplace = 1;
+
+    // The process's umask still applies, as to any directory it makes.
+    private const uint AllPermissions = 0x1FF;
 
     private const int EPERM = 1;
     private const int EEXIST = 17;
@@ -29,6 +33,12 @@ internal static class NoReplaceRename
     /// <summary>Throws an <see cref="IOException"/> when the target exists or the rename fails.</summary>
     public static void Move(string source, string target, bool directory)
     {
+        if (OperatingSystem.IsWindows())
+        {
+            MoveOnWindows(source, target, directory);
+            return;
+        }
+
         if (OperatingSystem.IsLinux() && Renamed(source, target))
         {
             return;
@@ -36,17 +46,37 @@ internal static class NoReplaceRename
 
         if (directory)
         {
-            Directory.Move(source, target);
-            return;
-        }
-
-        if (OperatingSystem.IsWindows())
-        {
-            File.Move(source, target, overwrite: false);
+            RenameOntoOwnDirectory(source, target);
             return;
         }
 
         Link(source, target);
+    }
+
+    private static void RenameOntoOwnDirectory(string source, string target)
+    {
+        if (mkdir(target, AllPermissions) != 0)
+        {
+            throw Failure(Marshal.GetLastPInvokeError(), target);
+        }
+
+        if (rename(source, target) != 0)
+        {
+            int errno = Marshal.GetLastPInvokeError();
+            Directory.Delete(target);
+            throw Failure(errno, target);
+        }
+    }
+
+    private static void MoveOnWindows(string source, string target, bool directory)
+    {
+        if (directory)
+        {
+            Directory.Move(source, target);
+            return;
+        }
+
+        File.Move(source, target, overwrite: false);
     }
 
     // False when the kernel or the file system lacks the call.
@@ -71,13 +101,14 @@ internal static class NoReplaceRename
         int errno = Marshal.GetLastPInvokeError();
         if (errno is EPERM or ENOSYS or ENOTSUP)
         {
-            throw new CliError(ErrorCode.OUTPUT_UNWRITABLE,
-                $"This file system cannot publish {target} without possibly replacing a file written meanwhile; --overwrite allows the replacement.",
-                new JsonObject { ["path"] = target, ["os"] = Marshal.GetPInvokeErrorMessage(errno) });
+            throw Unsupported($"This file system cannot publish {target} without possibly replacing a file written meanwhile; --overwrite allows the replacement.", target, errno);
         }
 
         throw Failure(errno, target);
     }
+
+    private static CliError Unsupported(string message, string target, int errno) =>
+        new(ErrorCode.OUTPUT_UNWRITABLE, message, new JsonObject { ["path"] = target, ["os"] = Marshal.GetPInvokeErrorMessage(errno) });
 
     private static IOException Failure(int errno, string target) =>
         new(errno == EEXIST ? $"'{target}' already exists." : Marshal.GetPInvokeErrorMessage(errno), errno);
@@ -89,6 +120,14 @@ internal static class NoReplaceRename
         int newdirfd,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string newpath,
         uint flags);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int mkdir([MarshalAs(UnmanagedType.LPUTF8Str)] string path, uint mode);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int rename(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string oldpath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string newpath);
 
     [DllImport("libc", SetLastError = true)]
     private static extern int link(
