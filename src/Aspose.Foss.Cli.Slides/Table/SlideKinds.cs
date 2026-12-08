@@ -39,24 +39,8 @@ internal static class SlideKinds
         (p, key) => SlidesValues.At(p.Slides.ToList(), key[0]))
     {
         List = p => p.Slides,
-        Delete = Delete,
+        Delete = SectionKinds.RemoveSlide,
     };
-
-    // The engine keeps sections right through a slide's removal only when it has read them first, and even then
-    // not when the slide starts a later section or is the first section's only slide.
-    private static void Delete(Presentation p, ISlide slide)
-    {
-        List<ISection> sections = [.. p.Sections];
-        int starts = sections.FindIndex(section => ReferenceEquals(section.StartedFromSlide, slide));
-        if (starts > 0 || starts == 0 && sections[0].GetSlidesListOfSection().Count == 1)
-        {
-            throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                $"slide/{SlidesValues.Key(p.Slides.IndexOf(slide))} starts section/{SlidesValues.Key(starts)}, and the engine would give the wrong slides to the sections after it; " +
-                "delete the section first (its slides join the section before), then the slide");
-        }
-
-        p.Slides.Remove(slide);
-    }
 
     private static Row<Presentation, string> Property(string name, string help, Func<IDocumentProperties, string> get, Action<IDocumentProperties, string> set) =>
         new(name, help, ValueKinds.Text, p => get(p.DocumentProperties)) { Set = (p, v) => set(p.DocumentProperties, v) };
