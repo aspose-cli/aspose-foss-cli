@@ -166,29 +166,6 @@ public class FormTests
     }
 
     [Fact]
-    public void A_field_a_redaction_removed_is_ADDRESS_NOT_FOUND_later_in_the_batch_and_nothing_is_written()
-    {
-        using var workspace = new Workspace();
-        string input = Samples.Fields(workspace.PathOf("in.pdf"));
-        string output = workspace.PathOf("out.pdf");
-        const string Redact = """{"do": "redact_area", "args": {"page": "page/1", "rect": "70 698 274 722"}}""";
-
-        JsonObject error = Cli.Failure(
-            Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{{{Redact}}}, {"set": "field/name", "props": {"value": "Bo"}}]}""", "--out", output),
-            "ADDRESS_NOT_FOUND",
-            4);
-        Assert.Equal((1, "field/name"), ((int)error["details"]!["index"]!, (string?)error["details"]!["at"]));
-        Assert.False(File.Exists(output));
-
-        JsonObject[] reports = Cli.Objects(Edit(input, output, $$$"""
-            {"ops": [{{{Redact}}}, {"set": "field/parent.child", "props": {"value": "Inner"}}, {"set": "field/loose", "props": {"value": "Floating"}}]}
-            """)["ops"]);
-
-        Assert.Equal(("Inner", "Floating"), ((string?)reports[1]["now"]!["value"], (string?)reports[2]["now"]!["value"]));
-        Assert.DoesNotContain("name", Engine.FieldNames(output));
-    }
-
-    [Fact]
     public void Flatten_field_on_a_field_with_no_control_at_all_is_FEATURE_UNSUPPORTED_and_flatten_form_removes_it()
     {
         using var workspace = new Workspace();
@@ -233,22 +210,6 @@ public class FormTests
             6);
 
         Assert.False(File.Exists(output));
-    }
-
-    [Fact]
-    public void Redacting_over_a_field_removes_it_and_reports_an_earlier_set_of_it_as_deleted()
-    {
-        using var workspace = new Workspace();
-        string input = Engine.Rich(workspace.PathOf("in.pdf"));
-        string output = workspace.PathOf("out.pdf");
-
-        JsonObject[] reports = Cli.Objects(Edit(input, output, """
-            {"ops": [{"set": "field/name", "props": {"value": "Bo"}}, {"do": "redact_area", "args": {"page": "page/1", "rect": "70 498 274 522"}}]}
-            """)["ops"]);
-
-        Assert.Equal("field/name", (string?)reports[0]["at"]);
-        Assert.False(reports[0].ContainsKey("now"));
-        Assert.Equal(["agree", "color"], Engine.FieldNames(output));
     }
 
     [Fact]

@@ -45,38 +45,58 @@ public class RedactTests
     }
 
     [Theory]
-    [InlineData("70 698 274 722", "second")]
-    [InlineData("70 498 174 522", "right")]
-    public void A_redaction_that_would_remove_a_field_beyond_its_area_is_FEATURE_UNSUPPORTED_naming_it(string rect, string other)
+    [InlineData("under")]
+    [InlineData("other page")]
+    [InlineData("nested")]
+    [InlineData("unnamed")]
+    [InlineData("bare")]
+    [InlineData("orphan")]
+    public void A_document_with_any_form_field_or_widget_is_not_redacted_and_is_told_to_flatten_first(string form)
     {
         using var workspace = new Workspace();
-        string input = Samples.RedactionTraps(workspace.PathOf("in.pdf"));
+        string input = Samples.OneFormConstruct(workspace.PathOf("in.pdf"), form);
         string output = workspace.PathOf("out.pdf");
 
         JsonObject error = Cli.Failure(
-            Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "{{{rect}}}"}}]}""", "--out", output),
+            Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "60 690 300 730"}}]}""", "--out", output),
             "FEATURE_UNSUPPORTED",
             6);
 
-        Assert.Contains(other, (string?)error["message"]);
+        Assert.Contains("flatten_form", (string?)error["message"]);
         Assert.False(File.Exists(output));
     }
 
     [Fact]
-    public void A_redaction_over_a_field_alone_removes_only_it_and_leaves_fields_and_annotations_elsewhere()
+    public void Flattening_then_redacting_in_one_batch_removes_a_filled_value_from_the_file()
     {
         using var workspace = new Workspace();
-        string input = Samples.RedactionTraps(workspace.PathOf("in.pdf"));
+        string input = Engine.Rich(workspace.PathOf("in.pdf"));
+        string flat = workspace.PathOf("flat.pdf");
+        string output = workspace.PathOf("out.pdf");
+        const string Fill = """{"set": "field/name", "props": {"value": "Zed Secret"}}, {"do": "flatten_form"}""";
+        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{{{Fill}}}]}""", "--out", flat));
+        Assert.NotEmpty(Cli.Objects(Cli.Success(Cli.Run("pdf", "search", flat, "--pattern", "Zed Secret"))["hits"]));
+
+        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", $$$"""
+            {"ops": [{{{Fill}}}, {"do": "redact_area", "args": {"page": "page/1", "rect": "70 498 274 522"}}]}
+            """, "--out", output));
+
+        Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "search", output, "--pattern", "Zed"))["hits"]));
+        Assert.False(Holds(output, "Zed Secret"), "a stream of the saved file still holds the redacted value");
+        Assert.Contains("Alpha page", Engine.PageTexts(output)[0]);
+    }
+
+    [Fact]
+    public void A_redaction_removes_the_annotations_under_it_on_its_page_only()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.NotesAndLinks(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject[] reports = Cli.Objects(Cli.Success(Cli.Run("pdf", "edit", input, "--ops", """
-            {"ops": [{"set": "field/alone", "props": {"value": "Gone"}}, {"do": "redact_area", "args": {"page": "page/1", "rect": "70 298 274 322"}}]}
-            """, "--out", output))["ops"]);
+        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "70 298 274 322"}}]}""", "--out", output));
 
-        Assert.Equal("field/alone", (string?)reports[0]["at"]);
-        Assert.False(reports[0].ContainsKey("now"));
-        Assert.Equal(["first", "pair.left", "pair.right", "second"], Engine.FieldNames(output).Order(StringComparer.Ordinal));
         using Document saved = Engine.Open(output);
+        Assert.DoesNotContain(saved.Pages[1].Annotations, annotation => annotation is TextAnnotation);
         Assert.Contains(saved.Pages[1].Annotations, annotation => annotation is LinkAnnotation);
         Assert.Contains(saved.Pages[2].Annotations, annotation => annotation is TextAnnotation { Contents: "Note two" });
         Assert.Contains(saved.Pages[2].Annotations, annotation => annotation is LinkAnnotation);

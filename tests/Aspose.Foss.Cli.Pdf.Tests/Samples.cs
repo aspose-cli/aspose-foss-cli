@@ -89,30 +89,53 @@ internal static class Samples
         .Object(20, "<< /FT /Tx /T (bare) /V (Initial) >>")        .Save(path);
 
     /// <summary>
-    /// Two pages of fields laid out to catch a redaction that reaches too far: "first" on page 1 and
-    /// "second" on page 2 at the same rectangle (72 700 272 720); "pair.left" (72 500 172 520) and
-    /// "pair.right" (300 500 400 520) under one parent on page 1; "alone" on page 1 (72 300 272 320),
-    /// with a note and a link at that same rectangle on page 2; and a link on page 1 at 300 100 400 120.
+    /// Two pages with text, and one form construct where <paramref name="form"/> says: "under" a named
+    /// field on page 1 at 72 700 272 720, "other page" the same on page 2, "nested" a field inside
+    /// another on page 1, "unnamed" a field without /T on page 1, "bare" a field with no control at
+    /// all, "orphan" a widget on page 1 that no field of the form owns.
     /// </summary>
-    public static string RedactionTraps(string path)
+    public static string OneFormConstruct(string path, string form)
     {
-        const string Text = "/FT /Tx /DA (/Helv 12 Tf 0 g)";
-        return new RawPdf()
-            .Object(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R 11 0 R 12 0 R 15 0 R] {FormResources} >> >>")
+        const string Widget = "/Type /Annot /Subtype /Widget /FT /Tx /DA (/Helv 12 Tf 0 g) /Rect [72 700 272 720]";
+        (string fields, string firstAnnots, string secondAnnots, string objects) = form switch
+        {
+            "under" => ("10 0 R", "10 0 R", "", $"10|<< {Widget} /T (field) /V (Value) /P 3 0 R >>"),
+            "other page" => ("10 0 R", "", "10 0 R", $"10|<< {Widget} /T (field) /V (Value) /P 4 0 R >>"),
+            "nested" => ("11 0 R", "10 0 R", "", $"10|<< {Widget} /T (child) /V (Value) /Parent 11 0 R /P 3 0 R >>~11|<< /T (parent) /Kids [10 0 R] >>"),
+            "unnamed" => ("10 0 R", "10 0 R", "", $"10|<< {Widget} /V (Value) /P 3 0 R >>"),
+            "bare" => ("10 0 R", "", "", "10|<< /FT /Tx /T (bare) /V (Value) >>"),
+            _ => ("", "10 0 R", "", $"10|<< {Widget} /T (orphan) /V (Value) /P 3 0 R >>"),
+        };
+        var pdf = new RawPdf()
+            .Object(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [{fields}] {FormResources} >> >>")
             .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
-            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [10 0 R 13 0 R 14 0 R 15 0 R 16 0 R] >>")
-            .Object(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [11 0 R 17 0 R 18 0 R] >>")
-            .Object(10, $"<< /Type /Annot /Subtype /Widget {Text} /T (first) /V (One) /Rect [72 700 272 720] /P 3 0 R >>")
-            .Object(11, $"<< /Type /Annot /Subtype /Widget {Text} /T (second) /V (Two) /Rect [72 700 272 720] /P 4 0 R >>")
-            .Object(12, "<< /T (pair) /Kids [13 0 R 14 0 R] >>")
-            .Object(13, $"<< /Type /Annot /Subtype /Widget {Text} /T (left) /V (L) /Parent 12 0 R /Rect [72 500 172 520] /P 3 0 R >>")
-            .Object(14, $"<< /Type /Annot /Subtype /Widget {Text} /T (right) /V (R) /Parent 12 0 R /Rect [300 500 400 520] /P 3 0 R >>")
-            .Object(15, $"<< /Type /Annot /Subtype /Widget {Text} /T (alone) /V (A) /Rect [72 300 272 320] /P 3 0 R >>")
-            .Object(16, "<< /Type /Annot /Subtype /Link /Rect [300 100 400 120] /A << /S /URI /URI (https://example.invalid/one) >> >>")
-            .Object(17, "<< /Type /Annot /Subtype /Text /Rect [72 300 92 320] /Contents (Note two) >>")
-            .Object(18, "<< /Type /Annot /Subtype /Link /Rect [72 300 272 320] /A << /S /URI /URI (https://example.invalid/two) >> >>")
-            .Save(path);
+            .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {Font} >> /Contents 5 0 R /Annots [{firstAnnots}] >>")
+            .Object(4, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {Font} >> /Contents 6 0 R /Annots [{secondAnnots}] >>")
+            .Stream(5, "", "BT /F1 12 Tf 72 600 Td (First page) Tj ET")
+            .Stream(6, "", "BT /F1 12 Tf 72 600 Td (Second page) Tj ET");
+        foreach (string item in objects.Split('~'))
+        {
+            string[] parts = item.Split('|');
+            pdf.Object(int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), parts[1]);
+        }
+
+        return pdf.Save(path);
     }
+
+    /// <summary>
+    /// Two pages without form fields: on page 1 a note at 72 300 92 320 and a link at 300 100 400 120;
+    /// on page 2 a note and a link at 72 300 272 320.
+    /// </summary>
+    public static string NotesAndLinks(string path) => new RawPdf()
+        .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+        .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [10 0 R 11 0 R] >>")
+        .Object(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [12 0 R 13 0 R] >>")
+        .Object(10, "<< /Type /Annot /Subtype /Text /Rect [72 300 92 320] /Contents (Note one) >>")
+        .Object(11, "<< /Type /Annot /Subtype /Link /Rect [300 100 400 120] /A << /S /URI /URI (https://example.invalid/one) >> >>")
+        .Object(12, "<< /Type /Annot /Subtype /Text /Rect [72 300 92 320] /Contents (Note two) >>")
+        .Object(13, "<< /Type /Annot /Subtype /Link /Rect [72 300 272 320] /A << /S /URI /URI (https://example.invalid/two) >> >>")
+        .Save(path);
 
     /// <summary>One page with a note that has a pop-up, and a link after them.</summary>
     public static string NoteWithPopup(string path) => new RawPdf()
