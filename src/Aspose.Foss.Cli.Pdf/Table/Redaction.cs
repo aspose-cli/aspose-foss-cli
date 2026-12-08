@@ -23,7 +23,7 @@ internal static class Redaction
             if (HasFormFields(document))
             {
                 throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                    "the engine's redaction removes, keeps or unregisters form fields unreliably, so a document with form fields is not redacted; flatten the form first (flatten_form), then redact");
+                    "the engine's redaction removes, keeps or unregisters form fields unreliably, so a document with a form (fields, controls or an XFA form) is not redacted; flatten the form first (flatten_form), then redact");
             }
 
             Page page = args.Get<Page>("page");
@@ -39,13 +39,10 @@ internal static class Redaction
         });
 
     /// <summary>
-    /// Any field the engine knows of in any way: named or not, with a control or not, a field of an XFA form,
-    /// which only the form facade names, and any widget on a page that no field owns any more.
+    /// Any field the engine knows of, named or not, with a control or not; any widget on a page that no field
+    /// owns any more; and any XFA form at all, since the engine cannot always name an XFA form's fields.
     /// </summary>
-    private static bool HasFormFields(Document document)
-    {
-        using var facade = new Aspose.Pdf.Facades.Form(document);
-        return document.Form.Count > 0 || document.Form.Fields.Length > 0 || facade.FieldNames.Length > 0
-            || document.Pages.Any(static page => page.Annotations.Any(static annotation => annotation.AnnotationType == AnnotationType.Widget));
-    }
+    private static bool HasFormFields(Document document) =>
+        document.Form.IsXfa || document.Form.Count > 0 || document.Form.Fields.Length > 0
+        || document.Pages.Any(static page => page.Annotations.Any(static annotation => annotation.AnnotationType == AnnotationType.Widget));
 }
