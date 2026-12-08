@@ -17,6 +17,11 @@ public static class PdfProduct
             TableCommands.Edit(PdfDocuments.Access),
             PdfRender.Spec,
             PdfMerge.Spec,
+            PdfSplit.Spec,
+            PdfExtract.Spec,
+            PdfSign.Spec,
+            PdfValidate.Spec,
+            PdfConvert.Spec,
         ],
         PdfDocuments.Translate);
 }

@@ -1,0 +1,128 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using Aspose.Foss.Cli.Core;
+using Aspose.Pdf;
+using Aspose.Pdf.Facades;
+using Aspose.Pdf.Forms;
+using DrawingRectangle = System.Drawing.Rectangle;
+
+namespace Aspose.Foss.Cli.Pdf;
+
+internal static class PdfSign
+{
+    /// <summary>The error .NET reports on every system for a PKCS #12 password that does not open the file, the Win32 error 86.</summary>
+    private const int WrongPassword = unchecked((int)0x80070056);
+
+    public static CommandSpec Spec { get; } = new CommandSpec<SignResult>(
+        "sign",
+        "Add a PKCS#7 signature as a new revision, so the signatures already there stay valid. It is visible only when --rect is given; no time stamp is requested.",
+        [
+            new("file", "The document.", ParameterKind.InputFile) { Positional = true, Required = true, Formats = [PdfFormats.Pdf] },
+            new("certificate", "The PKCS #12 file with the certificate and its private key.", ParameterKind.InputFile) { Required = true, Formats = [PdfFormats.Certificate] },
+            new("certificate-password", "The password of the certificate file; leave it out when the file has none.", ParameterKind.Secret),
+            new("page", "The page the signature is placed on.", ParameterKind.Integer) { Min = 1, Default = 1 },
+            new("rect", "Where the visible signature is drawn, in points: \"<left> <bottom> <right> <top>\" as whole numbers.", ParameterKind.Text),
+            new("reason", "Why the document is signed.", ParameterKind.Text),
+            new("location", "Where it is signed.", ParameterKind.Text),
+            new("contact", "How to reach the signer.", ParameterKind.Text),
+            new("password", "The password that opens the file; the signed file keeps it.", ParameterKind.Secret),
+        ],
+        OutputKind.File,
+        Sign) { Writes = PdfFormats.Pdf };
+
+    private static SignResult Sign(Call call)
+    {
+        DrawingRectangle? rect = call.Args.Has("rect") ? Rect(call.Args.Get<string>("rect")) : null;
+        PKCS7Detached signature = Certificate(call.Args);
+        signature.Reason = Text(call.Args, "reason");
+        signature.Location = Text(call.Args, "location");
+        signature.ContactInfo = Text(call.Args, "contact");
+        string output = Path.Combine(call.Stage!, call.FileName!);
+
+        HashSet<string> before;
+        using (Document document = InputDocument.Open(call.Args))
+        {
+            int page = call.Args.Get<int>("page");
+            if (page > document.Pages.Count)
+            {
+                throw PageList.PageNotFound(page, document.Pages.Count);
+            }
+
+            // Bound to the document, the facade appends the signature to the file as it was read.
+            using var facade = new PdfFileSignature(document);
+            before = [.. facade.GetSignNames(onlyActive: false)];
+            Apply(facade, page, rect, signature);
+            facade.Save(output);
+        }
+
+        return new SignResult($"signature/{Signed(output, InputDocument.Password(call.Args), before)}");
+    }
+
+    private static void Apply(PdfFileSignature facade, int page, DrawingRectangle? rect, PKCS7Detached signature)
+    {
+        try
+        {
+            facade.Sign(page, rect is not null, rect ?? default, signature);
+        }
+        catch (PdfException certified) when (certified.Message.StartsWith("You cannot change this document because it is certified", StringComparison.Ordinal))
+        {
+            throw new CliError(ErrorCode.FEATURE_UNSUPPORTED, "The document is certified and its certification permits no further signature.");
+        }
+    }
+
+    // The new signature is the one the saved file holds and the input did not; it must verify, offline, before the file is published.
+    private static string Signed(string output, Secret? password, HashSet<string> before)
+    {
+        using Document signed = PdfDocuments.Load(output, password);
+        using var facade = new PdfFileSignature(signed);
+        string name = facade.GetSignNames(onlyActive: false).FirstOrDefault(name => !before.Contains(name))
+            ?? throw new CliError(ErrorCode.ENGINE_ERROR, "The saved document holds no new signature.");
+        if (!facade.VerifySignature(name))
+        {
+            throw new CliError(ErrorCode.ENGINE_ERROR, $"The new signature '{name}' does not verify in the saved document.");
+        }
+
+        return name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("/", "\\/", StringComparison.Ordinal);
+    }
+
+    private static PKCS7Detached Certificate(Args args)
+    {
+        using FileStream pfx = File.OpenRead(args.Get<string>("certificate"));
+        try
+        {
+            return new PKCS7Detached(pfx, args.Has("certificate-password") ? args.Get<Secret>("certificate-password").Reveal() : "");
+        }
+        catch (CryptographicException wrong) when (wrong.HResult == WrongPassword)
+        {
+            throw new CliError(ErrorCode.PASSWORD_INVALID, "The certificate password does not open the certificate file.");
+        }
+        catch (CryptographicException unreadable)
+        {
+            throw new CliError(ErrorCode.FILE_CORRUPT, $"The certificate file is not a PKCS #12 file the engine can read: {unreadable.Message}");
+        }
+    }
+
+    private static DrawingRectangle Rect(string written)
+    {
+        int?[] numbers = [.. written.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Integer)];
+        if (numbers is [int left, int bottom, int right, int top] && right > left && top > bottom
+            && (long)right - left <= int.MaxValue && (long)top - bottom <= int.MaxValue)
+        {
+            // The engine reads Left, Top, Right and Bottom of this rectangle as the PDF corners left, bottom, right and top.
+            return new DrawingRectangle(left, bottom, right - left, top - bottom);
+        }
+
+        throw new CliError(ErrorCode.OPTION_INVALID,
+            $"--rect expects four whole numbers \"<left> <bottom> <right> <top>\" with right greater than left and top greater than bottom, not '{written}'.",
+            new JsonObject { ["requested"] = written });
+    }
+
+    private static int? Integer(string text) =>
+        int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number) ? number : null;
+
+    private static string Text(Args args, string name) => args.Has(name) ? args.Get<string>(name) : "";
+}
+
+/// <param name="At">The address of the new signature in the signed document.</param>
+internal sealed record SignResult(string At);
