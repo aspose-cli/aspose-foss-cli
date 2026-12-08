@@ -7,7 +7,7 @@ public static class CellsProduct
 {
     public static ProductDefinition Definition { get; } = new(
         "cells",
-        "Read workbooks, create them from operations, and convert them to PDF through the Aspose.Cells FOSS object model.",
+        "Read and search Excel workbooks (.xlsx), build new ones with data, formulas, formatting and charts, and convert them to PDF.",
         "Aspose.Cells.FOSS",
         CellsDocuments.EngineVersion,
         [
@@ -16,5 +16,8 @@ public static class CellsProduct
             TableCommands.Create(CellsDocuments.Access),
             CellsConvert.Spec,
         ],
-        CellsDocuments.Translate);
+        CellsDocuments.Translate)
+    {
+        SkillPage = static () => EmbeddedText.Read(typeof(CellsProduct).Assembly, "cells.md"),
+    };
 }

@@ -19,4 +19,9 @@
     <Copyright>Copyright (c) Aspose Pty Ltd</Copyright>
   </PropertyGroup>
 
+  <!-- The pages of the agent Skill a project carries, read with EmbeddedText under their file names. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Skill/*.md" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

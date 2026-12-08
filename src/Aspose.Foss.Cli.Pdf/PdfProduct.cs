@@ -7,7 +7,7 @@ public static class PdfProduct
 {
     public static ProductDefinition Definition { get; } = new(
         "pdf",
-        "Read, edit, convert and render PDF documents through the Aspose.PDF FOSS object model.",
+        "Read, search, create, fill, edit, sign, redact, merge, split, convert and render PDF files (.pdf).",
         "Aspose.PDF.FOSS",
         PdfDocuments.EngineVersion,
         [
@@ -23,5 +23,8 @@ public static class PdfProduct
             PdfValidate.Spec,
             PdfConvert.Spec,
         ],
-        PdfDocuments.Translate);
+        PdfDocuments.Translate)
+    {
+        SkillPage = static () => EmbeddedText.Read(typeof(PdfProduct).Assembly, "pdf.md"),
+    };
 }

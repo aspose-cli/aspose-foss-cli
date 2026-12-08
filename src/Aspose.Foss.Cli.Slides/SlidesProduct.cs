@@ -7,7 +7,7 @@ public static class SlidesProduct
 {
     public static ProductDefinition Definition { get; } = new(
         "slides",
-        "Read, edit and convert presentations through the Aspose.Slides FOSS object model.",
+        "Read, search, create and edit PowerPoint presentations (.pptx, .ppsx, .potx): text, shapes, tables, pictures, notes and comments.",
         "Aspose.Slides.FOSS",
         SlidesDocuments.EngineVersion,
         [
@@ -18,5 +18,8 @@ public static class SlidesProduct
             SlidesConvert.Spec,
             SlidesExtract.Spec,
         ],
-        SlidesDocuments.Translate);
+        SlidesDocuments.Translate)
+    {
+        SkillPage = static () => EmbeddedText.Read(typeof(SlidesProduct).Assembly, "slides.md"),
+    };
 }
