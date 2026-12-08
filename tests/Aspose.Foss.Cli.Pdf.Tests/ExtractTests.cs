@@ -1,0 +1,144 @@
+using System.Text.Json.Nodes;
+using System.Xml.Linq;
+using Aspose.Foss.Cli.TestKit;
+using Aspose.Pdf;
+
+namespace Aspose.Foss.Cli.Pdf.Tests;
+
+public class ExtractTests
+{
+    [Fact]
+    public void Images_writes_one_png_per_placement_so_a_picture_drawn_twice_gives_two()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.Pictures(workspace.PathOf("in.pdf"));
+        string images = workspace.PathOf("images");
+
+        JsonObject result = Extract(input, "images", images);
+
+        Assert.Equal("images", (string?)result["what"]);
+        Assert.Equal(
+            [("image-1.png", "page/1"), ("image-2.png", "page/1"), ("image-3.png", "page/2")],
+            Items(result));
+        Assert.Equal([(4, 3), (4, 3), (2, 2)], new[] { 1, 2, 3 }.Select(number => Engine.PngSize(Path.Combine(images, $"image-{number}.png"))));
+        Assert.Equal(3, Directory.GetFiles(images).Length);
+    }
+
+    [Fact]
+    public void Attachments_writes_each_files_bytes_under_a_name_of_the_clis_own()
+    {
+        using var workspace = new Workspace();
+        Directory.CreateDirectory(workspace.PathOf("deep"));
+        (string Name, byte[] Bytes)[] attached =
+        [
+            ("notes.txt", "first file\n"u8.ToArray()),
+            (@"..\..\x.exe", "hostile name\n"u8.ToArray()),
+            ("../../y.sh", "hostile too\n"u8.ToArray()),
+            ("report.t-x", "odd extension\n"u8.ToArray()),
+            ("empty.bin", []),
+        ];
+        // Only an extension of ASCII letters and digits is kept.
+        string[] expected = ["attachment-1.txt", "attachment-2.exe", "attachment-3.sh", "attachment-4", "attachment-5.bin"];
+        string input = Samples.Attachments(workspace.PathOf("in.pdf"), attached);
+        string target = Path.Combine(workspace.PathOf("deep"), "attachments");
+        Assert.Equal(
+            attached.Select(item => item.Name),
+            Cli.Objects(Cli.Success(Cli.Run("pdf", "read", input, "--kind", "attachment"))["objects"]).Select(item => (string)item["props"]!["name"]!));
+
+        JsonObject result = Extract(input, "attachments", target);
+
+        Assert.Equal(expected.Select((file, index) => (file, $"attachment/{index + 1}")), Items(result));
+        Assert.Equal(expected, Directory.GetFiles(target).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.All(expected.Zip(attached), pair => Assert.Equal(pair.Second.Bytes, File.ReadAllBytes(Path.Combine(target, pair.First))));
+        Assert.Equal(["deep", "in.pdf"], Directory.GetFileSystemEntries(workspace.Root).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(["attachments"], Directory.GetFileSystemEntries(workspace.PathOf("deep")).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void Form_json_is_the_engines_export_of_every_field_with_its_value()
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Rich(workspace.PathOf("in.pdf"));
+        string target = workspace.PathOf("form");
+
+        JsonObject result = Extract(input, "form-json", target);
+
+        Assert.Equal([("form.json", "document")], Items(result));
+        string json = File.ReadAllText(Path.Combine(target, "form.json"));
+        Assert.NotNull(JsonNode.Parse(json));
+        Assert.Contains("\"Ann\"", json);
+        Assert.All(["name", "agree", "color"], name => Assert.Contains($"\"{name}\"", json));
+    }
+
+    [Fact]
+    public void Form_fdf_is_an_fdf_file_with_the_fields_values()
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Rich(workspace.PathOf("in.pdf"));
+        string target = workspace.PathOf("form");
+
+        JsonObject result = Extract(input, "form-fdf", target);
+
+        Assert.Equal([("form.fdf", "document")], Items(result));
+        string fdf = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(Path.Combine(target, "form.fdf")));
+        Assert.StartsWith("%FDF-", fdf);
+        Assert.Contains("(name)", fdf);
+        Assert.Contains("(Ann)", fdf);
+    }
+
+    [Fact]
+    public void Form_xfdf_is_an_xfdf_document_with_the_fields_values()
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Rich(workspace.PathOf("in.pdf"));
+        string target = workspace.PathOf("form");
+
+        JsonObject result = Extract(input, "form-xfdf", target);
+
+        Assert.Equal([("form.xfdf", "document")], Items(result));
+        XDocument xfdf = XDocument.Load(Path.Combine(target, "form.xfdf"));
+        XElement name = Assert.Single(xfdf.Descendants(), element =>element.Name.LocalName == "field" && (string?)element.Attribute("name") == "name");
+        Assert.Equal("Ann", name.Elements().Single(element => element.Name.LocalName == "value").Value);
+    }
+
+    [Theory]
+    [InlineData("images")]
+    [InlineData("attachments")]
+    [InlineData("form-json")]
+    [InlineData("form-fdf")]
+    [InlineData("form-xfdf")]
+    public void Nothing_to_extract_publishes_an_empty_directory(string what)
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Make(workspace.PathOf("in.pdf"), "Only text");
+        string target = workspace.PathOf("out");
+
+        JsonObject result = Extract(input, what, target);
+
+        Assert.Empty(result["items"]!.AsArray());
+        Assert.Empty(result["outputs"]!.AsArray());
+        Assert.True(Directory.Exists(target));
+        Assert.Empty(Directory.GetFileSystemEntries(target));
+    }
+
+    [Fact]
+    public void Extract_from_an_encrypted_document_takes_its_password()
+    {
+        using var workspace = new Workspace();
+        using var password = new PasswordVariable("secret");
+        string input = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Alpha")], password.Value, document =>
+            document.EmbeddedFiles.Add(new FileSpecification(new MemoryStream(Engine.AttachmentBytes), "notes.txt")));
+        string target = workspace.PathOf("out");
+
+        Cli.Failure(Cli.Run("pdf", "extract", input, "--what", "attachments", "--out-dir", target), "PASSWORD_REQUIRED", 3);
+        Cli.Success(Cli.Run("pdf", "extract", input, "--what", "attachments", "--password-env", password.Name, "--out-dir", target));
+
+        Assert.Equal(Engine.AttachmentBytes, File.ReadAllBytes(Path.Combine(target, "attachment-1.txt")));
+    }
+
+    private static JsonObject Extract(string input, string what, string target) =>
+        Cli.Success(Cli.Run("pdf", "extract", input, "--what", what, "--out-dir", target));
+
+    private static (string File, string At)[] Items(JsonObject result) =>
+        [.. Cli.Objects(result["items"]).Select(item => ((string)item["file"]!, (string)item["at"]!))];
+}

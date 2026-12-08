@@ -12,7 +12,16 @@ public class PersistenceTests
     [
         new("document.title", "Quarterly report") { At = "document" },
         new("document.author", "Bo Chen") { At = "document" },
+        new("document.subject", "Budget") { At = "document" },
+        new("document.keywords", "plan, cost") { At = "document" },
+        new("document.creator", "Ledger 2") { At = "document" },
         new("page.rotation", "on90") { Start = path => Engine.Make(path, "Alpha"), At = "page/1" },
+        new("annotation.contents", "Changed note") { Start = Engine.Rich, At = "page/1/annotation/1" },
+        new("annotation.author", "Second reviewer") { Start = Engine.Rich, At = "page/1/annotation/1" },
+        new("field.value", "Bo Chen") { Start = Engine.Rich, At = "field/name" },
+        new("field.readOnly", true) { Start = Engine.Rich, At = "field/name" },
+        new("field.checked", true) { Start = Engine.Rich, At = "field/agree" },
+        new("bookmark.title", "Renamed chapter") { Start = Engine.Rich, At = "bookmark/2" },
     ];
 
     public static TheoryData<string> Settable => [.. Table.Settable];

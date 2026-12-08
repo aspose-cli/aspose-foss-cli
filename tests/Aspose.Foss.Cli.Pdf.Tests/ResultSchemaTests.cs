@@ -5,35 +5,53 @@ namespace Aspose.Foss.Cli.Pdf.Tests;
 
 public class ResultSchemaTests
 {
+    public static TheoryData<string> Runs => [
+        "read", "read with next", "search", "search with next", "create", "edit", "edit with a warning", "render", "merge", "split",
+        "extract images", "extract attachments", "extract nothing", "sign", "validate", "convert to a file", "convert to a directory"];
+
     [Theory]
-    [InlineData("read", "last window")]
-    [InlineData("read", "window with next")]
-    [InlineData("search", "last window")]
-    [InlineData("search", "window with next")]
-    [InlineData("edit", "")]
-    [InlineData("render", "")]
-    [InlineData("merge", "")]
-    public void A_successful_result_has_only_the_properties_of_its_schema_and_every_required_one(string command, string window)
+    [MemberData(nameof(Runs))]
+    public void A_successful_result_satisfies_the_result_schema_its_command_publishes(string run)
     {
         using var workspace = new Workspace();
-        string file = Engine.Make(workspace.PathOf("in.pdf"), "Item one", "Item two", "Item three");
-        string limit = window == "window with next" ? "1" : "500";
-        string[] args = command switch
+        using var password = new PasswordVariable("cert-secret");
+        string rich = Engine.Rich(workspace.PathOf("rich.pdf"));
+        string certificate = Engine.Certificate(workspace.PathOf("signer.pfx"), password.Value);
+        string[] sign = ["pdf", "sign", rich, "--certificate", certificate, "--certificate-password-env", password.Name, "--reason", "R"];
+        string output = workspace.PathOf("out");
+
+        string[] args = run switch
         {
-            "read" => ["pdf", "read", file, "--limit", limit],
-            "search" => ["pdf", "search", file, "--pattern", "Item", "--limit", limit],
-            "render" => ["pdf", "render", file, "--to", "png", "--out-dir", workspace.PathOf("pages")],
-            "merge" => ["pdf", "merge", file, file, "--out", workspace.PathOf("out.pdf")],
-            _ => ["pdf", "edit", file, "--ops", """{"ops": [{"set": "document", "props": {"title": "T"}}]}""", "--out", workspace.PathOf("out.pdf")],
+            "read" => ["pdf", "read", rich],
+            "read with next" => ["pdf", "read", rich, "--limit", "2"],
+            "search" => ["pdf", "search", rich, "--pattern", "page"],
+            "search with next" => ["pdf", "search", rich, "--pattern", "page", "--limit", "1"],
+            "create" => ["pdf", "create", "--ops", """{"ops": [{"add": "page", "in": "document"}]}""", "--out", output + ".pdf"],
+            "edit" => ["pdf", "edit", rich, "--ops", """{"ops": [{"set": "document", "props": {"title": "T"}}, {"delete": "page/2"}, {"do": "decrypt"}]}""", "--out", output + ".pdf"],
+            "edit with a warning" => ["pdf", "edit", SignedCopy(sign, workspace), "--ops", """{"ops": [{"set": "document", "props": {"title": "T"}}]}""", "--out", output + ".pdf"],
+            "render" => ["pdf", "render", rich, "--to", "png", "--dpi", "72", "--out-dir", output],
+            "merge" => ["pdf", "merge", rich, rich, "--out", output + ".pdf"],
+            "split" => ["pdf", "split", rich, "--pages", "1", "--pages", "2", "--out-dir", output],
+            "extract images" => ["pdf", "extract", Samples.Pictures(workspace.PathOf("pictures.pdf")), "--what", "images", "--out-dir", output],
+            "extract attachments" => ["pdf", "extract", rich, "--what", "attachments", "--out-dir", output],
+            "extract nothing" => ["pdf", "extract", Engine.Make(workspace.PathOf("plain.pdf"), "Plain"), "--what", "form-xfdf", "--out-dir", output],
+            "sign" => [.. sign, "--out", output + ".pdf"],
+            "validate" => ["pdf", "validate", rich, "--profile", "pdfa-2b"],
+            "convert to a file" => ["pdf", "convert", rich, "--to", "pdfa-2b", "--out", output + ".pdf"],
+            _ => ["pdf", "convert", rich, "--to", "svg", "--out-dir", output],
         };
 
         JsonObject result = Cli.Success(Cli.Run(args));
-        JsonObject schema = Cli.Success(Cli.Run("schema", "pdf/" + command))["result"]!.AsObject();
 
-        Assert.Equal(window == "window with next", result.ContainsKey("next"));
-        string[] properties = [.. schema["properties"]!.AsObject().Select(property => property.Key)];
-        Assert.All(result.Select(pair => pair.Key), key => Assert.Contains(key, properties));
-        string[] required = schema["required"] is JsonArray names ? Cli.Strings(names) : [];
-        Assert.All(required, name => Assert.True(result.ContainsKey(name), $"{name} is required; {result.ToJsonString()}"));
+        Cli.AssertSatisfiesItsSchema(result, args[1]);
+        Assert.Equal(run.EndsWith("with next", StringComparison.Ordinal), result.ContainsKey("next"));
+        Assert.Equal(run == "edit with a warning", result.ContainsKey("warnings"));
+    }
+
+    private static string SignedCopy(string[] sign, Workspace workspace)
+    {
+        string signed = workspace.PathOf("signed.pdf");
+        Cli.Success(Cli.Run([.. sign, "--out", signed]));
+        return signed;
     }
 }

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
 using Aspose.Pdf;
@@ -24,22 +23,32 @@ public class ReadTests
     }
 
     [Fact]
-    public void The_document_has_pageCount_title_and_author_in_their_stated_forms()
+    public void Every_kind_reads_the_values_the_document_was_made_with_in_document_order()
     {
         using var workspace = new Workspace();
-        string file = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Alpha"), new PageSpec("Beta")], also: document =>
-        {
-            document.Info.Title = "Quarterly";
-            document.Info.Author = "Ann Lee";
-        });
+        string file = Engine.Rich(workspace.PathOf("rich.pdf"));
 
-        JsonObject props = Props(Cli.Success(Cli.Run("pdf", "read", file, "--at", "document")), "document");
+        JsonObject[] objects = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", file))["objects"]);
 
-        Assert.Equal(["author", "pageCount", "title"], props.Select(pair => pair.Key).Order(StringComparer.Ordinal));
-        Assert.Equal(JsonValueKind.Number, props["pageCount"]!.GetValueKind());
-        Assert.Equal(2, (int)props["pageCount"]!);
-        Assert.Equal("Quarterly", (string?)props["title"]);
-        Assert.Equal("Ann Lee", (string?)props["author"]);
+        JsonObject[] expected = Cli.Objects(JsonNode.Parse("""
+            [
+              {"at": "document", "kind": "document", "props": {"pageCount": 2, "title": "Rich title", "author": "Ann Lee", "subject": "Rich subject", "keywords": "one, two", "creator": "Test maker"}},
+              {"at": "page/1", "kind": "page", "props": {"width": 612, "height": 792, "rotation": "None", "text": "Alpha page"}},
+              {"at": "page/1/annotation/1", "kind": "annotation", "props": {"type": "Text", "rect": "400 700 420 720", "contents": "Note one", "author": "Reviewer"}},
+              {"at": "page/1/annotation/2", "kind": "annotation", "props": {"type": "Link", "rect": "72 600 200 620", "contents": "", "uri": "https://example.invalid/page"}},
+              {"at": "page/2", "kind": "page", "props": {"width": 612, "height": 792, "rotation": "None", "text": "Beta page"}},
+              {"at": "page/2/annotation/1", "kind": "annotation", "props": {"type": "Highlight", "rect": "72 680 200 700", "contents": "", "author": ""}},
+              {"at": "field/name", "kind": "field", "props": {"type": "TextBoxField", "value": "Ann", "readOnly": false, "required": false, "page": 1, "rect": "72 500 272 520"}},
+              {"at": "field/agree", "kind": "field", "props": {"type": "CheckboxField", "value": "", "readOnly": false, "required": false, "page": 1, "rect": "72 460 92 480", "checked": false}},
+              {"at": "field/color", "kind": "field", "props": {"type": "ComboBoxField", "selection": "Green", "readOnly": false, "required": false, "page": 1, "rect": "72 420 272 440", "options": ["Red", "Green", "Blue"]}},
+              {"at": "bookmark/1", "kind": "bookmark", "props": {"title": "Chapter 1", "page": 1}},
+              {"at": "bookmark/1/bookmark/1", "kind": "bookmark", "props": {"title": "Section 1.1", "page": 2}},
+              {"at": "bookmark/2", "kind": "bookmark", "props": {"title": "Chapter 2", "page": 2}},
+              {"at": "attachment/1", "kind": "attachment", "props": {"name": "notes.txt", "description": "Meeting notes", "size": 15}}
+            ]
+            """));
+        Assert.Equal(expected.Select(item => (string)item["at"]!), objects.Select(item => (string)item["at"]!));
+        Assert.All(expected.Zip(objects), pair => Assert.True(JsonNode.DeepEquals(pair.First, pair.Second), $"expected {pair.First.ToJsonString()}{Environment.NewLine}read     {pair.Second.ToJsonString()}"));
     }
 
     [Fact]
@@ -98,15 +107,17 @@ public class ReadTests
     }
 
     [Fact]
-    public void Read_kind_that_the_table_lacks_is_OPTION_INVALID_naming_document_and_page()
+    public void Read_kind_that_the_table_lacks_is_OPTION_INVALID_naming_the_kinds_it_has()
     {
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
 
-        JsonObject error = Cli.Failure(Cli.Run("pdf", "read", file, "--kind", "annotation"), "OPTION_INVALID", 2);
+        JsonObject error = Cli.Failure(Cli.Run("pdf", "read", file, "--kind", "image"), "OPTION_INVALID", 2);
 
-        Assert.Equal("annotation", (string?)error["details"]!["requested"]);
-        Assert.Equal(["document", "page"], Cli.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+        Assert.Equal("image", (string?)error["details"]!["requested"]);
+        Assert.Equal(
+            ["annotation", "attachment", "bookmark", "document", "field", "page", "signature"],
+            Cli.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
     }
 
     [Fact]

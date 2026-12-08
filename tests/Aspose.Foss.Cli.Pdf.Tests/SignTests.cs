@@ -1,0 +1,247 @@
+using System.Text.Json.Nodes;
+using Aspose.Foss.Cli.TestKit;
+using Aspose.Pdf.Security;
+
+namespace Aspose.Foss.Cli.Pdf.Tests;
+
+public sealed class SignTests : IDisposable
+{
+    private const string CertificatePassword = "cert-secret";
+
+    private readonly Workspace workspace = new();
+    private readonly PasswordVariable certificatePassword = new(CertificatePassword);
+    private readonly string certificate;
+    private readonly string input;
+
+    public SignTests()
+    {
+        certificate = Engine.Certificate(workspace.PathOf("signer.pfx"), CertificatePassword);
+        input = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Alpha"), new PageSpec("Beta")], also: document => document.Info.Title = "Signed title");
+    }
+
+    public void Dispose()
+    {
+        certificatePassword.Dispose();
+        workspace.Dispose();
+    }
+
+    [Fact]
+    public void Sign_adds_a_signature_that_verifies_and_reads_back_with_the_details_given()
+    {
+        string output = workspace.PathOf("signed.pdf");
+
+        JsonObject result = Cli.Success(Sign(input, output, "--reason", "Approval", "--location", "Lab", "--contact", "lab@example.invalid"));
+
+        string at = (string)result["at"]!;
+        Assert.StartsWith("signature/", at);
+        Assert.True(Engine.Verifies(output, at["signature/".Length..]));
+        JsonObject props = Read(output, at);
+        Assert.True((bool)props["valid"]!);
+        Assert.Equal(("Approval", "Lab", "lab@example.invalid"), ((string?)props["reason"], (string?)props["location"], (string?)props["contact"]));
+        Assert.Contains("Test Signer", (string?)props["signer"]);
+        Assert.Equal(["Alpha", "Beta"], Engine.PageTexts(output));
+    }
+
+    [Fact]
+    public void A_signature_reads_invalid_once_one_byte_it_signs_changes()
+    {
+        string output = workspace.PathOf("signed.pdf");
+        string at = (string)Cli.Success(Sign(input, output))["at"]!;
+        byte[] bytes = File.ReadAllBytes(output);
+        int title = RawPdf.IndexOf(bytes, "Signed title"u8);
+        Assert.True(title >= 0, "the title must be stored as plain text, so that one of its bytes can be changed");
+        bytes[title] = (byte)'Z';
+        string tampered = workspace.PathOf("tampered.pdf");
+        File.WriteAllBytes(tampered, bytes);
+
+        Assert.True((bool)Read(output, at)["valid"]!);
+        Assert.False((bool)Read(tampered, at)["valid"]!);
+    }
+
+    [Fact]
+    public void Signing_a_signed_document_keeps_the_first_signature_valid_and_reports_the_new_one()
+    {
+        string once = workspace.PathOf("once.pdf");
+        string twice = workspace.PathOf("twice.pdf");
+        string first = (string)Cli.Success(Sign(input, once))["at"]!;
+
+        string second = (string)Cli.Success(Sign(once, twice, "--reason", "Second"))["at"]!;
+
+        Assert.NotEqual(first, second);
+        JsonObject[] signatures = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", twice, "--kind", "signature"))["objects"]);
+        Assert.Equal([first, second], signatures.Select(item => (string)item["at"]!).Order(StringComparer.Ordinal));
+        Assert.All(signatures, item => Assert.True((bool)item["props"]!["valid"]!, item.ToJsonString()));
+        Assert.Equal("Second", (string?)Read(twice, second)["reason"]);
+        Assert.True(Engine.Verifies(twice, first["signature/".Length..]));
+    }
+
+    [Fact]
+    public void Editing_a_signed_document_succeeds_warns_SIGNATURES_INVALIDATED_and_the_signature_then_reads_invalid()
+    {
+        string signed = workspace.PathOf("signed.pdf");
+        string edited = workspace.PathOf("edited.pdf");
+        string at = (string)Cli.Success(Sign(input, signed))["at"]!;
+
+        JsonObject result = Cli.Success(Cli.Run("pdf", "edit", signed, "--ops", """{"ops": [{"set": "document", "props": {"author": "Later"}}]}""", "--out", edited));
+
+        JsonObject warning = Assert.Single(Cli.Objects(result["warnings"]), item => (string?)item["code"] == "SIGNATURES_INVALIDATED");
+        Assert.Contains("1", (string?)warning["message"]);
+        Assert.False((bool)Read(edited, at)["valid"]!);
+        Assert.Equal("Later", (string?)Read(edited, "document")["author"]);
+    }
+
+    [Fact]
+    public void An_edit_of_an_unsigned_document_has_no_signature_warning()
+    {
+        JsonObject result = Cli.Success(Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "document", "props": {"author": "Later"}}]}""", "--out", workspace.PathOf("edited.pdf")));
+
+        Assert.False(result.ContainsKey("warnings"), result.ToJsonString());
+    }
+
+    [Fact]
+    public void A_signature_made_by_the_engine_reads_its_signer_date_reason_location_and_contact()
+    {
+        string signed = Engine.SignWithEngine(input, workspace.PathOf("signed.pdf"), certificate, CertificatePassword, new SignatureOptions
+        {
+            FieldName = "Approval1",
+            Reason = "Reviewed",
+            Location = "Office",
+            ContactInfo = "office@example.invalid",
+            SigningDate = new DateTime(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc),
+        });
+
+        JsonObject props = Read(signed, "signature/Approval1");
+
+        Assert.True((bool)props["valid"]!);
+        Assert.Equal(("Reviewed", "Office", "office@example.invalid"), ((string?)props["reason"], (string?)props["location"], (string?)props["contact"]));
+        Assert.Contains("Test Signer", (string?)props["signer"]);
+        Assert.Equal(new DateTimeOffset(2026, 3, 4, 5, 6, 7, TimeSpan.Zero), DateTimeOffset.Parse((string)props["date"]!, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void A_signature_field_that_is_not_signed_is_no_signature()
+    {
+        string blank = Engine.Make(workspace.PathOf("blank.pdf"), [new PageSpec("Alpha")], also: document =>
+            new Aspose.Pdf.Forms.FormFieldBuilder(document).AddSignatureField(document.Pages[1], "Blank", new Aspose.Pdf.Rectangle(100, 100, 300, 150)));
+
+        Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", blank, "--kind", "signature"))["objects"]));
+        Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", blank, "--kind", "field"))["objects"]));
+    }
+
+    [Fact]
+    public void Signing_a_document_whose_certification_allows_no_change_is_FEATURE_UNSUPPORTED()
+    {
+        string certified = Engine.SignWithEngine(input, workspace.PathOf("certified.pdf"), certificate, CertificatePassword, new SignatureOptions
+        {
+            FieldName = "Author1",
+            DocMdpPermissions = (int)Aspose.Pdf.Forms.DocMDPAccessPermissions.NoChanges,
+        });
+        string output = workspace.PathOf("signed.pdf");
+
+        Cli.Failure(Sign(certified, output), "FEATURE_UNSUPPORTED", 6);
+
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void Signing_with_a_rect_draws_a_visible_signature_box_there_on_the_page_given()
+    {
+        string output = workspace.PathOf("signed.pdf");
+
+        Cli.Success(Sign(input, output, "--page", "2", "--rect", "100 100 300 150"));
+
+        JsonObject field = Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]));
+        Assert.Equal((2, "100 100 300 150"), ((int)field["props"]!["page"]!, (string?)field["props"]!["rect"]));
+    }
+
+    [Fact]
+    public void Signing_an_encrypted_document_keeps_its_password()
+    {
+        using var password = new PasswordVariable("doc-secret");
+        string locked = Engine.Make(workspace.PathOf("locked.pdf"), [new PageSpec("Alpha")], password.Value);
+        string output = workspace.PathOf("signed.pdf");
+
+        string at = (string)Cli.Success(Sign(locked, output, "--password-env", password.Name))["at"]!;
+
+        Assert.False(Engine.OpensWithoutPassword(output));
+        Assert.True(Engine.Verifies(output, at["signature/".Length..], password.Value));
+        Assert.True((bool)Cli.Success(Cli.Run("pdf", "read", output, "--at", at, "--password-env", password.Name))["objects"]![0]!["props"]!["valid"]!);
+    }
+
+    [Fact]
+    public void A_wrong_certificate_password_is_PASSWORD_INVALID_and_writes_nothing()
+    {
+        using var wrong = new PasswordVariable("not-it");
+        string output = workspace.PathOf("signed.pdf");
+
+        Cli.Failure(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--certificate-password-env", wrong.Name, "--out", output), "PASSWORD_INVALID", 3);
+
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void A_certificate_password_left_out_for_a_protected_certificate_is_PASSWORD_INVALID()
+    {
+        string output = workspace.PathOf("signed.pdf");
+
+        Cli.Failure(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--out", output), "PASSWORD_INVALID", 3);
+
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void A_certificate_without_a_password_signs_without_one()
+    {
+        string open = Engine.Certificate(workspace.PathOf("open.p12"), null);
+        string output = workspace.PathOf("signed.pdf");
+
+        string at = (string)Cli.Success(Cli.Run("pdf", "sign", input, "--certificate", open, "--out", output))["at"]!;
+
+        Assert.True((bool)Read(output, at)["valid"]!);
+    }
+
+    [Fact]
+    public void A_certificate_file_that_is_no_certificate_is_FILE_CORRUPT()
+    {
+        string fake = workspace.Write("fake.pfx", "not a certificate");
+        string output = workspace.PathOf("signed.pdf");
+
+        Cli.Failure(Cli.Run("pdf", "sign", input, "--certificate", fake, "--certificate-password-env", certificatePassword.Name, "--out", output), "FILE_CORRUPT", 3);
+
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void A_page_past_the_end_is_PAGE_NOT_FOUND()
+    {
+        string output = workspace.PathOf("signed.pdf");
+
+        JsonObject error = Cli.Failure(Sign(input, output, "--page", "3", "--rect", "100 100 300 150"), "PAGE_NOT_FOUND", 4);
+
+        Assert.Equal("3", (string?)error["details"]!["requested"]);
+        Assert.False(File.Exists(output));
+    }
+
+    [Theory]
+    [InlineData("100 100 300")]
+    [InlineData("100 100 300 150 5")]
+    [InlineData("300 100 100 150")]
+    [InlineData("100 150 300 100")]
+    [InlineData("100 100 100 150")]
+    [InlineData("100.5 100 300 150")]
+    [InlineData("a b c d")]
+    public void A_rect_that_is_not_four_whole_numbers_with_right_above_left_and_top_above_bottom_is_OPTION_INVALID(string rect)
+    {
+        string output = workspace.PathOf("signed.pdf");
+
+        Cli.Failure(Sign(input, output, "--rect", rect), "OPTION_INVALID", 2);
+
+        Assert.False(File.Exists(output));
+    }
+
+    private CliRun Sign(string file, string output, params string[] more) =>
+        Cli.Run(["pdf", "sign", file, "--certificate", certificate, "--certificate-password-env", certificatePassword.Name, .. more, "--out", output]);
+
+    private static JsonObject Read(string file, string at) =>
+        Cli.Success(Cli.Run("pdf", "read", file, "--at", at))["objects"]![0]!["props"]!.AsObject();
+}

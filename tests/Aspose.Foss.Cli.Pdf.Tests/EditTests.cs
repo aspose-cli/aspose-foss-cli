@@ -23,6 +23,29 @@ public class EditTests
         Assert.Equal("Bo Chen", (string?)report["now"]!["author"]);
     }
 
+    [Theory]
+    [InlineData("page/1/annotation/1", "contents", "\"Changed note\"")]
+    [InlineData("field/name", "value", "\"Bo\"")]
+    [InlineData("bookmark/1/bookmark/1", "title", "\"Renamed\"")]
+    [InlineData("document", "keywords", "\"changed\"")]
+    public void Changing_one_row_leaves_every_other_object_and_row_reading_as_before(string at, string row, string value)
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Rich(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+
+        Edit(input, output, $$$"""{"ops": [{"set": "{{{at}}}", "props": {"{{{row}}}": {{{value}}}}}]}""");
+
+        JsonObject[] before = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", input))["objects"]);
+        JsonObject[] after = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", output))["objects"]);
+        JsonObject expected = before.Single(item => (string?)item["at"] == at);
+        expected["props"]![row] = JsonNode.Parse(value);
+        Assert.Equal(before.Select(item => (string)item["at"]!), after.Select(item => (string)item["at"]!));
+        Assert.All(before.Zip(after), pair => Assert.True(JsonNode.DeepEquals(pair.First, pair.Second), $"expected {pair.First.ToJsonString()}{Environment.NewLine}read     {pair.Second.ToJsonString()}"));
+        using Document saved = Engine.Open(output);
+        Assert.Equal(Engine.AttachmentBytes, saved.EmbeddedFiles[1].GetData());
+    }
+
     [Fact]
     public void Characters_outside_the_basic_plane_are_saved_and_written_as_they_are()
     {
@@ -269,10 +292,10 @@ public class EditTests
     }
 
     [Theory]
-    [InlineData("""{"set": "document", "props": {"subject": "x"}}""", "subject", "author,title")]
+    [InlineData("""{"set": "document", "props": {"producer": "x"}}""", "producer", "author,creator,keywords,subject,title")]
     [InlineData("""{"set": "page/1", "props": {"color": "x"}}""", "color", "rotation")]
-    [InlineData("""{"add": "image", "in": "page/1"}""", "image", "page")]
-    [InlineData("""{"do": "redact", "args": {}}""", "redact", "add_text,decrypt,encrypt,insert_pages")]
+    [InlineData("""{"add": "image", "in": "page/1"}""", "image", "bookmark,link,page")]
+    [InlineData("""{"do": "redact", "args": {}}""", "redact", "add_text,decrypt,encrypt,flatten_field,flatten_form,insert_pages,redact_area,stamp_image,stamp_text")]
     public void An_unknown_row_add_or_action_is_OPS_INVALID_naming_what_is_available(string op, string requested, string available)
     {
         using var workspace = new Workspace();
@@ -284,7 +307,7 @@ public class EditTests
         JsonNode details = error["details"]!;
         Assert.Equal(0, (int)details["index"]!);
         Assert.Equal(requested, (string?)details["requested"]);
-        Assert.Superset(available.Split(',').ToHashSet(), Cli.Strings(details["available"]).ToHashSet());
+        Assert.Equal(available.Split(','), Cli.Strings(details["available"]).Distinct().Order(StringComparer.Ordinal));
         Assert.False(File.Exists(output));
     }
 

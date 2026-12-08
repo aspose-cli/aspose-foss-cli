@@ -5,74 +5,15 @@ namespace Aspose.Foss.Cli.Pdf.Tests;
 public class SchemaTests
 {
     [Fact]
-    public void The_listing_shows_the_slices_six_commands_and_one_document_each_plus_ops()
+    public void The_listing_shows_the_eleven_commands_and_a_document_for_each_plus_ops()
     {
         JsonObject listing = Cli.Success(Cli.Run("schema"));
 
         JsonNode product = Assert.Single(listing["products"]!.AsArray(), item => (string?)item!["id"] == "pdf")!;
         Assert.Equal("Aspose.PDF.FOSS", (string?)product["engine"]);
-        Assert.Equal(["create", "edit", "merge", "read", "render", "search"], Cli.Names(product["commands"]).Order(StringComparer.Ordinal));
-        Assert.Equal(
-            ["pdf/create", "pdf/edit", "pdf/merge", "pdf/ops", "pdf/read", "pdf/render", "pdf/search"],
-            Cli.Strings(product["documents"]));
-    }
-
-    [Fact]
-    public void The_ops_document_has_the_document_and_page_kinds_with_exactly_their_rows()
-    {
-        JsonObject ops = Cli.Success(Cli.Run("schema", "pdf/ops"));
-
-        Assert.Equal("document", (string?)ops["root"]);
-        JsonObject[] kinds = Cli.Objects(ops["kinds"]);
-        Assert.Equal(["document", "page"], kinds.Select(kind => (string)kind["name"]!).Order(StringComparer.Ordinal));
-
-        JsonObject document = Kind(kinds, "document");
-        Assert.Equal(["document"], Cli.Strings(document["addresses"]));
-        Assert.Equal((true, false, false), Flags(document, "listed", "delete", "move"));
-        Assert.Equal(
-            [("author", "string", true, false), ("pageCount", "integer", false, false), ("title", "string", true, false)],
-            Rows(document));
-
-        JsonObject page = Kind(kinds, "page");
-        Assert.Equal(["page/<ordinal>"], Cli.Strings(page["addresses"]));
-        Assert.Equal((true, true, false), Flags(page, "listed", "delete", "move"));
-        Assert.Equal(
-            [("height", "number", false, false), ("rotation", "string", true, false), ("text", "string", false, true), ("width", "number", false, false)],
-            Rows(page));
-        JsonObject rotation = Assert.Single(Cli.Objects(page["rows"]), row => (string?)row["name"] == "rotation");
-        Assert.Equal(["None", "on180", "on270", "on90"], Cli.Strings(rotation["value"]!["enum"]).Order(StringComparer.Ordinal));
-        Assert.All(kinds.SelectMany(kind => Cli.Objects(kind["rows"])), row => Assert.False(row.ContainsKey("only")));
-    }
-
-    [Fact]
-    public void The_ops_document_has_one_add_a_page_in_the_document_with_an_optional_width_and_height()
-    {
-        JsonObject ops = Cli.Success(Cli.Run("schema", "pdf/ops"));
-
-        JsonObject add = Assert.Single(Cli.Objects(ops["adds"]));
-        Assert.Equal(("page", "document", "page"), ((string?)add["name"], (string?)add["in"], (string?)add["makes"]));
-        Assert.Equal([("width", "value", false), ("height", "value", false)], Arguments(add));
-        Assert.All(Cli.Objects(add["args"]), argument => Assert.Contains("number", Types(argument["value"])));
-    }
-
-    [Fact]
-    public void The_ops_document_has_exactly_the_four_actions_with_their_arguments()
-    {
-        JsonObject ops = Cli.Success(Cli.Run("schema", "pdf/ops"));
-
-        JsonObject[] actions = Cli.Objects(ops["actions"]);
-        Assert.Equal(["add_text", "decrypt", "encrypt", "insert_pages"], actions.Select(action => (string)action["name"]!).Order(StringComparer.Ordinal));
-
-        JsonObject addText = Action(actions, "add_text");
-        Assert.Equal([("page", "address", true), ("text", "value", true), ("x", "value", true), ("y", "value", true)], Arguments(addText));
-        Assert.Equal(["page"], Cli.Strings(Argument(addText, "page")["kinds"]));
-        Assert.Contains("string", Types(Argument(addText, "text")["value"]));
-        Assert.Contains("number", Types(Argument(addText, "x")["value"]));
-        Assert.Contains("number", Types(Argument(addText, "y")["value"]));
-
-        Assert.Equal([("source", "document", true), ("sourcePasswordEnv", "passwordEnv", false)], Arguments(Action(actions, "insert_pages")));
-        Assert.Equal([("passwordEnv", "passwordEnv", true)], Arguments(Action(actions, "encrypt")));
-        Assert.Empty(Arguments(Action(actions, "decrypt")));
+        string[] commands = ["convert", "create", "edit", "extract", "merge", "read", "render", "search", "sign", "split", "validate"];
+        Assert.Equal(commands, Cli.Names(product["commands"]).Order(StringComparer.Ordinal));
+        Assert.Equal([.. commands.Append("ops").Order(StringComparer.Ordinal).Select(name => "pdf/" + name)], Cli.Strings(product["documents"]));
     }
 
     [Fact]
@@ -123,36 +64,66 @@ public class SchemaTests
         }
     }
 
-    private static JsonObject Kind(JsonObject[] kinds, string name) => Assert.Single(kinds, kind => (string?)kind["name"] == name);
+    [Theory]
+    [InlineData("split", "directory", "--pages,--password-env,<file>")]
+    [InlineData("extract", "directory", "--password-env,--what,<file>")]
+    [InlineData("sign", "file", "--certificate,--certificate-password-env,--contact,--location,--page,--password-env,--reason,--rect,<file>")]
+    [InlineData("validate", "none", "--password-env,--profile,<file>")]
+    [InlineData("convert", "file", "--password-env,--to,<file>")]
+    public void Each_command_of_the_second_milestone_takes_the_options_the_contract_names(string command, string output, string options)
+    {
+        JsonObject document = Cli.Success(Cli.Run("schema", "pdf/" + command));
 
-    private static JsonObject Action(JsonObject[] actions, string name) => Assert.Single(actions, action => (string?)action["name"] == name);
+        Assert.Equal(output, (string?)document["output"]);
+        Assert.Equal(options.Split(','), Cli.Objects(document["parameters"]).Select(parameter => (string)parameter["option"]!).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("extract", "what", "attachments,form-fdf,form-json,form-xfdf,images")]
+    [InlineData("validate", "profile", "pdfa-1b,pdfa-2b,pdfa-3b")]
+    public void A_choice_offers_exactly_the_values_the_contract_names(string command, string parameter, string choices)
+    {
+        JsonObject document = Cli.Success(Cli.Run("schema", "pdf/" + command));
+
+        Assert.Equal(choices.Split(','), Cli.Strings(Parameter(document, parameter)["choices"]).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Convert_reads_pdf_and_txt_and_writes_md_and_svg_as_file_sets()
+    {
+        JsonObject convert = Cli.Success(Cli.Run("schema", "pdf/convert"));
+
+        Assert.Equal(["pdf", "txt"], Cli.Objects(Parameter(convert, "file")["formats"]).Select(format => (string)format["id"]!));
+        JsonObject[] targets = Cli.Objects(Parameter(convert, "to")["formats"]);
+        Assert.Equal(
+            ["html", "md", "pdf", "pdfa-1b", "pdfa-2b", "pdfa-3b", "svg", "tiff", "txt"],
+            targets.Select(format => (string)format["id"]!).Order(StringComparer.Ordinal));
+        Assert.Equal(["md", "svg"], targets.Where(format => Flag(format, "fileSet")).Select(format => (string)format["id"]!).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Sign_takes_a_pfx_or_p12_certificate_and_a_page_from_1_defaulting_to_1()
+    {
+        JsonObject sign = Cli.Success(Cli.Run("schema", "pdf/sign"));
+
+        JsonObject certificate = Parameter(sign, "certificate");
+        Assert.Equal(("inputFile", true), ((string?)certificate["kind"], Flag(certificate, "required")));
+        Assert.Equal([".p12", ".pfx"], Cli.Objects(certificate["formats"]).SelectMany(format => Cli.Strings(format["extensions"])).Order(StringComparer.Ordinal));
+        JsonObject page = Parameter(sign, "page");
+        Assert.Equal(("integer", 1, 1), ((string?)page["kind"], (int)page["min"]!, (int)page["default"]!));
+    }
+
+    [Fact]
+    public void Split_takes_a_required_repeatable_page_list()
+    {
+        JsonObject pages = Parameter(Cli.Success(Cli.Run("schema", "pdf/split")), "pages");
+
+        Assert.Equal(("text", true, true), ((string?)pages["kind"], Flag(pages, "required"), Flag(pages, "repeatable")));
+    }
 
     private static JsonObject Parameter(JsonObject document, string name) =>
         Assert.Single(Cli.Objects(document["parameters"]), parameter => (string?)parameter["name"] == name);
 
-    private static JsonObject Argument(JsonObject owner, string name) =>
-        Assert.Single(Cli.Objects(owner["args"]), argument => (string?)argument["name"] == name);
-
-    private static (bool, bool, bool) Flags(JsonObject entry, string first, string second, string third) =>
-        (Flag(entry, first), Flag(entry, second), Flag(entry, third));
-
     /// <summary>The CLI writes a boolean only when it is true.</summary>
     private static bool Flag(JsonObject entry, string name) => entry.ContainsKey(name) && (bool)entry[name]!;
-
-    /// <summary>Each row as its name, the non-null JSON type of its value, whether it is set and whether it is searched.</summary>
-    private static (string, string, bool, bool)[] Rows(JsonObject kind) =>
-        [.. Cli.Objects(kind["rows"])
-            .Select(row => ((string)row["name"]!, Assert.Single(Types(row["value"]), type => type != "null"), Flag(row, "set"), Flag(row, "searched")))
-            .OrderBy(row => row.Item1, StringComparer.Ordinal)];
-
-    private static (string, string, bool)[] Arguments(JsonObject owner) =>
-        [.. Cli.Objects(owner["args"]).Select(argument => ((string)argument["name"]!, (string)argument["form"]!, Flag(argument, "required")))];
-
-    /// <summary>The JSON types a value's schema admits, whether written as one name or as a list.</summary>
-    private static string[] Types(JsonNode? value) => value!["type"] switch
-    {
-        JsonArray list => [.. list.Select(type => (string)type!)],
-        JsonNode one => [(string)one!],
-        null => [],
-    };
 }

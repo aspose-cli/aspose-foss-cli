@@ -34,6 +34,68 @@ internal static class Cli
     /// <summary>A path written as a JSON string, for an ops document.</summary>
     public static string Json(string text) => JsonSerializer.Serialize(text);
 
+    /// <summary>
+    /// Fails unless the value satisfies the schema, in the part of JSON Schema the CLI publishes: type,
+    /// properties (no others where they are listed), required, items and enum.
+    /// </summary>
+    public static void AssertSatisfies(JsonNode? value, JsonNode schema, string where = "$")
+    {
+        string[] types = schema["type"] switch
+        {
+            JsonArray list => Strings(list),
+            JsonNode one => [(string)one!],
+            null => [],
+        };
+        string actual = TypeOf(value);
+        Assert.True(
+            types.Length == 0 || types.Contains(actual) || (actual == "integer" && types.Contains("number")),
+            $"{where} is {actual}, the schema wants {string.Join(" or ", types)}: {value?.ToJsonString()}");
+        if (schema["enum"] is JsonArray choices)
+        {
+            Assert.True(choices.Any(choice => JsonNode.DeepEquals(choice, value)), $"{where} is {value?.ToJsonString()}, not one of {choices.ToJsonString()}");
+        }
+
+        if (value is JsonObject item)
+        {
+            JsonObject? properties = schema["properties"] as JsonObject;
+            foreach (string name in schema["required"] is JsonArray required ? Strings(required) : [])
+            {
+                Assert.True(item.ContainsKey(name), $"{where}.{name} is required: {item.ToJsonString()}");
+            }
+
+            foreach ((string name, JsonNode? property) in item)
+            {
+                Assert.True(properties is null || properties.ContainsKey(name), $"{where}.{name} is not in the schema");
+                if (properties?[name] is JsonNode inner)
+                {
+                    AssertSatisfies(property, inner, $"{where}.{name}");
+                }
+            }
+        }
+
+        if (value is JsonArray array && schema["items"] is JsonNode itemSchema)
+        {
+            for (int index = 0; index < array.Count; index++)
+            {
+                AssertSatisfies(array[index], itemSchema, $"{where}[{index}]");
+            }
+        }
+    }
+
+    /// <summary>Asks the command's published schema and checks the result against it.</summary>
+    public static void AssertSatisfiesItsSchema(JsonObject result, string command) =>
+        AssertSatisfies(result, Success(Run("schema", "pdf/" + command))["result"]!, command);
+
+    private static string TypeOf(JsonNode? value) => value?.GetValueKind() switch
+    {
+        null or JsonValueKind.Null => "null",
+        JsonValueKind.Object => "object",
+        JsonValueKind.Array => "array",
+        JsonValueKind.String => "string",
+        JsonValueKind.True or JsonValueKind.False => "boolean",
+        _ => value.GetValue<JsonElement>().TryGetInt64(out _) ? "integer" : "number",
+    };
+
     /// <summary>The entries the host's stage directories would leave behind in a directory.</summary>
     public static string[] Stages(string directory) => Directory.GetFileSystemEntries(directory, ".aspose-foss-*");
 }
