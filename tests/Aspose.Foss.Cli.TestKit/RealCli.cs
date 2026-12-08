@@ -13,7 +13,10 @@ public static class RealCli
     public static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(60);
 
     /// <summary>Kills the process and throws <see cref="TimeoutException"/> when it outlives <see cref="TimeLimit"/>.</summary>
-    public static CliRun Run(params string[] args)
+    public static CliRun Run(params string[] args) => RunIn(Environment.CurrentDirectory, new Dictionary<string, string>(), args);
+
+    /// <summary><see cref="Run"/> in this directory, with these environment variables added to the test's own.</summary>
+    public static CliRun RunIn(string directory, IReadOnlyDictionary<string, string> variables, params string[] args)
     {
         string executable = Path.Combine(AppContext.BaseDirectory, "aspose-foss.dll");
         if (!File.Exists(executable))
@@ -23,6 +26,7 @@ public static class RealCli
 
         var start = new ProcessStartInfo("dotnet")
         {
+            WorkingDirectory = directory,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -31,6 +35,10 @@ public static class RealCli
         };
         start.ArgumentList.Add(executable);
         args.ToList().ForEach(start.ArgumentList.Add);
+        foreach ((string name, string value) in variables)
+        {
+            start.Environment[name] = value;
+        }
 
         using Process process = Process.Start(start)!;
         process.StandardInput.Close();
