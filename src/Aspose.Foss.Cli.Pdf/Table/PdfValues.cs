@@ -34,10 +34,10 @@ internal static class PdfValues
         static written => throw new FormatException("a moment is only read"),
         static moment => moment.ToString("yyyy-MM-dd'T'HH:mm:ssK", CultureInfo.InvariantCulture));
 
-    /// <summary>Written "left bottom right top", in points.</summary>
+    /// <summary>Written "left bottom right top", in points, without the digits that only calculating with the page's size leaves.</summary>
     public static string? Corners(Rectangle? rectangle) => rectangle is null
         ? null
-        : string.Create(CultureInfo.InvariantCulture, $"{rectangle.LLX} {rectangle.LLY} {rectangle.URX} {rectangle.URY}");
+        : string.Create(CultureInfo.InvariantCulture, $"{rectangle.LLX:0.######} {rectangle.LLY:0.######} {rectangle.URX:0.######} {rectangle.URY:0.######}");
 
     private static Rectangle? ParseRectangle(JsonElement written)
     {

@@ -27,7 +27,7 @@ internal static class FormFields
         });
         field.Add(new Row<Field, bool>("required", "Whether the form needs a value before it is submitted.", ValueKinds.Boolean, f => f.IsRequired));
         field.Add(new Row<Field, int?>("page", "The page its first control is on; absent when that control is on no page.", PdfValues.OptionalInteger, f => f.PageIndex > 0 ? f.PageIndex : null));
-        field.Add(new Row<Field, Rectangle?>("rect", "Where its first control is on the page.", PdfValues.Rectangle, f => f.Rect));
+        field.Add(new Row<Field, Rectangle?>("rect", "Where it is on the page as displayed; the area its controls span when it has several.", PdfValues.Rectangle, Displayed));
         field.Add(new Row<CheckboxField, bool>("checked", "Whether the box is checked.", ValueKinds.Boolean, f => f.Checked)
         {
             Set = (f, isChecked) => f.Checked = isChecked,
@@ -35,6 +35,13 @@ internal static class FormFields
         field.Add(new Row<ChoiceField, IReadOnlyList<string>>("options", "The values it can take.", PdfValues.Texts, f => [.. f.Options.Select(static option => option.Value)]));
 
         table.Place(document, field, Locator());
+    }
+
+    private static Rectangle? Displayed(Field field)
+    {
+        // A field with several controls is on no page itself; they are.
+        Page? page = field.Page ?? field.Select(static control => control.Page).FirstOrDefault(static page => page is not null);
+        return page is null ? field.Rect : Pages.Displayed(page, field.Rect);
     }
 
     private static void SetValue(Field field, string value)

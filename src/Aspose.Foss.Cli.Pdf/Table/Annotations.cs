@@ -31,7 +31,7 @@ internal static class Annotations
     {
         ObjectKind<PageAnnotation> annotation = new("annotation", "An annotation on a page, such as a note, a link or a highlight; form fields and pop-ups are not among them.");
         annotation.Add(new Row<PageAnnotation, AnnotationType>("type", "The kind of annotation.", ValueKinds.Enum<AnnotationType>(), a => a.Engine.AnnotationType));
-        annotation.Add(new Row<PageAnnotation, Rectangle?>("rect", "Where it is on the page.", PdfValues.Rectangle, a => a.Engine.Rect));
+        annotation.Add(new Row<PageAnnotation, Rectangle?>("rect", "Where it is on the page as displayed.", PdfValues.Rectangle, a => Pages.Displayed(a.Page, a.Engine.Rect)));
         annotation.Add(new Row<PageAnnotation, string>("contents", "The text it shows or holds.", ValueKinds.Text, a => a.Engine.Contents ?? "")
         {
             Set = (a, contents) => a.Engine.Contents = contents,
@@ -85,12 +85,12 @@ internal static class Annotations
         "link",
         "Adds a link that opens a web address when its rectangle is clicked.",
         [
-            Argument.Value("rect", "The area that is clicked, \"left bottom right top\" in points.", PdfValues.Rectangle),
+            Argument.Value("rect", "The area that is clicked, \"left bottom right top\" in points on the page as displayed, such as a search hit's rect.", PdfValues.Rectangle),
             Argument.Value("uri", "The web address.", ValueKinds.Text),
         ],
         (p, args) =>
         {
-            p.Annotations.AddLinkAnnotation(args.Get<Rectangle?>("rect")!, args.Get<string>("uri"));
+            p.Annotations.AddLinkAnnotation(Pages.Own(p, args.Get<Rectangle?>("rect")!), args.Get<string>("uri"));
             return Listed(p)[^1];
         });
 

@@ -10,7 +10,7 @@ internal static class Stamps
 
     private static TableAction<Document> StampText() => new(
         "stamp_text",
-        "Stamps text onto a page as its content, at x, y from the lower-left corner or by alignment.",
+        "Stamps text onto a page as its content, at x, y from the lower-left corner of the page as displayed or by alignment.",
         [
             Argument.Address("page", "The page.", "page"),
             Argument.Value("text", "The text.", ValueKinds.Text),
@@ -60,8 +60,8 @@ internal static class Stamps
     /// <summary>Where a stamp goes and how it lies over the page, each set only when given.</summary>
     private static readonly IReadOnlyList<Argument> Placing =
     [
-        Argument.Value("x", "The distance from the left edge, in points.", ValueKinds.Number, required: false),
-        Argument.Value("y", "The distance from the bottom edge, in points.", ValueKinds.Number, required: false),
+        Argument.Value("x", "The distance from the left edge of the page as displayed, in points.", ValueKinds.Number, required: false),
+        Argument.Value("y", "The distance from the bottom edge of the page as displayed, in points.", ValueKinds.Number, required: false),
 
         Argument.Value("opacity", "From 0, invisible, to 1, opaque; 1 when not given.", ValueKinds.Number, required: false),
         Argument.Value("background", "Puts the stamp behind the page's content.", ValueKinds.Boolean, required: false),

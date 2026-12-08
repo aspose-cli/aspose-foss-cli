@@ -22,7 +22,7 @@ internal static class PdfSign
             new("certificate", "The PKCS #12 file with the certificate and its private key.", ParameterKind.InputFile) { Required = true, Formats = [PdfFormats.Certificate] },
             new("certificate-password", "The password of the certificate file; leave it out when the file has none.", ParameterKind.Secret),
             new("page", "The page the signature is placed on.", ParameterKind.Integer) { Min = 1, Default = 1 },
-            new("rect", "Where the visible signature is drawn, in points: \"<left> <bottom> <right> <top>\" as whole numbers.", ParameterKind.Text),
+            new("rect", "Where the visible signature is drawn on the page as displayed, in points: \"<left> <bottom> <right> <top>\" as whole numbers. Its text stands upright, except on a page that inherits its rotation from the page tree, which read and render do not show: there it is turned.", ParameterKind.Text),
             new("reason", "Why the document is signed.", ParameterKind.Text),
             new("location", "Where it is signed.", ParameterKind.Text),
             new("contact", "How to reach the signer.", ParameterKind.Text),
@@ -33,7 +33,7 @@ internal static class PdfSign
 
     private static SignResult Sign(Call call)
     {
-        DrawingRectangle? rect = call.Args.Has("rect") ? Rect(call.Args.Get<string>("rect")) : null;
+        Rectangle? rect = call.Args.Has("rect") ? Rect(call.Args.Get<string>("rect")) : null;
         PKCS7Detached signature = Certificate(call.Args);
         signature.Reason = Text(call.Args, "reason");
         signature.Location = Text(call.Args, "location");
@@ -52,12 +52,32 @@ internal static class PdfSign
             // Bound to the document, the facade appends the signature to the file as it was read.
             using var facade = new PdfFileSignature(document);
             before = [.. facade.GetSignNames(onlyActive: false)];
-            Apply(facade, page, rect, signature);
+            Apply(facade, page, rect is null ? null : Placed(call.Args, page, rect), signature);
             facade.Save(output);
         }
 
         return new SignResult($"signature/{Signed(output, InputDocument.Password(call.Args), before)}");
     }
+
+    /// <summary>
+    /// What the signer is given for a rectangle on the page as displayed: whole numbers in the page's own coordinates,
+    /// with the sides swapped on a page turned by 90 degrees, because the signer swaps them there.
+    /// </summary>
+    private static DrawingRectangle Placed(Args args, int number, Rectangle displayed)
+    {
+        // Copying a page changes the document it comes from, and the one being signed has to stay as it was read.
+        using Document document = InputDocument.Open(args);
+        Page page = document.Pages[number];
+        Rectangle own = Pages.Own(page, displayed);
+        // The signer also sees a rotation the page inherits from the page tree, which only a copy of the page shows.
+        using var copies = new Document();
+        bool swapped = (int)copies.Pages.Add(page).Rotate % 360 is 90 or -270;
+        return swapped ? Whole(own.LLY, own.LLX, own.URY, own.URX) : Whole(own.LLX, own.LLY, own.URX, own.URY);
+    }
+
+    /// <remarks>The engine reads Left, Top, Right and Bottom of this rectangle as the PDF corners left, bottom, right and top.</remarks>
+    private static DrawingRectangle Whole(double left, double bottom, double right, double top) =>
+        DrawingRectangle.FromLTRB((int)Math.Round(left), (int)Math.Round(bottom), (int)Math.Round(right), (int)Math.Round(top));
 
     private static void Apply(PdfFileSignature facade, int page, DrawingRectangle? rect, PKCS7Detached signature)
     {
@@ -103,14 +123,13 @@ internal static class PdfSign
         }
     }
 
-    private static DrawingRectangle Rect(string written)
+    private static Rectangle Rect(string written)
     {
         int?[] numbers = [.. written.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Integer)];
         if (numbers is [int left, int bottom, int right, int top] && right > left && top > bottom
             && (long)right - left <= int.MaxValue && (long)top - bottom <= int.MaxValue)
         {
-            // The engine reads Left, Top, Right and Bottom of this rectangle as the PDF corners left, bottom, right and top.
-            return new DrawingRectangle(left, bottom, right - left, top - bottom);
+            return new Rectangle(left, bottom, right, top);
         }
 
         throw new CliError(ErrorCode.OPTION_INVALID,

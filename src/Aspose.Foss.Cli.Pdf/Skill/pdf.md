@@ -26,7 +26,7 @@ This page holds what is special to `.pdf` files. The rules for every product are
 | `signature/Signature1` | A digital signature | read only |
 | `attachment/1` | An embedded file | read only; `extract` writes it |
 
-Actions write on pages (`stamp_text`, `stamp_image`), append another file's pages (`insert_pages`), turn fields into page content (`flatten_form`), remove content (`redact_area`), and `encrypt` or `decrypt`. Positions on a page are points from its lower left corner; an A4 page is 595 wide and 842 high. A rectangle is `"left bottom right top"`.
+Actions write on pages (`stamp_text`, `stamp_image`), append another file's pages (`insert_pages`), turn fields into page content (`flatten_form`), remove content (`redact_area`), and `encrypt` or `decrypt`. Every position is on the page as displayed, whatever its `rotation`: in points from the lower left corner of what `render` shows and `width` and `height` measure. Set `rotation` last in a batch, because it moves them all. An A4 page is 595 wide and 842 high. When the picture is smaller than that size, the page is cropped and positions count from the corner of the uncropped page: take them from a `rect`, not from the picture. A rectangle is `"left bottom right top"`.
 
 ## Read and search
 
@@ -134,7 +134,6 @@ aspose-foss pdf read signed.pdf --kind signature
 ## Limits
 
 - **A form blocks redaction.** Put `flatten_form` before `redact_area` in the batch. The output has no form any more: keep the original.
-- **On a rotated page a hit's `rect` is the wrong place to redact**, and the text stays. When `rotation` is not `None`, set it to `None` in one edit, search that output for the `rect`, then redact and set the rotation back in a second edit.
 - **Deleting is not erasing.** The text of a deleted annotation or bookmark stays in the file, and so does a deleted page that a bookmark or link leads to. Redact first, then delete; a whole page is `"0 0 <width> <height>"`. Before you delete a bookmark, set its `title` to something else. A part from `split` can still hold images of other pages.
 - **`redact_area` clears one area of one page.** The title, bookmarks, attachments and other pages keep their text. Search the output.
 - **Only `sign` keeps signatures valid.** `edit`, `merge`, `split` and `convert --to pdf` write the file anew, and its signatures do not hold in the output (warning `SIGNATURES_INVALIDATED`). Ask the user before you change a signed file. Fill, redact and convert first, sign last. A signed file cannot be converted to PDF/A.

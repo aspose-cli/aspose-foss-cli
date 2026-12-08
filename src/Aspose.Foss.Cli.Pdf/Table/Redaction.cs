@@ -14,7 +14,7 @@ internal static class Redaction
         "Removes the text, images, drawings and annotations of a page under a rectangle and paints the area over; refused while the document has a form (fields, controls, or any XFA form, even an empty one): flatten the form first.",
         [
             Argument.Address("page", "The page.", "page"),
-            Argument.Value("rect", "The area, \"left bottom right top\" in points, such as a search hit's rect.", PdfValues.Rectangle),
+            Argument.Value("rect", "The area, \"left bottom right top\" in points on the page as displayed, such as a search hit's rect.", PdfValues.Rectangle),
             Argument.Value("color", "The color the area is painted; black when not given.", ValueKinds.Color, required: false),
         ],
         (document, args) =>
@@ -27,7 +27,7 @@ internal static class Redaction
             }
 
             Page page = args.Get<Page>("page");
-            var redaction = new RedactionAnnotation(page, args.Get<Rectangle?>("rect")!);
+            var redaction = new RedactionAnnotation(page, Pages.Own(page, args.Get<Rectangle?>("rect")!));
             if (args.Has("color"))
             {
                 redaction.FillColor = Color.FromRgb(args.Get<System.Drawing.Color>("color"));

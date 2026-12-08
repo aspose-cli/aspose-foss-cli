@@ -6,7 +6,11 @@ using Aspose.Pdf;
 
 namespace Aspose.Foss.Cli.Pdf;
 
-/// <summary>The pages, addressed by position.</summary>
+/// <summary>
+/// The pages, addressed by position. Every position and rectangle the product reads or takes is on the page as
+/// displayed. The engine searches and writes text and stamps there by itself; annotations, fields, redactions and
+/// signatures it keeps in the page's own coordinates, before its rotation.
+/// </summary>
 internal static class Pages
 {
     public static ObjectKind<Page> Place(DocumentTable<Document> table, ObjectKind<Document> document)
@@ -14,7 +18,7 @@ internal static class Pages
         ObjectKind<Page> page = new("page", "A page.");
         page.Add(new Row<Page, double>("width", "The width as the page is shown, after its rotation, in points.", ValueKinds.Number, p => p.Width));
         page.Add(new Row<Page, double>("height", "The height as the page is shown, after its rotation, in points.", ValueKinds.Number, p => p.Height));
-        page.Add(new Row<Page, Rotation>("rotation", "The rotation of the page, clockwise.", Rotations, p => p.Rotate)
+        page.Add(new Row<Page, Rotation>("rotation", "The rotation of the page, clockwise. Setting it changes the page as displayed, so it also moves the positions that later operations name.", Rotations, Turn)
         {
             Set = (p, rotation) => p.Rotate = rotation,
         });
@@ -26,6 +30,15 @@ internal static class Pages
         table.Place(document, page, Locator(), AppendPage());
         return page;
     }
+
+    /// <summary>A rectangle in the page's own coordinates, as it lies on the page as displayed.</summary>
+    public static Rectangle? Displayed(Page page, Rectangle? own) => own is null ? null : page.RotationMatrix.Transform(own);
+
+    /// <summary>A rectangle on the page as displayed, in the page's own coordinates.</summary>
+    public static Rectangle Own(Page page, Rectangle displayed) => page.RotationMatrix.Inverse().Transform(displayed);
+
+    /// <summary>The member that a page's rotation means; a file may write it as -90 or 450, and the engine gives that number as it is.</summary>
+    private static Rotation Turn(Page page) => (Rotation)((((int)page.Rotate % 360) + 360) % 360);
 
     /// <summary>The four rotations a page can have; the engine's enumeration also names a full turn, which it stores as none.</summary>
     private static ValueKind<Rotation> Rotations { get; } = ValueKinds.Enum(Rotation.None, Rotation.on90, Rotation.on180, Rotation.on270);
