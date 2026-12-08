@@ -1,4 +1,3 @@
-using System.Text;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
 using Aspose.Pdf.Text;
@@ -13,7 +12,6 @@ internal static class PdfExtract
         {
             ["images"] = Images,
             ["attachments"] = Attachments,
-            ["tables"] = Tables,
             ["form-json"] = (document, directory) => FormData(document, directory, "form.json", static (form, stream) => form.ExportJson(stream)),
             ["form-fdf"] = (document, directory) => FormData(document, directory, "form.fdf", static (form, stream) => form.ExportFdf(stream)),
             ["form-xfdf"] = (document, directory) => FormData(document, directory, "form.xfdf", static (form, stream) => form.ExportXfdf(stream)),
@@ -21,7 +19,7 @@ internal static class PdfExtract
 
     public static CommandSpec Spec { get; } = new CommandSpec<ExtractResult>(
         "extract",
-        "Write what a document holds into a directory: page images as PNG, attachments as they are stored, the tables the engine recognises as CSV, or the form data as the engine exports it.",
+        "Write what a document holds into a directory: page images as PNG, attachments as they are stored, or the form data as the engine exports it.",
         [
             new("file", "The document.", ParameterKind.InputFile) { Positional = true, Required = true, Formats = [PdfFormats.Pdf] },
             new("what", "What to extract.", ParameterKind.Choice) { Required = true, Choices = [.. Kinds.Keys] },
@@ -83,40 +81,6 @@ internal static class PdfExtract
         string extension = dot < 0 ? "" : name![(dot + 1)..];
         return extension.Length > 0 && extension.All(char.IsAsciiLetterOrDigit) ? "." + extension : "";
     }
-
-    private static IReadOnlyList<ExtractedItem> Tables(Document document, string directory)
-    {
-        var items = new List<ExtractedItem>();
-        for (int page = 1; page <= document.Pages.Count; page++)
-        {
-            var absorber = new TableAbsorber();
-            absorber.Visit(document.Pages[page]);
-            foreach (AbsorbedTable table in absorber.TableList)
-            {
-                string file = $"table-{items.Count + 1}.csv";
-                File.WriteAllText(Path.Combine(directory, file), Csv(table), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                items.Add(new ExtractedItem(file, $"page/{page}"));
-            }
-        }
-
-        return items;
-    }
-
-    // RFC 4180: a field with a quote, comma or line break is quoted, a quote inside is doubled, every row ends with CRLF.
-    private static string Csv(AbsorbedTable table)
-    {
-        var csv = new StringBuilder();
-        foreach (AbsorbedRow row in table.RowList)
-        {
-            csv.AppendJoin(',', row.CellList.Select(static cell => Field(string.Concat(cell.TextFragments.Select(static fragment => fragment.Text)))));
-            csv.Append("\r\n");
-        }
-
-        return csv.ToString();
-    }
-
-    private static string Field(string text) =>
-        text.AsSpan().IndexOfAny("\",\r\n") < 0 ? text : $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
     // A document has form data when the engine names a field, an XFA-only form included.
     private static IReadOnlyList<ExtractedItem> FormData(Document document, string directory, string file, Action<Aspose.Pdf.Facades.Form, Stream> export)
