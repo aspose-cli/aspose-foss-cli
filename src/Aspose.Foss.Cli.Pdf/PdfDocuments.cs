@@ -9,7 +9,8 @@ internal static class PdfDocuments
 {
     public static DocumentAccess<Document> Access { get; } = new(PdfTable.Build, [PdfFormats.Pdf], Passwords: true, Open, Create, Save);
 
-    private static readonly ConditionalWeakTable<Document, object> SignedWhenOpened = [];
+    /// <summary>How many signatures the files held that a document was made from, counted before an operation can take one away.</summary>
+    private static readonly ConditionalWeakTable<Document, StrongBox<int>> Signed = [];
 
     public static string EngineVersion() => typeof(Document).Assembly.GetName().Version!.ToString(3);
 
@@ -29,7 +30,7 @@ internal static class PdfDocuments
     private static ILease<Document> Open(OpenRequest request)
     {
         Document document = Load(request.Path, request.Password);
-        SignedWhenOpened.Add(document, Signatures(document));
+        CountSignatures(document, document);
         return new Lease(document, document.IsEncrypted);
     }
 
@@ -38,14 +39,11 @@ internal static class PdfDocuments
     // The password is the document's own: a plain save keeps the encryption it was opened with, and encrypt and decrypt change it.
     private static void Save(Document document, SaveRequest request)
     {
-        // The count is the opened document's: an operation may have taken the signed fields away since.
-        if (SignedWhenOpened.TryGetValue(document, out object? signed))
-        {
-            WarnOfSignatures((int)signed, request.Warn);
-        }
-
+        WarnOfSignatures(Signed.GetOrCreateValue(document).Value, request.Warn);
         document.Save(request.Path, SaveFormat.Pdf);
     }
+
+    public static void CountSignatures(Document document, Document source) => Signed.GetOrCreateValue(document).Value += Signatures(source);
 
     public static int Signatures(Document document) =>
         document.Form.Fields.OfType<SignatureField>().Count(static field => field.Signature is not null);
