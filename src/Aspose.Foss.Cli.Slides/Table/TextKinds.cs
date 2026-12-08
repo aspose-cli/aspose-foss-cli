@@ -70,7 +70,10 @@ internal static class TextKinds
             ITextFrame text = frame(owner)!;
             text.Paragraphs.Add(new Aspose.Slides.Foss.Paragraph { Text = args.Get<string>("text") });
             return new TextParagraph(text, text.Paragraphs.Count - 1);
-        });
+        })
+    {
+        When = owner => frame(owner) is not null,
+    };
 
     public static Locator<TextParagraph, TextRun> Runs() => new(
         "run",

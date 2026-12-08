@@ -12,7 +12,7 @@ internal sealed record CommentAuthor(Presentation Presentation, int Index)
 }
 
 /// <summary>A comment on a slide by its position among the slide's comments, for the same reason.</summary>
-internal sealed record SlideComment(ISlide Slide, int Index)
+internal sealed record SlideComment(ISlide Slide, int Index, int Version)
 {
     public IComment Engine => Slide.GetSlideComments(null)[Index];
 }
@@ -20,6 +20,8 @@ internal sealed record SlideComment(ISlide Slide, int Index)
 /// <summary>A slide's notes, the presentation's comment authors and the comments on a slide.</summary>
 internal static class NotesAndComments
 {
+    private const string CommentAxis = "comment";
+
     public static ObjectKind<INotesSlide> Notes()
     {
         ObjectKind<INotesSlide> kind = new("notes", "The speaker notes of a slide.");
@@ -93,12 +95,16 @@ internal static class NotesAndComments
     public static Locator<ISlide, SlideComment> Comments() => new(
         "comment",
         [SlidesValues.Ordinal],
-        (slide, comment) => [SlidesValues.Key(comment.Index)],
+        (slide, comment) => [Key(comment)],
         (slide, key) => SlidesValues.At(CommentsOf(slide), key[0]))
     {
         List = CommentsOf,
         // The engine also removes the replies the same author wrote to it.
-        Delete = (slide, comment) => comment.Engine.Remove(),
+        Delete = (slide, comment) =>
+        {
+            comment.Engine.Remove();
+            Positions.Of(slide).Changed(CommentAxis, comment.Index);
+        },
     };
 
     public static Adder<ISlide, SlideComment> AddComment() => new(
@@ -112,7 +118,10 @@ internal static class NotesAndComments
         {
             ICommentAuthor author = args.Get<CommentAuthor>("author").Engine;
             author.Comments.AddComment(args.Get<string>("text"), slide, new PointF(0, 0), DateTime.Now);
-            return new SlideComment(slide, slide.GetSlideComments(null).FindLastIndex(comment => SameAuthor(comment.Author, author)));
+            // The slide lists its comments author by author, so a new one lands ahead of the comments of later authors.
+            int index = slide.GetSlideComments(null).FindLastIndex(comment => SameAuthor(comment.Author, author));
+            Positions.Of(slide).Changed(CommentAxis, index);
+            return new SlideComment(slide, index, Positions.Of(slide).Version);
         });
 
     private static IEnumerable<INotesSlide> Present(ISlide slide) =>
@@ -122,7 +131,13 @@ internal static class NotesAndComments
         [.. Enumerable.Range(0, p.CommentAuthors.Count).Select(index => new CommentAuthor(p, index))];
 
     private static List<SlideComment> CommentsOf(ISlide slide) =>
-        [.. Enumerable.Range(0, slide.GetSlideComments(null).Count).Select(index => new SlideComment(slide, index))];
+        [.. Enumerable.Range(0, slide.GetSlideComments(null).Count).Select(index => new SlideComment(slide, index, Positions.Of(slide).Version))];
+
+    private static string Key(SlideComment comment)
+    {
+        Positions.Of(comment.Slide).Check(comment.Version, CommentAxis, comment.Index, "comment");
+        return SlidesValues.Key(comment.Index);
+    }
 
     private static string AuthorOf(SlideComment comment)
     {

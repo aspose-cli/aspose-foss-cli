@@ -12,7 +12,7 @@ internal static class SlidesTable
         ObjectKind<ISlide> slide = SlideKinds.Slide();
         ObjectKind<IShape> shape = ShapeKinds.Shape();
         ObjectKind<TextParagraph> paragraph = TextKinds.Paragraph();
-        ObjectKind<ICell> cell = TableKinds.Cell();
+        ObjectKind<TableCell> cell = TableKinds.Cell();
         ObjectKind<INotesSlide> notes = NotesAndComments.Notes();
 
         DocumentTable<Presentation> table = new(presentation);
@@ -23,14 +23,12 @@ internal static class SlidesTable
         table.Place(shape, TableKinds.Row(), TableKinds.Rows(), TableKinds.AddRow());
         table.Place(shape, TableKinds.Column(), TableKinds.Columns(), TableKinds.AddColumn());
         table.Place(shape, cell, TableKinds.Cells());
-        table.Place(cell, paragraph, TextKinds.Paragraphs<ICell>(c => c.TextFrame), TextKinds.AddParagraph<ICell>(c => c.TextFrame));
+        table.Place(cell, paragraph, TextKinds.Paragraphs<TableCell>(c => c.Engine.TextFrame), TextKinds.AddParagraph<TableCell>(c => c.Engine.TextFrame));
         table.Place(slide, notes, NotesAndComments.NotesOf(), NotesAndComments.AddNotes());
         table.Place(notes, paragraph, TextKinds.Paragraphs<INotesSlide>(n => n.NotesTextFrame), TextKinds.AddParagraph<INotesSlide>(n => n.NotesTextFrame));
         table.Place(slide, NotesAndComments.Comment(), NotesAndComments.Comments(), NotesAndComments.AddComment());
         // No add: the engine appends a new run after a paragraph's end mark, which the format does not allow.
         table.Place(paragraph, TextKinds.Run(), TextKinds.Runs());
-        table.Place(presentation, SlideKinds.Layout(), SlideKinds.Layouts());
-        table.Place(presentation, SlideKinds.Master(), SlideKinds.Masters());
         table.Place(presentation, SectionKinds.Section(), SectionKinds.Sections(), SectionKinds.AddSection());
         table.Place(presentation, NotesAndComments.Author(), NotesAndComments.Authors(), NotesAndComments.AddAuthor());
         table.Place(presentation, ImageKinds.Image(), ImageKinds.Images());

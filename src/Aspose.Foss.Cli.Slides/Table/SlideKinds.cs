@@ -3,7 +3,10 @@ using Aspose.Slides.Foss;
 
 namespace Aspose.Foss.Cli.Slides.Table;
 
-/// <summary>The presentation, its slides, layouts and masters. The engine gives slides and layouts no usable id, so all three are named by position.</summary>
+/// <summary>
+/// The presentation and its slides. The engine gives a slide no usable id, so a slide is named by its position.
+/// Layouts and masters are left out: the engine reads none of their names or types, and no call here can use one.
+/// </summary>
 internal static class SlideKinds
 {
     public static ObjectKind<Presentation> Presentation()
@@ -26,22 +29,6 @@ internal static class SlideKinds
         ObjectKind<ISlide> kind = new("slide", "A slide.");
         kind.Add(new Row<ISlide, string>("name", "The slide's name.", ValueKinds.Text, s => s.Name) { Set = (s, v) => s.Name = v });
         kind.Add(new Row<ISlide, bool>("hidden", "Whether the slide is left out of the show.", ValueKinds.Boolean, s => s.Hidden) { Set = (s, v) => s.Hidden = v });
-        kind.Add(new Row<ISlide, string>("layout", "The address of the layout the slide follows.", ValueKinds.Text,
-            s => $"layout/{SlidesValues.Key(s.Presentation!.LayoutSlides.ToList().IndexOf(s.LayoutSlide!))}")
-        {
-            When = s => s.LayoutSlide is not null,
-        });
-        return kind;
-    }
-
-    // The engine reads every layout's and master's name as empty, its type as Custom and its shapes as none:
-    // a layout is known by its position only, which a slide's layout row gives.
-    public static ObjectKind<ILayoutSlide> Layout() => new("layout", "A layout slide, read only; the engine reads none of its properties.");
-
-    public static ObjectKind<IMasterSlide> Master()
-    {
-        ObjectKind<IMasterSlide> kind = new("master", "A master slide, read only.");
-        kind.Add(new Row<IMasterSlide, int>("layoutCount", "The number of layouts of the master.", ValueKinds.Integer, m => m.LayoutSlides.Count()));
         return kind;
     }
 
@@ -53,24 +40,6 @@ internal static class SlideKinds
     {
         List = p => p.Slides,
         Delete = (p, s) => p.Slides.Remove(s),
-    };
-
-    public static Locator<Presentation, ILayoutSlide> Layouts() => new(
-        "layout",
-        [SlidesValues.Ordinal],
-        (p, l) => [SlidesValues.Key(p.LayoutSlides.ToList().IndexOf(l))],
-        (p, key) => SlidesValues.At(p.LayoutSlides.ToList(), key[0]))
-    {
-        List = p => p.LayoutSlides,
-    };
-
-    public static Locator<Presentation, IMasterSlide> Masters() => new(
-        "master",
-        [SlidesValues.Ordinal],
-        (p, m) => [SlidesValues.Key(p.Masters.AsICollection.IndexOf(m))],
-        (p, key) => SlidesValues.At(p.Masters.AsICollection.ToList(), key[0]))
-    {
-        List = p => p.Masters.AsIEnumerable,
     };
 
     private static Row<Presentation, string> Property(string name, string help, Func<IDocumentProperties, string> get, Action<IDocumentProperties, string> set) =>

@@ -44,7 +44,7 @@ internal static class SlidesValues
     public static void AddFill<N, S>(ObjectKind<N> kind, Func<S, IFillFormat> fill) where S : N
     {
         kind.Add(new Row<S, FillType>("fill.fillType", "How the object is filled; NotDefined inherits it.", ValueKinds.Enum<FillType>(), s => fill(s).FillType));
-        kind.Add(new Row<S, System.Drawing.Color>("fill.color", "The solid RGB fill colour; null when the fill is no such colour. Setting null removes the fill.", ValueKinds.Color,
+        kind.Add(new Row<S, System.Drawing.Color>("fill.color", "The solid RGB fill colour; null for any other fill, a theme colour too. Setting null removes the fill.", ValueKinds.Color,
             s => fill(s) is { FillType: FillType.Solid } solid ? Color(solid.SolidFillColor) : System.Drawing.Color.Empty)
         {
             Set = (s, value) => SetFill(fill(s), value),
@@ -54,7 +54,7 @@ internal static class SlidesValues
     /// <summary>The rows of a line under <paramref name="prefix"/>: its colour, the same way a fill's is, and its width.</summary>
     public static void AddLine<N, S>(ObjectKind<N> kind, string prefix, Func<S, ILineFormat> line) where S : N
     {
-        kind.Add(new Row<S, System.Drawing.Color>($"{prefix}.color", "The solid RGB line colour; null when the line has no such colour. Setting null removes the line.", ValueKinds.Color,
+        kind.Add(new Row<S, System.Drawing.Color>($"{prefix}.color", "The solid RGB line colour; null for any other line, a theme colour too. Setting null removes the line.", ValueKinds.Color,
             s => line(s).FillFormat is { FillType: FillType.Solid } solid ? Color(solid.SolidFillColor) : System.Drawing.Color.Empty)
         {
             Set = (s, value) => SetLine(line(s).FillFormat, value),

@@ -1,23 +1,35 @@
+using System.Globalization;
 using Aspose.Foss.Cli.Core;
 using Aspose.Slides.Foss;
 
 namespace Aspose.Foss.Cli.Slides.Table;
 
 /// <summary>A row of a table by its position: the engine makes new row objects on every read.</summary>
-internal sealed record TableRow(ITable Table, int Index)
+/// <param name="Version">Where the table's changes of position stood when the handle was made.</param>
+internal sealed record TableRow(ITable Table, int Index, int Version)
 {
     public IRow Engine => Table.Rows[Index];
 }
 
 /// <summary>A column of a table by its position, for the same reason.</summary>
-internal sealed record TableColumn(ITable Table, int Index)
+internal sealed record TableColumn(ITable Table, int Index, int Version)
 {
     public IColumn Engine => Table.Columns[Index];
+}
+
+/// <summary>A cell of a table by its first row and column, for the same reason.</summary>
+internal sealed record TableCell(ITable Table, int Row, int Column, int Version)
+{
+    public ICell Engine => Table.Rows[Row][Column];
 }
 
 /// <summary>The rows, columns and cells of a table shape. Positions count from 1; a merged cell is named by its first row and column.</summary>
 internal static class TableKinds
 {
+    private const string RowAxis = "row";
+
+    private const string ColumnAxis = "column";
+
     public static ObjectKind<TableRow> Row()
     {
         ObjectKind<TableRow> kind = new("row", "A row of a table.");
@@ -38,55 +50,55 @@ internal static class TableKinds
         return kind;
     }
 
-    public static ObjectKind<ICell> Cell()
+    public static ObjectKind<TableCell> Cell()
     {
-        ObjectKind<ICell> kind = new("cell", "A cell of a table; a merged cell once, at its first row and column.");
-        kind.Add(new Row<ICell, string>("text", "The text, one paragraph per line.", ValueKinds.Text, c => c.TextFrame!.Text)
+        ObjectKind<TableCell> kind = new("cell", "A cell of a table; a merged cell once, at its first row and column.");
+        kind.Add(new Row<TableCell, string>("text", "The text, one paragraph per line.", ValueKinds.Text, c => c.Engine.TextFrame!.Text)
         {
-            When = c => c.TextFrame is not null,
-            Set = (c, v) => c.TextFrame!.Text = v,
+            When = c => c.Engine.TextFrame is not null,
+            Set = (c, v) => c.Engine.TextFrame!.Text = v,
             Searchable = true,
         });
-        kind.Add(new Row<ICell, int>("rowSpan", "How many rows the cell covers.", ValueKinds.Integer, c => c.RowSpan));
-        kind.Add(new Row<ICell, int>("columnSpan", "How many columns the cell covers.", ValueKinds.Integer, c => c.ColSpan));
-        SlidesValues.AddFill<ICell, ICell>(kind, c => c.CellFormat.FillFormat);
-        SlidesValues.AddLine<ICell, ICell>(kind, "border.left", c => c.CellFormat.BorderLeft);
-        SlidesValues.AddLine<ICell, ICell>(kind, "border.top", c => c.CellFormat.BorderTop);
-        SlidesValues.AddLine<ICell, ICell>(kind, "border.right", c => c.CellFormat.BorderRight);
-        SlidesValues.AddLine<ICell, ICell>(kind, "border.bottom", c => c.CellFormat.BorderBottom);
+        kind.Add(new Row<TableCell, int>("rowSpan", "How many rows the cell covers.", ValueKinds.Integer, c => c.Engine.RowSpan));
+        kind.Add(new Row<TableCell, int>("columnSpan", "How many columns the cell covers.", ValueKinds.Integer, c => c.Engine.ColSpan));
+        SlidesValues.AddFill<TableCell, TableCell>(kind, c => c.Engine.CellFormat.FillFormat);
+        SlidesValues.AddLine<TableCell, TableCell>(kind, "border.left", c => c.Engine.CellFormat.BorderLeft);
+        SlidesValues.AddLine<TableCell, TableCell>(kind, "border.top", c => c.Engine.CellFormat.BorderTop);
+        SlidesValues.AddLine<TableCell, TableCell>(kind, "border.right", c => c.Engine.CellFormat.BorderRight);
+        SlidesValues.AddLine<TableCell, TableCell>(kind, "border.bottom", c => c.Engine.CellFormat.BorderBottom);
         return kind;
     }
 
     public static Locator<IShape, TableRow> Rows() => new(
         "row",
         [SlidesValues.Ordinal],
-        (shape, row) => [SlidesValues.Key(row.Index)],
+        (shape, row) => [Key(row.Table, row.Version, RowAxis, row.Index, "row")],
         (shape, key) => SlidesValues.At(RowsOf(shape), key[0]))
     {
         List = RowsOf,
-        Delete = (shape, row) => row.Table.Rows.RemoveAt(row.Index, false),
+        Delete = (shape, row) => Remove(row.Table, RowAxis, row.Index, () => row.Table.Rows.RemoveAt(row.Index, false)),
     };
 
     public static Locator<IShape, TableColumn> Columns() => new(
         "column",
         [SlidesValues.Ordinal],
-        (shape, column) => [SlidesValues.Key(column.Index)],
+        (shape, column) => [Key(column.Table, column.Version, ColumnAxis, column.Index, "column")],
         (shape, key) => SlidesValues.At(ColumnsOf(shape), key[0]))
     {
         List = ColumnsOf,
-        Delete = (shape, column) => column.Table.Columns.RemoveAt(column.Index, false),
+        Delete = (shape, column) => Remove(column.Table, ColumnAxis, column.Index, () => column.Table.Columns.RemoveAt(column.Index, false)),
     };
 
-    public static Locator<IShape, ICell> Cells() => new(
+    public static Locator<IShape, TableCell> Cells() => new(
         "cell",
         [SlidesValues.OrdinalNamed("row"), SlidesValues.OrdinalNamed("column")],
-        (shape, cell) => [SlidesValues.Key(cell.FirstRowIndex), SlidesValues.Key(cell.FirstColumnIndex)],
-        (shape, key) => CellsOf(shape).Where(cell => cell.FirstRowIndex == SlidesValues.Index(key[0]) && cell.FirstColumnIndex == SlidesValues.Index(key[1])))
+        (shape, cell) => [Key(cell.Table, cell.Version, RowAxis, cell.Row, "cell"), Key(cell.Table, cell.Version, ColumnAxis, cell.Column, "cell")],
+        (shape, key) => CellsOf(shape).Where(cell => cell.Row == SlidesValues.Index(key[0]) && cell.Column == SlidesValues.Index(key[1])))
     {
         List = CellsOf,
     };
 
-    // A clone of a neighbouring row keeps its height and format; the text of the copy is emptied.
+    // A clone of the last row keeps its height and format; the text of the copy is emptied. It is appended, so no position moves.
     public static Adder<IShape, TableRow> AddRow() => new(
         "row",
         "Adds a row at the end, shaped like the last row, with empty cells.",
@@ -94,14 +106,12 @@ internal static class TableKinds
         (shape, args) =>
         {
             var table = (ITable)shape;
-            IRow added = table.Rows.AddClone(table.Rows[table.Rows.Count - 1], false)[0];
-            foreach (ICell cell in added.AsIEnumerable)
-            {
-                cell.TextFrame!.Text = "";
-            }
-
-            return new TableRow(table, table.Rows.Count - 1);
-        });
+            Empty(table.Rows.AddClone(table.Rows[table.Rows.Count - 1], false)[0].AsIEnumerable);
+            return new TableRow(table, table.Rows.Count - 1, Positions.Of(table).Version);
+        })
+    {
+        When = shape => shape is ITable,
+    };
 
     public static Adder<IShape, TableColumn> AddColumn() => new(
         "column",
@@ -110,14 +120,12 @@ internal static class TableKinds
         (shape, args) =>
         {
             var table = (ITable)shape;
-            IColumn added = table.Columns.AddClone(table.Columns[table.Columns.Count - 1], false)[0];
-            foreach (ICell cell in added.AsIEnumerable)
-            {
-                cell.TextFrame!.Text = "";
-            }
-
-            return new TableColumn(table, table.Columns.Count - 1);
-        });
+            Empty(table.Columns.AddClone(table.Columns[table.Columns.Count - 1], false)[0].AsIEnumerable);
+            return new TableColumn(table, table.Columns.Count - 1, Positions.Of(table).Version);
+        })
+    {
+        When = shape => shape is ITable,
+    };
 
     public static TableAction<Presentation> MergeCells() => new(
         "merge_cells",
@@ -128,22 +136,72 @@ internal static class TableKinds
         ],
         (presentation, args) =>
         {
-            ICell from = args.Get<ICell>("from");
-            ICell merged = from.Table.MergeCells(from, args.Get<ICell>("to"), false);
-            return new Effect(At: $"{ShapeAddress(presentation, from)}/cell/{SlidesValues.Key(merged.FirstRowIndex)}/{SlidesValues.Key(merged.FirstColumnIndex)}");
+            TableCell from = args.Get<TableCell>("from");
+            TableCell to = args.Get<TableCell>("to");
+            string table = TableAddress(presentation, from.Table);
+            (int top, int bottom) = (Math.Min(from.Row, to.Row), Math.Max(from.Row, to.Row));
+            (int left, int right) = (Math.Min(from.Column, to.Column), Math.Max(from.Column, to.Column));
+            // Every cell of the rectangle but the first stops being one a caller can name.
+            string[] covered =
+            [
+                .. Enumerable.Range(top, bottom - top + 1)
+                    .SelectMany(row => Enumerable.Range(left, right - left + 1).Select(column => (row, column)))
+                    .Where(cell => cell != (top, left))
+                    .Select(cell => CellAddress(table, cell.row, cell.column)),
+            ];
+            from.Table.MergeCells(from.Engine, to.Engine, false);
+            return new Effect(At: CellAddress(table, top, left)) { Deleted = covered };
         });
 
-    private static string ShapeAddress(Presentation presentation, ICell cell) =>
-        $"slide/{SlidesValues.Key(presentation.Slides.IndexOf((ISlide)cell.Slide!))}/shape/{((IShape)cell.Table).UniqueId}";
+    private static string Key(ITable table, int version, string axis, int index, string step)
+    {
+        Positions.Of(table).Check(version, axis, index, step);
+        return SlidesValues.Key(index);
+    }
 
-    private static List<TableRow> RowsOf(IShape shape) =>
-        shape is ITable table ? [.. Enumerable.Range(0, table.Rows.Count).Select(index => new TableRow(table, index))] : [];
+    // The engine removes a row or column without shortening the spans of merged cells across it, which would leave a span past the table.
+    private static void Remove(ITable table, string axis, int index, Action remove)
+    {
+        if (Merges(table).Any(merge => axis == RowAxis
+            ? merge.RowSpan > 1 && merge.FirstRowIndex <= index && index < merge.FirstRowIndex + merge.RowSpan
+            : merge.ColSpan > 1 && merge.FirstColumnIndex <= index && index < merge.FirstColumnIndex + merge.ColSpan))
+        {
+            throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+                $"{axis} {SlidesValues.Key(index)} crosses a merged cell, and the engine would delete it without shortening the merge, leaving it past the table's edge");
+        }
 
-    private static List<TableColumn> ColumnsOf(IShape shape) =>
-        shape is ITable table ? [.. Enumerable.Range(0, table.Columns.Count).Select(index => new TableColumn(table, index))] : [];
+        remove();
+        Positions.Of(table).Changed(axis, index);
+    }
+
+    private static IEnumerable<ICell> Merges(ITable table) =>
+        table.Rows.AsIEnumerable.SelectMany(static row => row.AsIEnumerable).Where(static cell => cell.RowSpan > 1 || cell.ColSpan > 1);
+
+    private static void Empty(IEnumerable<ICell> cells)
+    {
+        foreach (ICell cell in cells)
+        {
+            cell.TextFrame!.Text = "";
+        }
+    }
+
+    private static string TableAddress(Presentation presentation, ITable table) =>
+        $"slide/{SlidesValues.Key(presentation.Slides.IndexOf((ISlide)table.AsISlideComponent.Slide!))}/shape/{table.UniqueId.ToString(CultureInfo.InvariantCulture)}";
+
+    private static string CellAddress(string table, int row, int column) => $"{table}/cell/{SlidesValues.Key(row)}/{SlidesValues.Key(column)}";
+
+    private static List<TableRow> RowsOf(IShape shape) => shape is ITable table
+        ? [.. Enumerable.Range(0, table.Rows.Count).Select(index => new TableRow(table, index, Positions.Of(table).Version))]
+        : [];
+
+    private static List<TableColumn> ColumnsOf(IShape shape) => shape is ITable table
+        ? [.. Enumerable.Range(0, table.Columns.Count).Select(index => new TableColumn(table, index, Positions.Of(table).Version))]
+        : [];
 
     // A cell another one spans is no object of its own to a caller.
-    private static IEnumerable<ICell> CellsOf(IShape shape) => shape is ITable table
-        ? table.Rows.AsIEnumerable.SelectMany(static row => row.AsIEnumerable).Where(static cell => !cell.IsMergedCell || cell.RowSpan > 1 || cell.ColSpan > 1)
+    private static IEnumerable<TableCell> CellsOf(IShape shape) => shape is ITable table
+        ? table.Rows.AsIEnumerable.SelectMany(static row => row.AsIEnumerable)
+            .Where(static cell => !cell.IsMergedCell || cell.RowSpan > 1 || cell.ColSpan > 1)
+            .Select(cell => new TableCell(table, cell.FirstRowIndex, cell.FirstColumnIndex, Positions.Of(table).Version))
         : [];
 }
