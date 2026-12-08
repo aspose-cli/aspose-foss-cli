@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Aspose.Foss.Cli.Core\Aspose.Foss.Cli.Core.csproj" />
     <PackageReference Include="Aspose.Words.FOSS" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
   </ItemGroup>
 
 </Project>

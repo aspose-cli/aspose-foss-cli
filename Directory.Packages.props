@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Lets a version below fix a package the engines bring in transitively. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
   <!-- The document engines: each is referenced by exactly one product project. -->
@@ -10,6 +12,14 @@
     <PackageVersion Include="Aspose.PDF.FOSS" Version="26.12.0" />
     <PackageVersion Include="Aspose.Slides.FOSS" Version="26.9.0" />
     <PackageVersion Include="Aspose.Words.FOSS" Version="26.4.0" />
+  </ItemGroup>
+
+  <!-- One process holds one SkiaSharp. Cells is built against 2.88.8 and Words against 3.119.0;
+       every project is pinned to the version the executable resolves, so a product's own tests
+       run on what ships. The Linux native library is not a dependency of either engine. -->
+  <ItemGroup>
+    <PackageVersion Include="SkiaSharp" Version="3.119.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="3.119.0" />
   </ItemGroup>
 
   <!-- Referenced by the host only. -->
