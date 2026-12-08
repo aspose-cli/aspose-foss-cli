@@ -22,6 +22,12 @@ public abstract record CommandSpec(string Name, string Description, IReadOnlyLis
 
     public abstract object Run(Call call);
 
+    /// <summary>
+    /// The format of the file the command writes, when it is always the same one. With it, or with a
+    /// <see cref="ParameterKind.Format"/> parameter, the host refuses an output of another extension.
+    /// </summary>
+    public Format? Writes { get; init; }
+
     /// <summary>Further documents this command publishes through <c>schema</c>, by name, such as <c>ops</c>.</summary>
     public IReadOnlyDictionary<string, Func<JsonObject>> Documents { get; init; } = new Dictionary<string, Func<JsonObject>>();
 }
