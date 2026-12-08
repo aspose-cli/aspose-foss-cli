@@ -112,6 +112,26 @@ public sealed class SignTests : IDisposable
     }
 
     [Theory]
+    [InlineData("edit", 0, new[] { 1 }, 1)]
+    [InlineData("edit", 1, new[] { 1 }, 2)]
+    [InlineData("edit", 0, new[] { 0 }, 0)]
+    [InlineData("create", 0, new[] { 1, 2 }, 3)]
+    [InlineData("create", 0, new[] { 0 }, 0)]
+    public void Inserting_pages_warns_once_with_the_signatures_of_the_input_and_of_every_source_and_not_without_any(
+        string command, int inInput, int[] inSources, int signatures)
+    {
+        string[] file = command == "edit" ? [SignedTimes("base.pdf", inInput)] : [];
+        IEnumerable<string> ops = inSources.Select((times, index) =>
+            $$$"""{"do": "insert_pages", "args": {"source": {{{Cli.Json(SignedTimes($"source{index}.pdf", times))}}}}}""");
+
+        JsonObject result = Cli.Success(Cli.Run(
+            ["pdf", command, .. file, "--ops", $$"""{"ops": [{{string.Join(", ", ops)}}]}""", "--out", workspace.PathOf("out.pdf")]));
+
+        Assert.Equal(signatures == 0 ? 0 : 1, SignatureWarnings(result).Length);
+        Assert.All(SignatureWarnings(result), warning => Assert.Matches($@"\b{signatures}\b", (string?)warning["message"]));
+    }
+
+    [Theory]
     [InlineData("merge", 3)]
     [InlineData("split", 2)]
     [InlineData("convert", 2)]
@@ -306,6 +326,20 @@ public sealed class SignTests : IDisposable
 
     private CliRun Sign(string file, string output, params string[] more) =>
         Cli.Run(["pdf", "sign", file, "--certificate", certificate, "--certificate-password-env", certificatePassword.Name, .. more, "--out", output]);
+
+    /// <summary>A document of its own that holds this many signatures.</summary>
+    private string SignedTimes(string name, int times)
+    {
+        string file = Engine.Make(workspace.PathOf("0-" + name), "Alpha");
+        for (int time = 1; time <= times; time++)
+        {
+            string signed = workspace.PathOf($"{time}-{name}");
+            Cli.Success(Sign(file, signed));
+            file = signed;
+        }
+
+        return file;
+    }
 
     /// <summary>Writes a new PDF from both files (merge), or from the first one (split into two parts, convert).</summary>
     private CliRun Rewrite(string command, string first, string second) => command switch
