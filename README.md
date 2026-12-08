@@ -116,7 +116,7 @@ does not expand `~`; if your shell does not either, write the home directory out
 
 [SECURITY.md](SECURITY.md) says exactly how far these go, and what is not promised.
 
-## Limits that come from the system
+## Limits that come from the engines and the system
 
 - **Platforms.** Windows and Linux are tested; macOS is not.
 - **Fonts.** The CLI brings none. Text without an embedded font is drawn with the system's fonts, so
@@ -124,6 +124,9 @@ does not expand `~`; if your shell does not either, write the home directory out
 - **Chinese, Japanese and Korean** need an installed font with the characters. Without one they are
   drawn as boxes or not at all, and PDF `add_text` and `convert` from `.txt` store question marks in
   their place, without an error: look at the read-back.
+- **Two rare PDF page settings** are ignored, in reading, rendering and placing alike: a rotation the
+  page inherits from the page tree, and `UserUnit`. Other viewers show such a page, and what was placed
+  on it, turned or larger.
 - **Linux libraries.** `cells convert` draws with SkiaSharp, which needs fontconfig and freetype from
   the system (on Debian and Ubuntu, the package `libfontconfig1` brings both).
 

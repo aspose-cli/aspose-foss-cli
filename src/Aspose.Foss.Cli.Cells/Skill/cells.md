@@ -43,7 +43,7 @@ aspose-foss cells search stock.xlsx --at sheet/Stock/range/A1:Z300 --pattern "pe
 - The first command gives the sheet names. **It lists no cells**: cells are read only through a range or an address.
 - The second command lists every cell that shows something, and skips the empty ones. Use it to find out where the data is.
 - **A search without a range does not look in cells.** It looks only in comments, links and names, and "no hits" then says nothing about the cells.
-- The size of a sheet cannot be read. When the data reaches the edge of your range, go on with the next one, such as `A301:Z600`.
+- **The size of a sheet cannot be read, and an empty edge of your range does not prove that nothing follows.** Go on to the right and below, such as `AA1:AZ300` and `A301:Z600`, and tell the user which ranges you looked at.
 - `value` is the stored value, `text` is how it is displayed. A date reads as `2026-09-28T00:00:00`.
 
 ## Create
