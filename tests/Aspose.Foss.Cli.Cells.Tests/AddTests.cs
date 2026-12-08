@@ -40,7 +40,44 @@ public sealed class AddTests : IDisposable
     [Fact]
     public void A_sheet_name_that_differs_from_one_there_only_in_case_is_refused_and_nothing_is_written()
     {
-        Cli.CreateFails("ENGINE_ERROR", book, """{"add": "sheet", "in": "workbook", "args": {"name": "SHEET1"}}""");
+        JsonObject error = Cli.CreateFails("OPS_INVALID", book,
+            """{"set": "sheet/Sheet1/cell/A1", "props": {"value": "x"}}""",
+            """{"add": "sheet", "in": "workbook", "args": {"name": "SHEET1"}}""");
+
+        Assert.Equal((1, "SHEET1"), ((int)error["details"]!["index"]!, (string?)error["details"]!["requested"]));
+    }
+
+    [Fact]
+    public void Renaming_a_sheet_to_another_sheet_s_name_in_any_case_is_refused_and_nothing_is_written()
+    {
+        JsonObject error = Cli.CreateFails("OPS_INVALID", book,
+            """{"add": "sheet", "in": "workbook", "args": {"name": "Two"}}""",
+            """{"set": "sheet/Two", "props": {"name": "sheet1"}}""");
+
+        Assert.Equal((1, "sheet1"), ((int)error["details"]!["index"]!, (string?)error["details"]!["requested"]));
+    }
+
+    [Fact]
+    public void A_sheet_may_be_renamed_to_its_own_name_in_another_case()
+    {
+        Assert.Equal(["sheet/SHEET1"], Cli.Ats(Cli.Create(book, """{"set": "sheet/Sheet1", "props": {"name": "SHEET1"}}""")));
+
+        using var workbook = new Workbook(new MemoryStream(File.ReadAllBytes(book)));
+        Assert.Equal(["SHEET1"], workbook.Worksheets.Select(sheet => sheet.Name));
+    }
+
+    [Theory]
+    [InlineData("""{"add": "comment", "in": "sheet/Sheet1", "args": {"cell": "C3"}}""")]
+    [InlineData("""{"add": "hyperlink", "in": "sheet/Sheet1", "args": {"area": "C3:D4", "address": "y"}}""")]
+    public void A_refusal_of_the_engine_names_the_op_that_raised_it_and_nothing_is_written(string clash)
+    {
+        JsonObject error = Cli.CreateFails("ENGINE_ERROR", book,
+            """{"add": "comment", "in": "sheet/Sheet1", "args": {"cell": "C3"}}""",
+            """{"add": "hyperlink", "in": "sheet/Sheet1", "args": {"area": "C3:C3", "address": "x"}}""",
+            clash);
+
+        Assert.Equal(2, (int)error["details"]!["index"]!);
+        Assert.StartsWith("ops[2]: ", (string?)error["message"]);
     }
 
     [Fact]

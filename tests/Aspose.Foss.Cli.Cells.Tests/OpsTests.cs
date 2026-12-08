@@ -136,12 +136,39 @@ public sealed class OpsTests : IDisposable
     }
 
     [Fact]
-    public void An_engine_refusal_late_in_the_batch_leaves_nothing_written()
+    public void Rows_of_one_set_are_written_in_order_so_one_that_needs_protection_after_it_is_switched_off_is_refused()
     {
-        Cli.CreateFails("ENGINE_ERROR", book,
-            """{"set": "sheet/Sheet1/cell/A1", "props": {"value": "fine"}}""",
-            """{"add": "comment", "in": "sheet/Sheet1", "args": {"cell": "C3"}}""",
-            """{"add": "comment", "in": "sheet/Sheet1", "args": {"cell": "C3"}}""");
+        const string Protect = """{"set": "sheet/Sheet1/protection", "props": {"isProtected": true}}""";
+
+        JsonObject error = Cli.CreateFails("OPS_INVALID", book, Protect,
+            """{"set": "sheet/Sheet1/protection", "props": {"isProtected": false, "selectLockedCells": true}}""");
+
+        Assert.Equal((1, "selectLockedCells"), ((int)error["details"]!["index"]!, (string?)error["details"]!["requested"]));
+    }
+
+    [Fact]
+    public void Rows_of_one_set_in_the_other_order_set_the_row_and_then_switch_protection_off()
+    {
+        JsonArray ops = Cli.Create(book,
+            """{"set": "sheet/Sheet1/protection", "props": {"isProtected": true}}""",
+            """{"set": "sheet/Sheet1/protection", "props": {"selectLockedCells": true, "isProtected": false}}""");
+
+        Assert.False((bool)ops[1]!["now"]!["isProtected"]!);
+        using var workbook = new Workbook(new MemoryStream(File.ReadAllBytes(book)));
+        Assert.False(workbook.Worksheets[0].Protection.IsProtected);
+    }
+
+    [Fact]
+    public void A_formula_keeps_its_text_when_the_sheet_it_names_is_renamed_so_rename_first()
+    {
+        Cli.Create(book,
+            """{"add": "sheet", "in": "workbook", "args": {"name": "Two"}}""",
+            """{"set": "sheet/Two/cell/A1", "props": {"formula": "Sheet1!A1*2"}}""",
+            """{"set": "sheet/Sheet1", "props": {"name": "Data"}}""");
+
+        using var workbook = new Workbook(new MemoryStream(File.ReadAllBytes(book)));
+        Assert.Equal("=Sheet1!A1*2", workbook.Worksheets["Two"].Cells["A1"].Formula);
+        Assert.Equal("Sheet1!A1*2", (string?)Cli.Objects(Cli.Success("cells", "read", book, "--at", "sheet/Two/cell/A1"))[0]!["props"]!["formula"]);
     }
 
     [Fact]

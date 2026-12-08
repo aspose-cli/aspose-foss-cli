@@ -44,7 +44,7 @@ public class PersistenceTests
 
     private static readonly Persistence Table = new("cells", ".xlsx", Cli.Run);
 
-    private static readonly SetCase[] Cases =
+    internal static readonly SetCase[] Cases =
     [
         new("workbook.activeSheet", "Two") { Prepare = [AddSheet], At = "workbook" },
         new("workbook.title", "Quarterly") { At = "workbook" },
