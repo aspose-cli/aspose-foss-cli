@@ -51,6 +51,42 @@ public class ShapeTests
         Assert.Equal("Ellipse", (string?)Slides.Now(result, 0)["shapeType"]);
     }
 
+    /// <summary>The geometries <c>add autoShape</c> declares.</summary>
+    private static string[] Geometries => Slides.Strings(Slides.Success(Slides.Run("schema", "slides/ops"))["adds"]!.AsArray()
+        .Single(add => (string?)add!["name"] == "autoShape")!["args"]!.AsArray()
+        .Single(arg => (string?)arg!["name"] == "shapeType")!["value"]!["enum"]);
+
+    public static TheoryData<string> DeclaredGeometries => [.. Geometries];
+
+    [Theory]
+    [MemberData(nameof(DeclaredGeometries))]
+    public void Every_declared_geometry_is_created_saved_and_reopened_as_that_geometry(string geometry)
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
+        string output = workspace.PathOf("out.pptx");
+
+        Slides.Edit(deck, output, $$$"""
+            {"ops": [{"add": "autoShape", "in": "slide/3", "args": {"shapeType": "{{{geometry}}}", "x": 40, "y": 50, "width": 120, "height": 80}}]}
+            """);
+
+        using Presentation saved = Deck.Open(output);
+        Assert.Equal(Enum.Parse<ShapeType>(geometry), Assert.IsAssignableFrom<IAutoShape>(Assert.Single(Deck.Shapes(saved.Slides[2]))).ShapeType);
+    }
+
+    [Fact]
+    public void A_geometry_of_the_engine_that_is_not_declared_is_refused()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
+        Assert.True(Enum.IsDefined(ShapeType.Gear6));
+        Assert.DoesNotContain("Gear6", Geometries);
+
+        Slides.Refused(deck, workspace.PathOf("out.pptx"), """
+            {"ops": [{"add": "autoShape", "in": "slide/3", "args": {"shapeType": "Gear6", "x": 40, "y": 50, "width": 120, "height": 80}}]}
+            """, "OPS_INVALID", 4);
+    }
+
     [Fact]
     [Covers("add textBox")]
     public void Adding_a_text_box_makes_an_unfilled_unlined_box_with_the_text_centred()

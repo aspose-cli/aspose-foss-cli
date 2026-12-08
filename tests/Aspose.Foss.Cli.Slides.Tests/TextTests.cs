@@ -90,6 +90,62 @@ public class TextTests
         Assert.Equal(NullableBool.NotDefined, StateOf(inherited, row));
     }
 
+    // Setting text rewrites every paragraph and run below it, so a change to one of them earlier in the batch would be lost.
+    [Theory]
+    [InlineData("shape", "/paragraph/1/run/1", """{"fontItalic": true}""")]
+    [InlineData("shape", "/paragraph/1", """{"alignment": "Right"}""")]
+    [InlineData("cell", "/paragraph/1/run/1", """{"fontBold": true}""")]
+    [InlineData("notes", "/paragraph/1/run/1", """{"fontHeight": 20}""")]
+    public void A_text_change_after_a_change_below_it_is_refused_naming_the_earlier_change(string holder, string below, string props)
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
+        string at = AddressOf(deck, holder);
+
+        JsonObject error = Slides.Refused(deck, workspace.PathOf("out.pptx"), $$$"""
+            {"ops": [{"set": "{{{at}}}{{{below}}}", "props": {{{props}}}}, {"set": "{{{at}}}", "props": {"text": "New\nText"}}]}
+            """, "OPS_INVALID", 4);
+
+        Assert.Equal(0, (int)error["details"]!["index"]!);
+    }
+
+    [Fact]
+    public void A_run_changed_after_its_text_was_set_keeps_the_change()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
+        string output = workspace.PathOf("out.pptx");
+        string title = Deck.At(deck, 0, "Title");
+
+        JsonObject result = Slides.Edit(deck, output, $$$"""
+            {"ops": [{"set": "{{{title}}}", "props": {"text": "New\nText"}},
+                     {"set": "{{{title}}}/paragraph/2/run/1", "props": {"fontBold": true}}]}
+            """);
+
+        Assert.Equal($"{title}/paragraph/2/run/1", (string?)Slides.Op(result, 1)["at"]);
+        using Presentation saved = Deck.Open(output);
+        IParagraph[] paragraphs = [.. FrameOf(saved, "shape").Paragraphs.AsIEnumerable];
+        Assert.Equal(["New", "Text"], paragraphs.Select(paragraph => paragraph.Text));
+        Assert.Equal(NullableBool.True, paragraphs[1].Portions[0].PortionFormat!.FontBold);
+    }
+
+    [Fact]
+    public void A_change_below_one_object_survives_a_text_change_of_another()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
+        string output = workspace.PathOf("out.pptx");
+        string title = Deck.At(deck, 0, "Title");
+
+        JsonObject result = Slides.Edit(deck, output, $$$"""
+            {"ops": [{"set": "{{{title}}}/paragraph/1/run/1", "props": {"fontItalic": true}}, {"set": "{{{Deck.At(deck, 1, "Oval")}}}", "props": {"text": "New"}}]}
+            """);
+
+        Assert.True((bool)Slides.Now(result, 0)["fontItalic"]!);
+        using Presentation saved = Deck.Open(output);
+        Assert.Equal(NullableBool.True, FrameOf(saved, "shape").Paragraphs[0].Portions[0].PortionFormat!.FontItalic);
+    }
+
     [Fact]
     public void A_paragraph_s_format_lands_in_the_engine_s_paragraph_format()
     {

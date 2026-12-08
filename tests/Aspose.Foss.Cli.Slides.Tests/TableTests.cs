@@ -331,6 +331,37 @@ public class TableTests
         }
     }
 
+    // The merged grid's r2c3 reaches the last row and lies in the last column.
+    [Theory]
+    [InlineData("row")]
+    [InlineData("column")]
+    public void Appending_after_a_last_row_or_column_that_holds_a_merged_cell_is_unsupported_and_writes_nothing(string add)
+    {
+        using var workspace = new Workspace();
+        string deck = MakeMerged(workspace.PathOf("deck.pptx"));
+
+        Slides.Refused(deck, workspace.PathOf("out.pptx"), $$$"""{"ops": [{"add": "{{{add}}}", "in": "slide/1/shape/2"}]}""", "FEATURE_UNSUPPORTED", 6);
+    }
+
+    // r1c1 covers columns 1 and 2 of the first row only: neither the last row nor the last column holds it.
+    [Fact]
+    public void Appending_clear_of_a_merged_cell_adds_empty_unmerged_cells()
+    {
+        using var workspace = new Workspace();
+        string deck = MakeGrid(workspace.PathOf("deck.pptx"), table => table.MergeCells(table.Rows[0][0], table.Rows[0][1], false));
+        string output = workspace.PathOf("out.pptx");
+
+        Slides.Edit(deck, output, """{"ops": [{"add": "row", "in": "slide/1/shape/2"}, {"add": "column", "in": "slide/1/shape/2"}]}""");
+
+        ITable table = Reopen(output, out Presentation saved);
+        using (saved)
+        {
+            ICell[] added = [.. table.Rows[3].AsIEnumerable, .. table.Rows.AsIEnumerable.Take(3).Select(row => row[3])];
+            Assert.All(added, cell => Assert.Equal(("", 1, 1, false), (cell.TextFrame!.Text, cell.RowSpan, cell.ColSpan, cell.IsMergedCell)));
+            Assert.Equal((1, 2), (table.Rows[0][0].RowSpan, table.Rows[0][0].ColSpan));
+        }
+    }
+
     /// <summary>One slide with one table, 3 by 3, columns 100, 120 and 80 wide, rows 20, 30 and 40 high, each cell "r&lt;row&gt;c&lt;column&gt;".</summary>
     private static string MakeGrid(string path, Action<ITable>? change = null) => Deck.Build(path, presentation =>
     {

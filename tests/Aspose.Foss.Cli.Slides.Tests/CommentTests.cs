@@ -67,17 +67,44 @@ public class CommentTests
 
     // A comment by Ann on Data goes before Bob's, so it renumbers "Numbers?" from 2 to 3; a delete renumbers the comments after it.
     [Theory]
-    [InlineData("""{"add": "comment", "in": "slide/2", "args": {"author": "author/1", "text": "Late"}}""")]
-    [InlineData("""{"delete": "slide/2/comment/1"}""")]
-    public void A_comment_changed_before_an_add_or_delete_that_renumbers_it_is_refused_and_nothing_is_written(string renumber)
+    [InlineData("""{"add": "comment", "in": "slide/2", "args": {"author": "author/1", "text": "Late"}}""", "slide/2/comment/3")]
+    [InlineData("""{"delete": "slide/2/comment/1"}""", "slide/2/comment/1")]
+    public void A_comment_changed_before_an_add_or_delete_that_renumbers_it_reports_its_final_address_and_its_own_rows(string renumber, string final)
     {
         using var workspace = new Workspace();
         string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
+        string output = workspace.PathOf("out.pptx");
 
-        JsonObject error = Slides.Refused(deck, workspace.PathOf("out.pptx"),
-            $$$"""{"ops": [{"set": "slide/2/comment/2", "props": {"text": "Changed"}}, {{{renumber}}}]}""", "OPS_INVALID", 4);
+        JsonObject result = Slides.Edit(deck, output, $$$"""{"ops": [{"set": "slide/2/comment/2", "props": {"text": "Changed"}}, {{{renumber}}}]}""");
 
-        Assert.Equal(0, (int)error["details"]!["index"]!);
+        Assert.Equal(final, (string?)Slides.Op(result, 0)["at"]);
+        Assert.Equal(("Changed", "author/2"), ((string?)Slides.Now(result, 0)["text"], (string?)Slides.Now(result, 0)["author"]));
+        Assert.Equal("Changed", (string?)Slides.Props(output, final)["text"]);
+        using Presentation saved = Deck.Open(output);
+        Assert.Equal(["Changed"], saved.Slides[1].GetSlideComments(saved.CommentAuthors[1]).Select(comment => comment.Text));
+    }
+
+    [Fact]
+    public void Comments_added_for_two_authors_of_the_same_name_and_initials_each_report_their_own_text_and_author()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.Build(workspace.PathOf("deck.pptx"), presentation =>
+        {
+            Deck.AddSlide(presentation, "Only");
+            presentation.CommentAuthors.AddAuthor("Sam", "S");
+            presentation.CommentAuthors.AddAuthor("Sam", "S");
+        });
+        string output = workspace.PathOf("out.pptx");
+
+        JsonObject result = Slides.Edit(deck, output, """
+            {"ops": [{"add": "comment", "in": "slide/1", "args": {"author": "author/2", "text": "From two"}},
+                     {"add": "comment", "in": "slide/1", "args": {"author": "author/1", "text": "From one"}}]}
+            """);
+
+        Assert.Equal([("From two", "author/2"), ("From one", "author/1")],
+            new[] { 0, 1 }.Select(i => ((string?)Slides.Now(result, i)["text"], (string?)Slides.Now(result, i)["author"])));
+        using Presentation saved = Deck.Open(output);
+        Assert.Equal([["From one"], ["From two"]], saved.CommentAuthors.ToArray().Select(author => author.Comments.ToArray().Select(comment => comment.Text).ToArray()));
     }
 
     [Fact]

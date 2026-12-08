@@ -24,14 +24,19 @@ public class SectionTests
         Assert.Equal([("Start", "S1 S2"), ("Middle", "S3 S4")], SectionsOf(output));
     }
 
-    [Fact]
-    public void A_section_added_ahead_of_an_existing_section_s_start_is_unsupported_and_writes_nothing()
+    // The first section can only start at slide 1; a later one only after every start there is, the same start included.
+    [Theory]
+    [InlineData(null, "slide/3")]
+    [InlineData("slide/3", "slide/2")]
+    [InlineData("slide/3", "slide/3")]
+    [InlineData("slide/3", "slide/1")]
+    public void A_section_that_would_not_start_after_every_existing_start_is_unsupported_and_writes_nothing(string? existing, string start)
     {
         using var workspace = new Workspace();
-        string deck = MakeFour(workspace.PathOf("deck.pptx"), "slide/3");
+        string deck = MakeFour(workspace.PathOf("deck.pptx"), existing);
 
         Slides.Refused(deck, workspace.PathOf("out.pptx"),
-            """{"ops": [{"add": "section", "in": "presentation", "args": {"name": "Early", "slide": "slide/2"}}]}""", "FEATURE_UNSUPPORTED", 6);
+            $$$"""{"ops": [{"add": "section", "in": "presentation", "args": {"name": "Early", "slide": "{{{start}}}"}}]}""", "FEATURE_UNSUPPORTED", 6);
     }
 
     [Fact]
