@@ -23,7 +23,7 @@ internal static class PdfTable
         Signatures.Place(table, document);
         Bookmarks.Place(table, document);
         Attachments.Place(table, document);
-        foreach (TableAction<Document> action in (IEnumerable<TableAction<Document>>)[.. PdfActions.All, .. Stamps.All, .. Redaction.All])
+        foreach (TableAction<Document> action in (IEnumerable<TableAction<Document>>)[.. PdfActions.All, .. FormFields.Actions, .. Stamps.All, .. Redaction.All])
         {
             table.Action(action);
         }

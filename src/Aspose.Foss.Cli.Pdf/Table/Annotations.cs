@@ -67,7 +67,7 @@ internal static class Annotations
         page.Annotations.Where(static a => a.AnnotationType is not (AnnotationType.Widget or AnnotationType.Popup));
 
     /// <remarks>
-    /// The engine reads a page's annotations anew, as new objects, after one is added or deleted, so an
+    /// The engine reads a page's annotations anew, as new objects, after one is added or removed, so an
     /// annotation taken before that is no longer among them and has no position.
     /// </remarks>
     private static string Ordinal(Page page, Annotation annotation)
@@ -75,6 +75,7 @@ internal static class Annotations
         int index = Listed(page).TakeWhile(listed => !ReferenceEquals(listed, annotation)).Count();
         return index < Listed(page).Count()
             ? (index + 1).ToString(CultureInfo.InvariantCulture)
-            : throw new InvalidOperationException("An annotation changed in this batch cannot be found again after another annotation on its page was added or deleted; change it in a batch of its own.");
+            : throw new CliError(ErrorCode.OPS_INVALID,
+                "an annotation changed earlier in this batch cannot be found after annotations of its page were added, deleted, flattened or redacted; put those steps before the changes to its annotations");
     }
 }
