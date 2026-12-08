@@ -97,9 +97,12 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
     private Touched Delete(DeleteOp op)
     {
         Trail trail = Resolve(op.At, op.Index);
-        foreach (Touched earlier in touched.Where(earlier => earlier.Trail?.Passes(trail.Item) == true))
+        for (int earlier = 0; earlier < touched.Count; earlier++)
         {
-            earlier.Gone(earlier.Trail!.Address(model.Root));
+            if (touched[earlier].Trail?.Passes(trail.Item) == true)
+            {
+                touched[earlier].Gone(AddressOf(earlier));
+            }
         }
 
         var deleted = new Touched(trail, null);
@@ -120,7 +123,7 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
     private Touched Do(DoOp op)
     {
         // An action may remove objects: where each earlier one is has to be taken while it is still there.
-        string?[] before = [.. touched.Select(earlier => earlier.Trail?.Address(model.Root))];
+        string?[] before = [.. touched.Select((earlier, index) => earlier.Trail is null ? null : AddressOf(index))];
         Effect effect = op.Entry.Run(document, Bind(op.Args, op.Index));
         if (effect.PasswordChanged)
         {
@@ -142,6 +145,9 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
     }
 
     private Trail Resolve(TableAddress address, int index) => Addresses.Resolve(model, document, address, index);
+
+    /// <summary>Where an earlier operation's object is now. A product that can no longer say is refusing that operation, not the one running.</summary>
+    private string AddressOf(int index) => Named(index, () => touched[index].Trail!.Address(model.Root));
 
     private Args Bind(IReadOnlyList<ArgValue> args, int index) => new(args.ToDictionary(
         static arg => arg.Name,
