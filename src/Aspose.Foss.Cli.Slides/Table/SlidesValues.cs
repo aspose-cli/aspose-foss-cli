@@ -24,6 +24,23 @@ internal static class SlidesValues
                 : throw new FormatException("the value is not a non-empty array of positive numbers"),
         static value => new JsonArray([.. value.Select(static item => (JsonNode)item)]));
 
+    /// <summary>The engine's tri-state flag as a JSON boolean; null when the object inherits it, and null sets it back to inherited.</summary>
+    public static ValueKind<NullableBool> Flag { get; } = new(
+        new JsonObject { ["type"] = new JsonArray("boolean", "null") },
+        static value => value.ValueKind switch
+        {
+            JsonValueKind.True => NullableBool.True,
+            JsonValueKind.False => NullableBool.False,
+            JsonValueKind.Null => NullableBool.NotDefined,
+            _ => throw new FormatException("the value is not true, false or null"),
+        },
+        static value => value switch
+        {
+            NullableBool.True => true,
+            NullableBool.False => false,
+            _ => null,
+        });
+
     public static string Key(int index) => (index + 1).ToString(CultureInfo.InvariantCulture);
 
     public static int Index(string key) => int.Parse(key, CultureInfo.InvariantCulture) - 1;

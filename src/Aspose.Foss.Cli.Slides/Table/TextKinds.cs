@@ -44,8 +44,8 @@ internal static class TextKinds
         kind.Add(Character("latinFont", "The Latin font's name; absent when inherited.", ValueKinds.Text, f => f.LatinFont?.FontName!, (f, v) => f.LatinFont = new FontData(v)));
         kind.Add(Character("eastAsianFont", "The East Asian font's name; absent when inherited.", ValueKinds.Text, f => f.EastAsianFont?.FontName!, (f, v) => f.EastAsianFont = new FontData(v)));
         kind.Add(Character("fontHeight", "The font size in points; absent when inherited.", ValueKinds.Number, f => SlidesValues.Points(f.FontHeight), (f, v) => f.FontHeight = (float)v));
-        kind.Add(Character("fontBold", "Bold; NotDefined inherits it.", ValueKinds.Enum<NullableBool>(), f => f.FontBold, (f, v) => f.FontBold = v));
-        kind.Add(Character("fontItalic", "Italic; NotDefined inherits it.", ValueKinds.Enum<NullableBool>(), f => f.FontItalic, (f, v) => f.FontItalic = v));
+        kind.Add(Character("fontBold", "Bold; absent when inherited, and null inherits it again.", SlidesValues.Flag, f => f.FontBold, (f, v) => f.FontBold = v));
+        kind.Add(Character("fontItalic", "Italic; absent when inherited, and null inherits it again.", SlidesValues.Flag, f => f.FontItalic, (f, v) => f.FontItalic = v));
         kind.Add(Character("fontUnderline", "The underline; NotDefined inherits it.", ValueKinds.Enum<TextUnderlineType>(), f => f.FontUnderline, (f, v) => f.FontUnderline = v));
         SlidesValues.AddFill<TextRun, TextRun>(kind, r => r.Engine.PortionFormat!.FillFormat!);
         return kind;
