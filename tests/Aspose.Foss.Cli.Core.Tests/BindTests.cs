@@ -127,17 +127,28 @@ public class BindTests
         Assert.Equal("logo.bin", error.Details["path"]!.GetValue<string>());
     }
 
-    public static TheoryData<Exception> NamedOrForeignErrors() =>
+    public static TheoryData<Exception> NamedErrors() =>
     [
         new CliError(ErrorCode.FILE_NOT_FOUND, "Gone.", new System.Text.Json.Nodes.JsonObject { ["index"] = 7 }),
-        new InvalidOperationException("Broken."),
+        new OperationFailure(7, new InvalidOperationException("Broken.")),
     ];
 
     [Theory]
-    [MemberData(nameof(NamedOrForeignErrors))]
-    public void An_error_fetching_an_outside_thing_that_names_its_index_or_is_no_cli_error_passes_unchanged(Exception thrown)
+    [MemberData(nameof(NamedErrors))]
+    public void An_error_fetching_an_outside_thing_that_already_names_its_operation_passes_unchanged(Exception thrown)
     {
         Assert.Same(thrown, BindFailingAt("logo.bin", thrown));
+    }
+
+    [Fact]
+    public void An_engine_failure_fetching_an_outside_thing_reaches_the_caller_with_the_operation_of_its_reference()
+    {
+        InvalidOperationException thrown = new("Broken.");
+
+        OperationFailure failure = Assert.IsType<OperationFailure>(BindFailingAt("logo.bin", thrown));
+
+        Assert.Equal(2, failure.Index);
+        Assert.Same(thrown, failure.InnerException);
     }
 
     [Fact]
