@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Aspose.Foss.Cli\Aspose.Foss.Cli.csproj" />
+    <ProjectReference Include="..\Aspose.Foss.Cli.TestKit\Aspose.Foss.Cli.TestKit.csproj" />
   </ItemGroup>
 
 </Project>

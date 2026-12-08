@@ -78,6 +78,7 @@ public class EditTests
     }
 
     [Fact]
+    [Covers("add page")]
     public void Add_page_without_a_size_appends_a_blank_page()
     {
         using var workspace = new Workspace();
@@ -91,6 +92,7 @@ public class EditTests
     }
 
     [Fact]
+    [Covers("add page")]
     public void Add_page_with_a_size_appends_a_page_of_that_size()
     {
         using var workspace = new Workspace();
@@ -109,6 +111,7 @@ public class EditTests
     }
 
     [Fact]
+    [Covers("delete page")]
     public void Delete_page_removes_it_and_reports_its_address_with_no_rows()
     {
         using var workspace = new Workspace();
@@ -145,6 +148,7 @@ public class EditTests
     }
 
     [Fact]
+    [Covers("do add_text")]
     public void Add_text_writes_text_that_is_found_on_that_page_only()
     {
         using var workspace = new Workspace();
@@ -183,6 +187,7 @@ public class EditTests
     }
 
     [Fact]
+    [Covers("do insert_pages")]
     public void Insert_pages_appends_every_page_of_the_source_and_returns_how_many()
     {
         using var workspace = new Workspace();
@@ -229,6 +234,7 @@ public class EditTests
     }
 
     [Fact]
+    [Covers("do encrypt")]
     public void Encrypt_saves_the_output_so_that_it_opens_only_with_that_password()
     {
         using var workspace = new Workspace();
@@ -244,6 +250,7 @@ public class EditTests
     }
 
     [Fact]
+    [Covers("do decrypt")]
     public void Decrypt_saves_the_output_without_encryption()
     {
         using var workspace = new Workspace();

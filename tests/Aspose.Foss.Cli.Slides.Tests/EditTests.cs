@@ -52,6 +52,7 @@ public class EditTests
     [Theory]
     [InlineData(0, new[] { "C", "A", "B" })]
     [InlineData(1, new[] { "A", "C", "B" })]
+    [Covers("move shape")]
     public void Moving_a_shape_puts_it_at_that_z_order_position_and_keeps_its_address(int to, string[] order)
     {
         using var workspace = new Workspace();
@@ -69,6 +70,7 @@ public class EditTests
     }
 
     [Fact]
+    [Covers("add shape")]
     public void Adding_a_shape_with_text_makes_a_rectangle_there_with_that_text()
     {
         using var workspace = new Workspace();
@@ -90,6 +92,7 @@ public class EditTests
     }
 
     [Fact]
+    [Covers("add shape")]
     public void Adding_a_shape_without_text_makes_a_rectangle_there()
     {
         using var workspace = new Workspace();
@@ -110,6 +113,7 @@ public class EditTests
     }
 
     [Fact]
+    [Covers("delete shape")]
     public void Deleting_a_shape_removes_only_that_shape()
     {
         using var workspace = new Workspace();
@@ -127,6 +131,7 @@ public class EditTests
     }
 
     [Fact]
+    [Covers("delete slide")]
     public void Deleting_a_slide_removes_only_that_slide()
     {
         using var workspace = new Workspace();
