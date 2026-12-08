@@ -7,7 +7,7 @@ internal static class PdfMerge
 {
     public static CommandSpec Spec { get; } = new CommandSpec<MergeResult>(
         "merge",
-        "Join documents into one, in the order given; one document is written out as it is.",
+        "Join documents into one, in the order given. The result is always saved anew by the engine, for one document too: a digital signature is not kept.",
         [
             new("file", "The documents, in order.", ParameterKind.InputFile)
             {
