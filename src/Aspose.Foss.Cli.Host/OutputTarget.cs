@@ -16,10 +16,11 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
     public string? FileName => Kind == OutputKind.File ? System.IO.Path.GetFileName(Path) : null;
 
     /// <param name="kind">What the command writes for the format the caller chose.</param>
-    public static OutputTarget? Plan(OutputKind kind, OutputRequest request) => kind switch
+    /// <param name="writes">The format a file output must have; null when the command decides it.</param>
+    public static OutputTarget? Plan(OutputKind kind, OutputRequest request, Format? writes) => kind switch
     {
         OutputKind.None => null,
-        OutputKind.File => ForFile(request),
+        OutputKind.File => ForFile(request, writes),
         OutputKind.Directory => ForDirectory(request),
     };
 
@@ -79,7 +80,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         Directory.Move(stage, Path);
     }
 
-    private static OutputTarget ForFile(OutputRequest request)
+    private static OutputTarget ForFile(OutputRequest request, Format? writes)
     {
         if (request.OutDir is not null)
         {
@@ -92,6 +93,12 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         }
 
         string path = System.IO.Path.GetFullPath(request.Out);
+        string extension = System.IO.Path.GetExtension(path);
+        if (writes is not null && !writes.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        {
+            throw Refusals.Undeclared(ErrorCode.FORMAT_UNSUPPORTED, $"--out must have an extension of the format {writes.Id}, not '{extension}'.", extension, writes.Extensions);
+        }
+
         if (Directory.Exists(path) || (File.Exists(path) && !request.Overwrite))
         {
             throw Exists(path, Directory.Exists(path) ? "a directory is in the way." : "give --overwrite to replace it.");

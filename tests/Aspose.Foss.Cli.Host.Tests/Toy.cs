@@ -40,6 +40,11 @@ public static class Toy
             OutputKind.None, call => new Taken(call.Args.All<string>("file"))),
         new CommandSpec<Staged>("write", "Writes text into one file.",
             [new("text", "What to write.", ParameterKind.Text)], OutputKind.File, Write),
+        new CommandSpec<Staged>("pack", "Writes text into one csv file.",
+            [new("text", "What to write.", ParameterKind.Text)], OutputKind.File, Write)
+        {
+            Writes = Csv,
+        },
         new CommandSpec<Staged>("render", "Writes a.bin, b.bin, c.bin and sub/d.bin into a directory.", [], OutputKind.Directory, Render),
         new CommandSpec<Converted>("convert", "Copies a text file into a format.",
             [

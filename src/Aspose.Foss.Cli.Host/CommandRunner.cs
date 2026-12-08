@@ -13,7 +13,7 @@ internal static class CommandRunner
     {
         var inputs = new Inputs();
         Args args = ParameterBinder.Bind(spec.Parameters, given.Words, inputs);
-        OutputTarget? target = OutputTarget.Plan(OutputOf(spec, args), given.Output);
+        OutputTarget? target = PlanOutput(spec, args, given.Output);
 
         var warnings = new List<Warning>();
         JsonObject result = target is null
@@ -64,10 +64,14 @@ internal static class CommandRunner
         }
     }
 
-    // A format that writes a set of files turns a file output into a directory.
-    private static OutputKind OutputOf(CommandSpec spec, Args args) =>
-        spec.Output == OutputKind.File && spec.Parameters.Any(parameter =>
-            parameter.Kind == ParameterKind.Format && !parameter.Repeatable && args.Has(parameter.Name) && args.Get<Format>(parameter.Name).FileSet)
-            ? OutputKind.Directory
-            : spec.Output;
+    // The caller's chosen format decides what is written; a format that writes a set of files turns a file output into a directory.
+    private static OutputTarget? PlanOutput(CommandSpec spec, Args args, OutputRequest request)
+    {
+        Format? chosen = spec.Parameters
+            .Where(parameter => parameter.Kind == ParameterKind.Format && !parameter.Repeatable && args.Has(parameter.Name))
+            .Select(parameter => args.Get<Format>(parameter.Name))
+            .FirstOrDefault();
+        OutputKind kind = spec.Output == OutputKind.File && chosen is { FileSet: true } ? OutputKind.Directory : spec.Output;
+        return OutputTarget.Plan(kind, request, chosen ?? spec.Writes);
+    }
 }

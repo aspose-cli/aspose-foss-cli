@@ -28,6 +28,64 @@ public class OutputTests
     }
 
     [Fact]
+    public void An_out_extension_that_is_not_the_chosen_formats_is_FORMAT_UNSUPPORTED_and_nothing_runs()
+    {
+        using var workspace = new Workspace();
+        string input = workspace.Write("in.txt", "x");
+        string target = workspace.PathOf("out.csv");
+
+        JsonObject error = Expect.Failure(Toy.Run("toy", "convert", input, "--to", "txt", "--out", target), "FORMAT_UNSUPPORTED", 6);
+
+        Assert.Equal(".csv", (string?)error["details"]!["requested"]);
+        Assert.Equal([".txt"], Expect.Strings(error["details"]!["available"]));
+        Assert.False(File.Exists(target));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Theory]
+    [InlineData("out.txt", ".txt")]
+    [InlineData("noextension", "")]
+    public void An_out_extension_that_is_not_the_declared_written_formats_is_FORMAT_UNSUPPORTED_and_nothing_runs(string name, string extension)
+    {
+        using var workspace = new Workspace();
+        string target = workspace.PathOf(name);
+
+        JsonObject error = Expect.Failure(Toy.Run("toy", "pack", "--out", target), "FORMAT_UNSUPPORTED", 6);
+
+        Assert.Equal(extension, (string?)error["details"]!["requested"]);
+        Assert.Equal([".csv"], Expect.Strings(error["details"]!["available"]));
+        Assert.False(File.Exists(target));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Fact]
+    public void An_out_extension_matches_the_written_format_whatever_its_case()
+    {
+        using var workspace = new Workspace();
+
+        Expect.Success(Toy.Run("toy", "pack", "--out", workspace.PathOf("OUT.CSV")));
+    }
+
+    [Fact]
+    public void Without_a_format_parameter_or_a_written_format_any_out_extension_is_accepted()
+    {
+        using var workspace = new Workspace();
+
+        Expect.Success(Toy.Run("toy", "write", "--out", workspace.PathOf("out.anything")));
+    }
+
+    [Fact]
+    public void A_wrong_out_extension_is_refused_before_an_existing_target_is()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.Write("out.txt", "old");
+
+        Expect.Failure(Toy.Run("toy", "pack", "--out", target), "FORMAT_UNSUPPORTED", 6);
+
+        Assert.Equal("old", File.ReadAllText(target));
+    }
+
+    [Fact]
     public void An_existing_out_dir_is_OUTPUT_EXISTS()
     {
         using var workspace = new Workspace();
