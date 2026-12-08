@@ -40,7 +40,7 @@ aspose-foss pdf search form.pdf --pattern "application"
 
 - The text of a page is its row `text`. The value of a field is not in it: read `field/…`.
 - A page with an empty `text` is usually a scan. `render` it and look at the picture.
-- The `rect` of a hit can be redacted or written over. A hit without `rect` runs over several lines, or is raised or lowered, such as a footnote mark. Search for the part on each line, or find the place in the rendered picture.
+- A `rect` is the box around a thing. Parts of its neighbors can lie in the same box: beside slanted text, in the next cell of a table, or in the lines of a long highlight. A hit in the `text` of a page has no `rect` when it runs over several lines, or is raised or lowered, such as a footnote mark. Search for the part on each line, or find the place in the rendered picture.
 
 ## Create
 
@@ -87,7 +87,9 @@ Fill a form. A check box takes `checked`; a drop-down or a radio group takes one
 aspose-foss pdf edit form.pdf --ops fill.json --out filled.pdf
 ```
 
-Remove content for good (redact). Flatten the form first, in the same batch. The rectangle here is the `rect` of `field/applicant`; a field without `rect` has several controls, so write a flattened copy and search it for the value. Then search the output: there must be no hit. In a scan the text is part of a picture, which a search cannot see: `render` the output, and look at the pictures that `extract --what images` writes from it.
+Remove content for good (redact). A file with a form is refused, so flatten it first, in the same batch; the output has no form any more, so keep the original. The rectangle here is the `rect` of `field/applicant`. A field without `rect` has several controls: write a flattened copy and find each of them there. Then check the output:
+- **Only what you meant to remove is gone.** Every letter whose middle is in the rectangle goes, also a neighbor's. The result has the page's `text` after the redaction: compare it with the `text` before. If more is missing, start again from the input with a smaller rectangle, or stamp the lost text again.
+- **What you meant to remove is gone everywhere.** Other pages, the title and the bookmarks keep their text: a search must find no hit. It cannot see drawn marks, such as a check box or a radio button, the text in a scan, or the inside of an attachment: `render` the output and look, and for a scan also look at the pictures that `extract --what images` writes from it. A gradient (a shaded color area) is only painted over and stays in the file: do not promise its removal.
 
 ```json
 {"ops": [
@@ -101,7 +103,7 @@ aspose-foss pdf edit filled.pdf --ops redact.json --out redacted.pdf
 aspose-foss pdf search redacted.pdf --pattern "Li Lei"
 ```
 
-Replace text on a page: search for it, redact the `rect` of the hit in white, stamp the new text there, and search the output for the old text. Here the same batch also protects the file. The variable `PDF_PASSWORD` holds the password.
+Replace text on a page: search for it, redact the `rect` of the hit in white, stamp the new text there, and check the output as above. Here the same batch also protects the file. The variable `PDF_PASSWORD` holds the password.
 
 ```json
 {"ops": [
@@ -134,16 +136,14 @@ aspose-foss pdf read signed.pdf --kind signature
 
 ## Limits
 
-- **A form blocks redaction.** Put `flatten_form` before `redact_area` in the batch. The output has no form any more: keep the original.
 - **Deleting is not erasing.** The text of a deleted annotation or bookmark stays in the file, and so does a deleted page that a bookmark or link leads to. Redact first, then delete; `"-20000 -20000 20000 20000"` is a whole page with everything outside its edges. Before you delete a bookmark, set its `title` to something else. A part from `split` can still hold images of other pages.
-- **`redact_area` clears one area of one page.** The title, bookmarks, attachments and other pages keep their text. Search the output. A gradient (a shaded color area) is only painted over and stays in the file: do not promise its removal.
 - **Only `sign` keeps signatures valid.** `edit`, `merge`, `split` and `convert --to pdf` write the file anew, and its signatures do not hold in the output (warning `SIGNATURES_INVALIDATED`). Ask the user before you change a signed file. Fill, redact and convert first, sign last. A signed file cannot be converted to PDF/A.
 - The `log` of a conversion to PDF/A lists what was wrong before it. Whether the output conforms, `validate` says.
 - `valid` on a signature says that the signed content is unchanged. It does not say that the signer can be trusted.
 - **Text the system has no font for is lost, with exit code 0.** This happens to Chinese, Japanese or Korean text on a Linux system without such a font. `add_text` and a converted `.txt` store `?`: read the page's `text`. A stamp or a filled field reads back correctly but is drawn blank: `render` the page and look. If text is missing, ask the user to install a font.
 - Use `stamp_text` rather than `add_text`, which has no font size or color. Text already on a page cannot be edited, only redacted and stamped again.
 - A drop-down or list takes only Western European (Latin-1) text. For another option, such as a Chinese one, `flatten_field` the empty field and stamp the text where its `rect` was. The field is then gone: ask the user first. Fields cannot be added or deleted. For a field inside another field, use `flatten_form`, not `flatten_field`.
-- When a form lists no fields, it can be an XFA form: `extract --what form-json` gives its data, but it cannot be filled.
+- A form that lists no fields can be an XFA form: `extract --what form-json` gives its data, but it cannot be filled.
 - Links are the only annotations that can be added. Put `delete` and `redact_area` before the operations that add or change annotations of the same page: a batch that removes an annotation ahead of one it has already touched is refused.
 - New and inserted pages go to the end. `split` drops the title, bookmarks and attachments, and `merge` keeps only those of its first file. Set the title and bookmarks again; attachments cannot be added. After deleting a page, delete the bookmarks that have lost their `page`.
 - `merge` takes no password: write an open copy first, with `edit --password-env <name>` and the operations `{"ops": [{"do": "decrypt"}]}`. Parts from `split` keep the password. `convert` writes files without a password, except `--to pdf`.

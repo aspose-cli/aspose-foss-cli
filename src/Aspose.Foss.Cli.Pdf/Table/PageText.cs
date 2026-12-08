@@ -23,8 +23,8 @@ internal static class PageText
     }
 
     /// <summary>
-    /// Whether the engine's rectangle is where the match is, so that it can be redacted or written over. Around several
-    /// lines it also holds what stands beside the match, and for raised or lowered text it stays on the line.
+    /// Whether the engine's rectangle says where the match is: around several lines it is the box of these lines, and
+    /// for raised or lowered text it stays on the line and misses the match.
     /// </summary>
     private static bool IsPlaced(TextFragment fragment) =>
         !fragment.Text.Contains('\n') && fragment.Segments.All(static segment => segment.TextState.TextRise == 0);

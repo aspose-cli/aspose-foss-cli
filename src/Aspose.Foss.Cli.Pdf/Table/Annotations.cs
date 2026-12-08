@@ -31,7 +31,7 @@ internal static class Annotations
     {
         ObjectKind<PageAnnotation> annotation = new("annotation", "An annotation on a page, such as a note, a link or a highlight; form fields and pop-ups are not among them.");
         annotation.Add(new Row<PageAnnotation, AnnotationType>("type", "The kind of annotation.", ValueKinds.Enum<AnnotationType>(), a => a.Engine.AnnotationType));
-        annotation.Add(new Row<PageAnnotation, Rectangle?>("rect", "Where it is on the page as displayed.", PdfValues.Rectangle, a => Pages.Displayed(a.Page, a.Engine.Rect)));
+        annotation.Add(new Row<PageAnnotation, Rectangle?>("rect", "The box around it on the page as displayed; that of a highlight over several lines holds these lines whole.", PdfValues.Rectangle, a => Pages.Displayed(a.Page, a.Engine.Rect)));
         annotation.Add(new Row<PageAnnotation, string>("contents", "The text it shows or holds.", ValueKinds.Text, a => a.Engine.Contents ?? "")
         {
             Set = (a, contents) => a.Engine.Contents = contents,

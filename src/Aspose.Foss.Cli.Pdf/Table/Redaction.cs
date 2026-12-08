@@ -11,7 +11,7 @@ internal static class Redaction
 
     private static TableAction<Document> RedactArea() => new(
         "redact_area",
-        "Removes the text, images, drawings and annotations of a page under a rectangle and paints the area over; a gradient is only painted over and stays in the file. Refused while the document has a form (fields, controls, or any XFA form, even an empty one): flatten the form first.",
+        "Removes the text, images, drawings and annotations of a page under a rectangle and paints the area over. A letter goes when its middle is under the rectangle, whatever it belongs to: the page's text in the result shows what is left. A gradient is only painted over and stays in the file. Refused while the document has a form (fields, controls, or any XFA form, even an empty one): flatten the form first.",
         [
             Argument.Address("page", "The page.", "page"),
             Argument.Value("rect", "The area, \"left bottom right top\" in points on the page as displayed, such as a search hit's rect.", PdfValues.Rectangle),
