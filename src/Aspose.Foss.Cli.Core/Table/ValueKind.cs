@@ -89,7 +89,8 @@ public static class ValueKinds
     public static ValueKind<string> Key(string name, string pattern)
     {
         string anchored = $"^(?:{pattern})$";
-        var regex = new Regex(anchored, RegexOptions.CultureInvariant);
+        // .NET's $ also matches before a final newline; \z holds the whole text to the form.
+        var regex = new Regex($"^(?:{pattern})\\z", RegexOptions.CultureInvariant);
         return new(
             new JsonObject { ["type"] = "string", ["title"] = name, ["pattern"] = anchored },
             value => value.ValueKind == JsonValueKind.String && regex.IsMatch(value.GetString()!) ? value.GetString()! : throw Expected($"a valid {name}", value),

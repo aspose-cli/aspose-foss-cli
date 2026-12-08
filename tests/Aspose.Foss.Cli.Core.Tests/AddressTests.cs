@@ -52,10 +52,12 @@ public class AddressTests
         Assert.Contains("page", error.Details["available"].Strings());
     }
 
-    [Fact]
-    public void A_key_of_the_wrong_form_in_ops_is_an_invalid_batch()
+    [Theory]
+    [InlineData("page/first")]
+    [InlineData("page/1\\n")]
+    public void A_key_of_the_wrong_form_in_ops_is_an_invalid_batch(string written)
     {
-        CliError error = Batches.Refusal(ToyTable.Sample(), """{"ops": [{"set": "page/first", "props": {"width": 1}}]}""");
+        CliError error = Batches.Refusal(ToyTable.Sample(), $$"""{"ops": [{"set": "{{written}}", "props": {"width": 1} }]}""");
 
         Assert.Equal(ErrorCode.OPS_INVALID, error.Code);
         Assert.Equal(0, error.Details!["index"]!.GetValue<int>());
@@ -72,6 +74,8 @@ public class AddressTests
     [Theory]
     [InlineData("page/first", false)]
     [InlineData("cell/b2", false)]
+    [InlineData("page/1\n", false)]
+    [InlineData("page/1\n", true)]
     [InlineData("page/first", true)]
     public void A_key_of_the_wrong_form_in_at_or_from_is_an_invalid_option(string address, bool asFrom)
     {

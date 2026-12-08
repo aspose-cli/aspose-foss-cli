@@ -24,6 +24,9 @@ internal sealed class OpsParser(TableModel model)
 {
     private static readonly string[] Shapes = ["set", "add", "delete", "move", "do"];
 
+    // What an entry may hold beside its shape, in one shape or another.
+    private static readonly string[] Members = ["props", "in", "args", "to"];
+
     private readonly List<ResourceRef> references = [];
 
     public static Plan Parse(TableModel model, JsonElement document)
@@ -49,7 +52,10 @@ internal sealed class OpsParser(TableModel model)
         string[] shapes = op.ValueKind == JsonValueKind.Object ? [.. Shapes.Where(shape => op.TryGetProperty(shape, out _))] : [];
         if (shapes.Length != 1)
         {
-            throw Invalid(index, $"an operation is an object with exactly one of {string.Join(", ", Shapes)}", available: Shapes);
+            string? unknown = op.ValueKind == JsonValueKind.Object
+                ? op.EnumerateObject().Select(static member => member.Name).FirstOrDefault(name => !Shapes.Contains(name) && !Members.Contains(name))
+                : null;
+            throw Invalid(index, $"an operation is an object with exactly one of {string.Join(", ", Shapes)}", requested: unknown, available: Shapes);
         }
 
         return shapes[0] switch

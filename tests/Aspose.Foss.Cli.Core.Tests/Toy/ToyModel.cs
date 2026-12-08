@@ -94,7 +94,7 @@ public static class ToyTable
         document.Add(new Row<ToyDoc, int>("version", "The format version.", ValueKinds.Integer, d => d.Version));
 
         ObjectKind<Page> page = new("page", "A page.");
-        page.Add(new Row<Page, int>("width", "The width.", ValueKinds.Integer, p => p.Width) { Set = (p, v) => p.Width = v });
+        page.Add(new Row<Page, int>("width", "The width.", ValueKinds.Integer, p => p.Width) { Set = (p, v) => p.Width = Math.Max(v, 1) });
         page.Add(new Row<Page, double>("margin", "The margin.", ValueKinds.Number, p => p.Margin) { Set = (p, v) => p.Margin = v });
         page.Add(new Row<Page, string>("text", "The body text.", ValueKinds.Text, p => p.Text)
         {
@@ -104,7 +104,17 @@ public static class ToyTable
 
         ObjectKind<Shape> shape = new("shape", "A shape on a page.");
         shape.Add(new Row<Shape, string>("name", "The name.", ValueKinds.Text, s => s.Name));
-        shape.Add(new Row<Shape, int>("x", "The left edge.", ValueKinds.Integer, s => s.X) { Set = (s, v) => s.X = v });
+        // Like an engine member that can be set but does not take: an image keeps its position.
+        shape.Add(new Row<Shape, int>("x", "The left edge.", ValueKinds.Integer, s => s.X)
+        {
+            Set = (s, v) =>
+            {
+                if (s is not ImageShape)
+                {
+                    s.X = v;
+                }
+            },
+        });
         shape.Add(new Row<Shape, string>("label", "The label of a framed shape.", ValueKinds.Text, s => s.Label)
         {
             Set = (s, v) => s.Label = v,

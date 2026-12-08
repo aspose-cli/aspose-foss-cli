@@ -108,6 +108,45 @@ public class OperationTests
         Assert.Equal(["name", "x"], report.Now!.Select(p => p.Key).Order());
     }
 
+    private static ToyDoc WithImage()
+    {
+        ToyDoc doc = ToyTable.Sample();
+        doc.Pages[2].Shapes.Add(new ImageShape { Name = "pic", Uri = "a.png" });
+        return doc;
+    }
+
+    [Theory]
+    [InlineData("""{"set": "page/3/shape/pic", "props": {"x": 5}}""", "page/3/shape/pic")]
+    [InlineData("""{"add": "image", "in": "page/3", "args": {"name": "new", "uri": "b.png"}, "props": {"x": 5}}""", "page/3/shape/new")]
+    public void A_set_the_engine_ignores_is_an_engine_error(string op, string at)
+    {
+        CliError error = Batches.Refusal(WithImage(), $$"""{"ops": [{"set": "page/1", "props": {"width": 1} }, {{op}}]}""");
+
+        Assert.Equal(ErrorCode.ENGINE_ERROR, error.Code);
+        Assert.Equal(1, error.Details!["index"]!.GetValue<int>());
+        Assert.Equal(at, error.Details["at"]!.GetValue<string>());
+        Assert.Equal("x", error.Details["requested"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Setting_a_row_to_the_value_it_already_has_is_no_error_even_where_the_engine_ignores_sets()
+    {
+        OpReport report = Assert.Single(Batches.Edit(WithImage(), """{"ops": [{"set": "page/3/shape/pic", "props": {"x": 0}}]}"""));
+
+        Assert.Equal(0, report.Now.Int("x"));
+    }
+
+    [Fact]
+    public void A_set_the_engine_stores_differently_is_no_error()
+    {
+        ToyDoc doc = ToyTable.Sample();
+
+        OpReport report = Assert.Single(Batches.Edit(doc, """{"ops": [{"set": "page/1", "props": {"width": 0}}]}"""));
+
+        Assert.Equal(1, doc.Pages[0].Width);
+        Assert.Equal(1, report.Now.Int("width"));
+    }
+
     [Fact]
     public void Delete_removes_the_object_and_reports_the_address_it_had()
     {

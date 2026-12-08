@@ -130,7 +130,25 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
             RowEntry row = has.FirstOrDefault(row => row.Name == prop.Name && row.Write is not null)
                 ?? throw Refusals.Error(ErrorCode.OPS_INVALID, $"this {trail.Kind.Name} has no settable row '{prop.Name}'",
                     index, trail.Address(model.Root), prop.Name, has.Select(static row => row.Name));
-            row.Write!(trail.Item, prop.Value);
+            Set(trail, row, prop.Value, index);
+        }
+    }
+
+    /// <summary>
+    /// Sets one row and refuses a value the engine ignored: the row still reads as before and not as given.
+    /// A value the engine changed into another one is the read-back's to show.
+    /// </summary>
+    private void Set(Trail trail, RowEntry row, object? value, int index)
+    {
+        JsonNode? before = row.Read(trail.Item);
+        row.Write!(trail.Item, value);
+        JsonNode? after = row.Read(trail.Item);
+        JsonNode? given = row.Encode(value);
+        if (JsonNode.DeepEquals(after, before) && !JsonNode.DeepEquals(after, given))
+        {
+            throw Refusals.Error(ErrorCode.ENGINE_ERROR,
+                $"the engine did not take {row.Name} = {given?.ToJsonString() ?? "null"}; it still reads {after?.ToJsonString() ?? "null"}",
+                index, trail.Address(model.Root), row.Name);
         }
     }
 

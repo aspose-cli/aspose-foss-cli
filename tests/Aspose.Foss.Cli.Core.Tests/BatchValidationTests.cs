@@ -104,9 +104,11 @@ public class BatchValidationTests
     [Fact]
     public void An_operation_of_no_known_shape_refuses_the_batch()
     {
-        CliError error = Parse("""{"rename": "page/1", "to": "x"}""");
+        CliError error = Parse("""{"to": 0, "rename": "page/1"}""");
 
         Assert.Equal(ErrorCode.OPS_INVALID, error.Code);
         Assert.Equal(1, error.Details!["index"]!.GetValue<int>());
+        Assert.Equal("rename", error.Details["requested"]?.GetValue<string>());
+        Assert.Equal(["add", "delete", "do", "move", "set"], error.Details["available"].Strings().Order());
     }
 }

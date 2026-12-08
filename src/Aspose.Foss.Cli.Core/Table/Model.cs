@@ -17,6 +17,9 @@ internal sealed record RowEntry(string Name, string Help, ValueKind Kind, string
 {
     public Action<object, object?>? Write { get; init; }
 
+    /// <summary>Writes a value <see cref="Write"/> takes in the form <see cref="Read"/> gives, so the two can be compared.</summary>
+    public required Func<object?, JsonNode?> Encode { get; init; }
+
     public bool Searchable { get; init; }
 
     public Func<object, Query, IEnumerable<Match>>? SearchWith { get; init; }

@@ -48,6 +48,7 @@ public sealed class ObjectKind<N>(string name, string help) : IKind
             item => row.Kind.Encode(row.Get((S)item)))
         {
             Write = set is null ? null : (item, value) => set((S)item, (V)value!),
+            Encode = value => row.Kind.Encode((V)value!),
             Searchable = row.Searchable,
             SearchWith = search is null ? null : (item, query) => search((S)item, query),
         });
