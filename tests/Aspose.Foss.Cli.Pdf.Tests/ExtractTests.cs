@@ -140,6 +140,40 @@ public class ExtractTests
         Assert.Empty(Expect.Stages(workspace.Root));
     }
 
+    // Options written as pairs of an export value and a name, the values as indirect strings: the engine finds no index
+    // for the selection, but reads its values, and still writes it empty.
+    [Theory]
+    [InlineData("form-json")]
+    [InlineData("form-fdf")]
+    [InlineData("form-xfdf")]
+    public void A_selection_of_options_whose_values_are_indirect_is_FEATURE_UNSUPPORTED_too(string what)
+    {
+        using var workspace = new Workspace();
+        string input = Picks(workspace.PathOf("in.pdf"), "/V [(A) (B)] /I [0 1]", "[[6 0 R (Apple)] [7 0 R (Banana)]]");
+        string target = workspace.PathOf("form");
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "extract", input, "--what", what, "--out-dir", target), "FEATURE_UNSUPPORTED", 6);
+
+        Assert.Contains("picks", (string?)error["message"]);
+        Assert.False(Path.Exists(target));
+    }
+
+    // An option whose value is empty, such as Please select, is a value: every export keeps it.
+    [Theory]
+    [InlineData("form-json", "form.json")]
+    [InlineData("form-fdf", "form.fdf")]
+    [InlineData("form-xfdf", "form.xfdf")]
+    public void A_drop_down_set_to_an_option_whose_value_is_empty_is_exported(string what, string file)
+    {
+        using var workspace = new Workspace();
+        string input = Picks(workspace.PathOf("in.pdf"), "/V () /I [0]", "[[() (Please select)] [(A) (A)]]", Combo);
+        string target = workspace.PathOf("form");
+
+        Expect.Success(Cli.Run("pdf", "extract", input, "--what", what, "--out-dir", target));
+
+        Assert.Contains("picks", File.ReadAllText(Path.Combine(target, file)));
+    }
+
     [Fact]
     public void Form_json_of_a_list_box_that_allows_several_selections_with_one_selected_exports_its_value()
     {
@@ -197,12 +231,19 @@ public class ExtractTests
     /// <summary>
     /// One page with the text field "name" (value "Ann") and the list box "picks", which allows several selections
     /// (the MultiSelect bit of /Ff) among Apple, Banana and Cherry; <paramref name="selection"/> holds its /V and /I.
+    /// Other <paramref name="options"/> and <paramref name="flags"/> make another choice field; objects 6 and 7 are the strings A and B.
     /// </summary>
-    private static string Picks(string path, string selection) => new RawPdf()
+    private static string Picks(string path, string selection, string options = "[(Apple) (Banana) (Cherry)]", int flags = MultiSelect) => new RawPdf()
         .Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >> >>")
         .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
         .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [4 0 R 5 0 R] >>")
         .Object(4, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ann) /Rect [72 700 272 720] /P 3 0 R /DA (/Helv 12 Tf 0 g) >>")
-        .Object(5, $"<< /Type /Annot /Subtype /Widget /FT /Ch /Ff 2097152 /T (picks) /Opt [(Apple) (Banana) (Cherry)] {selection} /Rect [72 560 272 640] /P 3 0 R /DA (/Helv 12 Tf 0 g) >>")
+        .Object(5, $"<< /Type /Annot /Subtype /Widget /FT /Ch /Ff {flags} /T (picks) /Opt {options} {selection} /Rect [72 560 272 640] /P 3 0 R /DA (/Helv 12 Tf 0 g) >>")
+        .Object(6, "(A)")
+        .Object(7, "(B)")
         .Save(path);
+
+    private const int MultiSelect = 1 << 21;
+
+    private const int Combo = 1 << 17;
 }

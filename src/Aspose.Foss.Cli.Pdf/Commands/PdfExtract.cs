@@ -122,8 +122,10 @@ internal static class PdfExtract
     }
 
     // The engine takes a choice field's value only from one text. A selection held as an array, as a list allowing
-    // several holds it, gives no value, though the engine still reports the options selected.
-    private static bool LosesSelection(ChoiceField field) => field.SelectedIndices.Count > 0 && string.IsNullOrEmpty(field.Value);
+    // several holds it, gives no value, though the engine still reports the values selected; an option whose value is
+    // empty, such as "Please select", is kept. Its indices can miss an option written as an indirect object.
+    private static bool LosesSelection(ChoiceField field) =>
+        string.IsNullOrEmpty(field.Value) && field.SelectedValues.ToArray() is { Length: > 1 } or [{ Length: > 0 }];
 
     private static void Fdf(Aspose.Pdf.Facades.Form form, Stream output)
     {

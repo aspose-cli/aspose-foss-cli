@@ -71,9 +71,10 @@ public class FdfExportTests
     }
 
     // A reader takes a string whose bytes begin FE FF as UTF-16 and one beginning EF BB BF as UTF-8 (PDF 2.0), so a name
-    // or value beginning with þÿ or ï»¿, written as its Latin-1 bytes, would come back as other text.
+    // or value beginning with þÿ, ÿþ or ï»¿, written as its Latin-1 bytes, would come back as other text.
     [Theory]
     [InlineData("Remark", "þÿNote")]
+    [InlineData("Remark", "ÿþNote")]
     [InlineData("Remark", "ï»¿Note")]
     [InlineData("þÿRemark", "Plain")]
     [InlineData("ï»¿Remark", "Plain")]
