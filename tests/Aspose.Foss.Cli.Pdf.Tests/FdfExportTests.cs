@@ -47,6 +47,47 @@ public class FdfExportTests
     private static string AsReaderTakesIt(byte[] bytes) =>
         new([.. bytes.Select(static b => b is 0x09 or 0x0A or 0x0D or (>= 0x20 and <= 0x7E) or (>= 0xA1 and not 0xAD) ? (char)b : '\uFFFD')]);
 
+    // The engine writes a Latin-1 letter as its byte, and a reader takes the bytes as PDFDocEncoding: there
+    // 0xA0 is the euro sign, 0x7F to 0x9F other signs or none, and 0xAD and the control codes but tab, line
+    // feed and carriage return no letter at all.
+    [Theory]
+    [InlineData("Net\u00A0price")]
+    [InlineData("co\u00ADoperate")]
+    [InlineData("Pad\u0080")]
+    [InlineData("Del\u007F")]
+    [InlineData("Bell\u0007")]
+    public void Form_fdf_of_a_value_PDFDocEncoding_reads_as_other_text_is_FEATURE_UNSUPPORTED_naming_the_field_and_writes_nothing(string value)
+    {
+        using var workspace = new Workspace();
+        string input = TwoFields(workspace.PathOf("in.pdf"), "Remark", value);
+        string target = workspace.PathOf("form");
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "extract", input, "--what", "form-fdf", "--out-dir", target), "FEATURE_UNSUPPORTED", 6);
+
+        Assert.Equal(["form-json", "form-xfdf"], Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+        Assert.Contains("Remark", (string?)error["message"]);
+        Assert.False(Path.Exists(target));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    // Beside the refused codes: PDFDocEncoding reads these Latin-1 bytes as the same letters.
+    [Theory]
+    [InlineData("Müller")]
+    [InlineData("~")]
+    [InlineData("¡Sí!")]
+    [InlineData("¬ ®")]
+    public void Form_fdf_of_a_Latin_1_value_PDFDocEncoding_reads_the_same_exports_its_bytes(string value)
+    {
+        using var workspace = new Workspace();
+        string input = TwoFields(workspace.PathOf("in.pdf"), "Remark", value);
+        string target = workspace.PathOf("form");
+
+        Expect.Success(Cli.Run("pdf", "extract", input, "--what", "form-fdf", "--out-dir", target));
+
+        byte[] fdf = File.ReadAllBytes(Path.Combine(target, "form.fdf"));
+        Assert.True(RawPdf.IndexOf(fdf, Encoding.Latin1.GetBytes($"({value})")) >= 0, Encoding.Latin1.GetString(fdf));
+    }
+
     /// <summary>One page with the text field "name" (value "Ann") and a second one whose name and value are written in UTF-16, as a PDF can hold any letter.</summary>
     private static string TwoFields(string path, string name, string value) => new RawPdf()
         .Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >> >>")

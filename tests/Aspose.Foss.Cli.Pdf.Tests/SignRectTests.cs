@@ -66,6 +66,31 @@ public sealed class SignRectTests : IDisposable
         }
     }
 
+    // A page inherits its media box and crop box from the page tree when it does not state them (ISO 32000-1, table 30).
+    [Theory]
+    [InlineData("/MediaBox [0 0 612 792]", "/CropBox [200 200 500 600]")]
+    [InlineData("/CropBox [200 200 500 600]", "/MediaBox [0 0 612 792]")]
+    [InlineData("", "/MediaBox [0 0 612 792] /CropBox [200 200 500 600]")]
+    public void On_a_page_cropped_by_boxes_it_inherits_the_rect_is_held_to_what_is_displayed(string page, string tree)
+    {
+        string input = Inheriting(workspace.PathOf("in.pdf"), page, tree);
+        Assert.Equal("200 200 500 600", PageRect(input, 1));
+        string outside = workspace.PathOf("outside.pdf");
+
+        Expect.Failure(Sign(input, outside, "--rect", "50 50 150 150"), "OPTION_INVALID", 2);
+        Expect.Success(Sign(input, workspace.PathOf("inside.pdf"), "--rect", "250 250 400 300"));
+
+        Assert.False(File.Exists(outside));
+    }
+
+    /// <summary>One page with a line of text, the boxes given on the page and on the page tree above it.</summary>
+    private static string Inheriting(string path, string page, string tree) => new RawPdf()
+        .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .Object(2, $"<< /Type /Pages /Kids [3 0 R] /Count 1 {tree} >>")
+        .Object(3, $"<< /Type /Page /Parent 2 0 R {page} /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Contents 4 0 R >>")
+        .Stream(4, "", "BT /F1 12 Tf 250 500 Td (Cropped) Tj ET")
+        .Save(path);
+
     private CliRun Sign(string file, string output, params string[] more) =>
         Cli.Run(["pdf", "sign", file, "--certificate", certificate, .. more, "--out", output]);
 

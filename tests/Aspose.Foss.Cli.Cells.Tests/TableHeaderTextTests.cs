@@ -52,6 +52,31 @@ public sealed class TableHeaderTextTests : IDisposable
         Assert.Equal(headers, columns);
     }
 
+    // A column name holds at most 255 characters.
+    [Theory]
+    [InlineData(255, true)]
+    [InlineData(256, false)]
+    public void A_header_cell_is_held_to_the_255_characters_of_a_column_name(int length, bool written)
+    {
+        string header = new('q', length);
+
+        if (written)
+        {
+            Cli.Create(book, Values(new JsonArray("Region", header, "Total")), AddTable);
+
+            (_, string[] columns, string[] headers) = Assert.Single(SavedPackage.TableHeaders(book));
+            Assert.Equal(["Region", header, "Total"], headers);
+            Assert.Equal(headers, columns);
+        }
+        else
+        {
+            JsonObject error = Cli.CreateFails("FEATURE_UNSUPPORTED", book, Values(new JsonArray("Region", header, "Total")), AddTable);
+
+            Assert.Equal(Table, (string?)error["details"]!["at"]);
+            Assert.Contains("C2", (string?)error["message"]);
+        }
+    }
+
     /// <summary>Writes these headers into B2:D2 and two rows of data under them.</summary>
     private static string Values(JsonArray headers) =>
         new JsonObject

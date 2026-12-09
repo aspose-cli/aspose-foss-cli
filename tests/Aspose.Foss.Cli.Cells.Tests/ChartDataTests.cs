@@ -21,6 +21,15 @@ public sealed class ChartDataTests : IDisposable
             $$$"""{"add": "chart", "in": "sheet/{{{sheet}}}", "args": {"type": "Line", "data": "'{{{sheet}}}'!$B$2:$B$4", "area": "F2:M18"}}""");
     }
 
+    // XML text cannot hold ]]>. No sheet name holds a bracket, so the data names a sheet that is not there.
+    [Fact]
+    public void A_chart_whose_data_holds_the_end_of_a_CDATA_section_is_FEATURE_UNSUPPORTED_and_writes_nothing()
+    {
+        Cli.CreateFails("FEATURE_UNSUPPORTED", workspace.PathOf("book.xlsx"),
+            """{"do": "write_values", "args": {"cell": "sheet/Sheet1/cell/B2", "values": [[1], [3], [2]]}}""",
+            """{"add": "chart", "in": "sheet/Sheet1", "args": {"type": "Line", "data": "'Q]]>1'!$B$2:$B$4", "area": "F2:M18"}}""");
+    }
+
     [Fact]
     public void A_chart_is_held_to_its_data_not_to_the_name_of_the_sheet_it_is_drawn_on()
     {

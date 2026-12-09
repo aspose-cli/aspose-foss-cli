@@ -17,10 +17,11 @@ public sealed class ExcelNameTests : IDisposable
     public void Dispose() => workspace.Dispose();
 
     public static TheoryData<string, string> Refused =>
-        Each("Sales Data", "1st", "A1", "R1C1", "TRUE", "T&B", "", new string('a', 256));
+        Each("Sales Data", "1st", "A1", "R1C1", "TRUE", "T&B", "", new string('a', 256), "FY2026", "XFD1", "C5", "RC", "R", "C", "𠮷abc");
 
+    // Not like references: a column right of XFD, a row 0, a C before an R or after a C.
     public static TheoryData<string, string> Taken =>
-        Each("Sales", "_total", "Umsatz_Q1", "销售额", "a.b", new string('a', 255));
+        Each("Sales", "_total", "Umsatz_Q1", "销售额", "a.b", new string('a', 255), "YTD2026", "YOY2025", "XFE1", "A0", "CR", "CC");
 
     [Theory]
     [MemberData(nameof(Refused))]

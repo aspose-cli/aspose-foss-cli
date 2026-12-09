@@ -47,6 +47,38 @@ public sealed class SharedNameTests : IDisposable
         Assert.Equal(["Sales", "Costs"], names);
     }
 
+    // The engine itself refuses a table named like another table of its sheet, as the name is set, so
+    // the op that sets it is the one named.
+    [Theory]
+    [InlineData("SALES")]
+    [InlineData("Sales")]
+    public void A_table_named_like_another_table_of_its_sheet_is_FEATURE_UNSUPPORTED_at_the_op_that_names_it_and_nothing_is_written(string name)
+    {
+        string[] ops =
+        [
+            .. TableOn("Sheet1"),
+            Rename(Table, "Sales"),
+            """{"do": "write_values", "args": {"cell": "sheet/Sheet1/cell/F2", "values": [["Item", "Cost"], ["Pen", 2]]}}""",
+            """{"add": "table", "in": "sheet/Sheet1", "args": {"area": "F2:G3", "hasHeaders": true}}""",
+            Rename("sheet/Sheet1/table/2", name),
+        ];
+
+        JsonObject error = Cli.CreateFails("FEATURE_UNSUPPORTED", book, ops);
+
+        Assert.Equal(ops.Length - 1, (int)error["details"]!["index"]!);
+    }
+
+    [Fact]
+    public void A_workbook_name_and_a_name_of_a_sheet_may_be_the_same_name()
+    {
+        Cli.Create(book, AddName("workbook", "Total"), AddName("sheet/Sheet1", "Total"));
+
+        foreach (string at in new[] { "name/Total", "sheet/Sheet1/name/Total" })
+        {
+            Assert.Equal(at, (string?)Assert.Single(Cli.Objects(Cli.Success("cells", "read", book, "--at", at)))!["at"]);
+        }
+    }
+
     private static string[] Ops(string clash) => clash switch
     {
         "a workbook name, then the table renamed" => [AddName("workbook", "Sales"), .. TableOn("Sheet1"), Rename(Table, "SALES")],

@@ -57,8 +57,43 @@ public sealed class XmlCharacterTests : IDisposable
         Assert.Equal($"East{saved}West", (string?)cell["props"]!["value"]);
     }
 
+    // Excel reads _x, four hexadecimal digits and _ in the XML as the character they code, and the engine
+    // writes the text as it is: the cell would read A where the caller wrote _x0041_.
+    [Theory]
+    [InlineData("cell value")]
+    [InlineData("written values")]
+    [InlineData("page header")]
+    [InlineData("comment note")]
+    public void Text_holding_an_escape_Excel_reads_as_another_character_is_FEATURE_UNSUPPORTED_naming_it(string place)
+    {
+        JsonObject error = Cli.CreateFails("FEATURE_UNSUPPORTED", book, Op(place, "Q_x0041_3"));
+
+        Assert.Contains("_x0041_", (string?)error["message"]);
+    }
+
+    [Theory]
+    [InlineData("Q_x41_3")]
+    [InlineData("Qx00413")]
+    [InlineData("Q_x0041")]
+    [InlineData("Q_xGHIJ_3")]
+    public void Text_like_an_escape_but_not_one_is_written_unchanged(string text)
+    {
+        Cli.Create(book, Op("cell value", text));
+
+        JsonNode cell = Assert.Single(Cli.Objects(Cli.Success("cells", "read", book, "--at", "sheet/Sheet1/cell/A1")))!;
+        Assert.Equal(text, (string?)cell["props"]!["value"]);
+    }
+
     private static string Op(string place, string text) => (place switch
     {
+        "page header" => new JsonObject { ["set"] = "sheet/Sheet1/pageSetup", ["props"] = new JsonObject { ["centerHeader"] = text } },
+        "comment note" => new JsonObject
+        {
+            ["add"] = "comment",
+            ["in"] = "sheet/Sheet1",
+            ["args"] = new JsonObject { ["cell"] = "C3" },
+            ["props"] = new JsonObject { ["note"] = text },
+        },
         "cell value" => new JsonObject { ["set"] = "sheet/Sheet1/cell/A1", ["props"] = new JsonObject { ["value"] = text } },
         "written values" => new JsonObject
         {

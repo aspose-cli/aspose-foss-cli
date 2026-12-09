@@ -10,7 +10,10 @@ public class JsonFileEncodingTests
 {
     private const string Spec = """{"text":"中文 – é 𠮷"}""";
 
-    public static TheoryData<string> Encodings => ["UTF-8", "UTF-8 with a BOM", "UTF-16 little endian with a BOM", "UTF-16 big endian with a BOM"];
+    private static readonly Encoding Utf32BigEndian = new UTF32Encoding(bigEndian: true, byteOrderMark: true);
+
+    public static TheoryData<string> Encodings =>
+        ["UTF-8", "UTF-8 with a BOM", "UTF-16 little endian with a BOM", "UTF-16 big endian with a BOM", "UTF-32 little endian with a BOM", "UTF-32 big endian with a BOM"];
 
     [Theory]
     [MemberData(nameof(Encodings))]
@@ -22,6 +25,8 @@ public class JsonFileEncodingTests
             "UTF-8" => Encoding.UTF8.GetBytes(Spec),
             "UTF-8 with a BOM" => [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(Spec)],
             "UTF-16 little endian with a BOM" => [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(Spec)],
+            "UTF-32 little endian with a BOM" => [.. Encoding.UTF32.GetPreamble(), .. Encoding.UTF32.GetBytes(Spec)],
+            "UTF-32 big endian with a BOM" => [.. Utf32BigEndian.GetPreamble(), .. Utf32BigEndian.GetBytes(Spec)],
             _ => [.. Encoding.BigEndianUnicode.GetPreamble(), .. Encoding.BigEndianUnicode.GetBytes(Spec)],
         };
 
