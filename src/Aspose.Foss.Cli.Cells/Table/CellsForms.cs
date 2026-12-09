@@ -146,9 +146,12 @@ internal static partial class CellsForms
     [GeneratedRegex(@"^(?!')[^\[\]:*?/\\]{1,31}(?<!')\z", RegexOptions.CultureInvariant)]
     private static partial Regex SheetNameRegex();
 
-    // What Excel reads as a cell reference, such as A1, XFD1048576, R1C1, RC or R, or as a logical value.
-    [GeneratedRegex(@"^(?:[A-Za-z]{1,3}[0-9]+|[RrCc][0-9]*(?:[RrCc][0-9]*)?|(?i:true|false))\z", RegexOptions.CultureInvariant)]
+    // What Excel reads as a reference in R1C1 style, such as R1C1, RC, R or C5, or as a logical value.
+    [GeneratedRegex(@"^(?:[Rr][0-9]*(?:[Cc][0-9]*)?|[Cc][0-9]*|(?i:true|false))\z", RegexOptions.CultureInvariant)]
     private static partial Regex ReferenceLikeRegex();
+
+    [GeneratedRegex(@"^([A-Za-z]{1,3})([0-9]+)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex LettersThenDigitsRegex();
 
     // XML has no control character but tab, line feed and carriage return, nor U+FFFE and U+FFFF.
     private static readonly SearchValues<char> NotInXml = SearchValues.Create(
@@ -171,8 +174,14 @@ internal static partial class CellsForms
             && (Rune.IsLetter(runes[0]) || IsAsciiOf(runes[0], "_\\"))
             && runes.Skip(1).All(static rune => Rune.IsLetter(rune) || IsAsciiOf(rune, "0123456789_.\\?")
                 || Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark)
-            && !ReferenceLikeRegex().IsMatch(name);
+            && !ReferenceLikeRegex().IsMatch(name)
+            && !IsCell(name);
     }
+
+    // A cell of the grid in A1 style: three letters compare as their columns do, so YTD2026, right of XFD, is a name.
+    private static bool IsCell(string name) => LettersThenDigitsRegex().Match(name) is { Success: true } match
+        && (match.Groups[1].Length < 3 || string.Compare(match.Groups[1].Value, "XFD", StringComparison.OrdinalIgnoreCase) <= 0)
+        && int.TryParse(match.Groups[2].Value, CultureInfo.InvariantCulture, out int row) && row is >= 1 and <= A1.Rows;
 
     private static bool IsAsciiOf(Rune rune, string characters) => rune.IsAscii && characters.Contains((char)rune.Value);
 

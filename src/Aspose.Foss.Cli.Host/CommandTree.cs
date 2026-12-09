@@ -58,9 +58,9 @@ internal static class CommandTree
 
         IEnumerable<string> available = command.Subcommands.Select(subcommand => subcommand.Name)
             .Concat(command.Options.Where(option => option is not (HelpOption or VersionOption)).Select(option => option.Name));
-        // Where the parser stops at a group, the options that follow were written for the command it does not
-        // have; naming one of them would send the caller after other option names instead of another command.
-        if (group && parsed.UnmatchedTokens.FirstOrDefault(token => !token.StartsWith('-')) is { } unknown)
+        // Where the parser stops at a group on a word, that word is a command it does not have, and the options
+        // after it were written for that command: naming one would send the caller after other option names.
+        if (group && parsed.UnmatchedTokens.FirstOrDefault() is { } unknown && !unknown.StartsWith('-'))
         {
             return Refusals.Undeclared(ErrorCode.USAGE_ERROR, $"Unrecognized command '{unknown}'.", unknown, available);
         }

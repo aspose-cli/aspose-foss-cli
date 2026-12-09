@@ -26,7 +26,7 @@ This page holds what is special to `.pdf` files. The rules for every product are
 | `signature/Signature1` | A digital signature | read only |
 | `attachment/1` | An embedded file | read only; `extract` writes it |
 
-Actions write on pages (`stamp_text`, `stamp_image`), append another file's pages (`insert_pages`), turn fields into page content (`flatten_form`), take content off a page (`redact_area`), and `encrypt` or `decrypt`. Every position is on the page as displayed, whatever its `rotation`, in points. A rectangle is `"left bottom right top"`. The `rect` of a page is the area that `render` shows, `0 0 595 842` for A4. **Its corner is not `0 0` on every page, so count from it**: 36 points from the left edge is left + 36. Set `rotation` last in a batch, because it moves all positions.
+Actions write on pages (`stamp_text`, `stamp_image`), append another file's pages (`insert_pages`), turn fields into page content (`flatten_form`), take content off a page (`redact_area`), and `encrypt` or `decrypt`. Every position is on the page as displayed, whatever its `rotation`, in points. A rectangle is `"left bottom right top"`. The `rect` of a page is the area that `render` shows, such as `0 0 595.28 841.89` for A4: read it, and keep every box inside it. **Its corner is not `0 0` on every page, so count from it**: 36 points from the left edge is left + 36. Set `rotation` last in a batch, because it moves all positions.
 
 ## Read and search
 
@@ -123,7 +123,7 @@ aspose-foss pdf read locked.pdf --password-env PDF_PASSWORD --kind page
 
 ## Other commands
 
-Pages cannot be moved. To reorder them, split into parts and merge the parts in the new order. That loses the title, bookmarks and attachments, and makes several fields of one that is on several pages: ask the user first when the file has any. `signer.pfx` is a certificate with its key, and `PFX_PASSWORD` holds its password. The `--rect` of `sign` takes whole numbers. Make it 200 points wide or more and look at the rendered page: the text of the signature is cut off at the edge, not wrapped.
+Pages cannot be moved. To reorder them, split into parts and merge the parts in the new order. That loses the title, bookmarks and attachments, and makes several fields of one that is on several pages: ask the user first when the file has any. `signer.pfx` is a certificate with its key, and `PFX_PASSWORD` holds its password: set it yourself, as in Passwords. The `--rect` of `sign` takes whole numbers. Make it 200 points wide or more and look at the rendered page: the text of the signature is cut off at the edge, not wrapped.
 
 ```sh
 aspose-foss pdf merge report.pdf filled.pdf --out merged.pdf
@@ -142,7 +142,7 @@ aspose-foss pdf read signed.pdf --kind signature
 - **Only `sign` keeps signatures valid.** `edit`, `merge`, `split` and `convert --to pdf` write the file anew, and its signatures do not hold in the output (warning `SIGNATURES_INVALIDATED`). Ask the user before you change a signed file. Fill, redact and convert first, sign last. A signed file cannot be converted to PDF/A. A file changed after signing still shows the box of the signature on the page, though the signature no longer holds: tell the user that it must be signed again.
 - `valid` on a signature says that the signed content is unchanged. It does not say that the signer can be trusted.
 - **Text the system has no font for is lost, with exit code 0.** This happens to Chinese, Japanese or Korean text on a Linux system without such a font, and to all text in a bare container without any font: pages are drawn blank. `add_text` and a converted `.txt` store `?`: read the page's `text`. A stamp or a filled field reads back correctly but is drawn blank: `render` the page and look. If text is missing, ask the user to install a font.
-- A drop-down or list takes only Western European (Latin-1) text. For another option, such as a Chinese one, `flatten_field` the empty field and stamp the text where its `rect` was. The field is then gone: ask the user first. Fields cannot be added or deleted. For a field inside another field, use `flatten_form`, not `flatten_field`. `extract --what form-fdf` refuses a form whose values hold other than Latin-1 text: use `form-xfdf` or `form-json`.
+- A drop-down or list takes only Western European (Latin-1) text. For another option, such as a Chinese one, `flatten_field` the empty field and stamp the text where its `rect` was. The field is then gone: ask the user first. Fields cannot be added or deleted. For a field inside another field, use `flatten_form`, not `flatten_field`. `extract --what form-fdf` refuses a form whose field names or values hold other than Latin-1 text: use `form-xfdf` or `form-json`.
 - A form that lists no fields can be an XFA form: `extract --what form-json` gives its data, but it cannot be filled.
 - Links are the only annotations that can be added. Put `delete` and `redact_area` before the operations that add or change annotations of the same page: a batch that removes an annotation ahead of one it has already touched is refused.
 - New and inserted pages go to the end. `split` drops the title, bookmarks and attachments, and `merge` keeps only those of its first file. Set the title and bookmarks again; attachments cannot be added. After deleting a page, delete the bookmarks that have lost their `page`.

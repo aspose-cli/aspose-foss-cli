@@ -107,7 +107,7 @@ On failure the exit code is not 0 and stderr holds `{"error": {"code", "message"
 |---|---|---|
 | 2 | `USAGE_ERROR`, `OPTION_INVALID` | Correct the command line: pick from `available`, or read `--help` |
 | 3 | `FILE_NOT_FOUND`, `FILE_ACCESS_DENIED` | Check the path in `details.path`; the file can be open in a program |
-| 3 | `PASSWORD_REQUIRED`, `PASSWORD_INVALID` | The file needs a password, or another one: ask the user for it and set the variable yourself, see Passwords |
+| 3 | `PASSWORD_REQUIRED`, `PASSWORD_INVALID` | The file, or a certificate, needs a password, or another one: ask the user for it and set the variable yourself, see Passwords. Your product's page says which option takes it, and which command takes none |
 | 3 | `FILE_CORRUPT` | The file is damaged or of another format. For a product without `--password-env` it can also have a password: ask the user whether it has one, and if so, for a copy saved without it. Otherwise tell the user; another command will not open it either |
 | 3 | `FILE_TOO_LARGE` (over 512 MB) | Tell the user |
 | 4 | `OPS_INVALID` | Correct operation `index` as the message says |
