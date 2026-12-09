@@ -11,12 +11,13 @@ namespace Aspose.Foss.Cli.Slides.Tests;
 // moment; one that lands in order, or that changes what is already there, goes through.
 public class RunFormatTests
 {
-    // CT_TextCharacterProperties. Each fill and each underline is a choice, so a valid a:rPr holds at
-    // most one of a group and its children's places in this list strictly rise.
-    private static readonly string[] SchemaOrder =
+    // CT_TextCharacterProperties, one entry per place in its sequence. The fills, the effect containers
+    // and each underline pair are choices that fill a single place, so a valid a:rPr holds at most one
+    // of each entry and its children's places strictly rise.
+    private static readonly string[][] SchemaOrder =
     [
-        "ln", "noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill", "effectLst", "effectDag", "highlight",
-        "uLnTx", "uLn", "uFillTx", "uFill", "latin", "ea", "cs", "sym", "hlinkClick", "hlinkMouseOver", "rtl", "extLst",
+        ["ln"], ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"], ["effectLst", "effectDag"], ["highlight"],
+        ["uLnTx", "uLn"], ["uFillTx", "uFill"], ["latin"], ["ea"], ["cs"], ["sym"], ["hlinkClick"], ["hlinkMouseOver"], ["rtl"], ["extLst"],
     ];
 
     [Theory]
@@ -41,12 +42,51 @@ public class RunFormatTests
     public void Setting_the_fill_of_a_run_that_opens_with_a_latin_font_and_no_fill_is_refused(string color)
     {
         using var workspace = new Workspace();
-        string deck = StyledDeck(workspace.PathOf("deck.pptx"), solid: false);
+        string deck = StyledDeck(workspace.PathOf("deck.pptx"), "latin");
 
         JsonObject error = Slides.Refused(deck, workspace.PathOf("out.pptx"),
             Ops(StyledRun(deck), $$"""[{"fill.color": {{color}}}]"""), "FEATURE_UNSUPPORTED", 6);
 
         Assert.Equal(0, (int)error["details"]!["index"]!);
+    }
+
+    // The run opens holding exactly these a:rPr children, and the new one would land before one of them.
+    [Theory]
+    [InlineData("cs", """{"eastAsianFont": "SimSun"}""")]
+    [InlineData("sym", """{"eastAsianFont": "SimSun"}""")]
+    [InlineData("ln", """{"fill.color": "#FF0000"}""")]
+    [InlineData("ln effectLst", """{"fill.color": "#FF0000"}""")]
+    [InlineData("uLn", """{"fill.color": "#FF0000"}""")]
+    [InlineData("uFill", """{"fill.color": "#FF0000"}""")]
+    public void A_new_run_font_or_colour_that_the_file_s_run_would_push_out_of_order_is_refused(string holds, string props)
+    {
+        using var workspace = new Workspace();
+        string deck = StyledDeck(workspace.PathOf("deck.pptx"), holds);
+
+        JsonObject error = Slides.Refused(deck, workspace.PathOf("out.pptx"), Ops(StyledRun(deck), $"[{props}]"), "FEATURE_UNSUPPORTED", 6);
+
+        Assert.Equal(0, (int)error["details"]!["index"]!);
+    }
+
+    // With a text effect and no outline the engine puts the new fill before the effects, where it belongs.
+    [Theory]
+    [InlineData("effectLst latin", "\"#FF0000\"", "solidFill effectLst latin")]
+    [InlineData("effectLst latin", "null", "noFill effectLst latin")]
+    [InlineData("effectLst uLn latin", "\"#FF0000\"", "solidFill effectLst uLn latin")]
+    public void Colouring_a_run_with_a_text_effect_and_no_outline_is_saved_where_PowerPoint_keeps_it(string holds, string color, string saved)
+    {
+        using var workspace = new Workspace();
+        string deck = StyledDeck(workspace.PathOf("deck.pptx"), holds);
+        string output = workspace.PathOf("out.pptx");
+        string run = StyledRun(deck);
+        string props = $$"""[{"fill.color": {{color}}}]""";
+
+        Slides.Edit(deck, output, Ops(run, props));
+
+        AssertReadBack(output, run, props);
+        string[] children = RunChildren(output);
+        AssertSchemaOrder(children);
+        Assert.Equal(saved.Split(' '), children);
     }
 
     [Theory]
@@ -73,10 +113,9 @@ public class RunFormatTests
     public void Changing_a_run_s_existing_colour_and_latin_font_is_allowed_in_either_order(string props)
     {
         using var workspace = new Workspace();
-        string deck = StyledDeck(workspace.PathOf("deck.pptx"), solid: true);
+        string deck = StyledDeck(workspace.PathOf("deck.pptx"), "solidFill latin");
         string output = workspace.PathOf("out.pptx");
         string run = StyledRun(deck);
-        AssertSchemaOrder(RunChildren(deck));
 
         Slides.Edit(deck, output, Ops(run, props));
 
@@ -84,6 +123,35 @@ public class RunFormatTests
         string[] children = RunChildren(output);
         AssertSchemaOrder(children);
         Assert.Equal(["solidFill", "latin"], children.Intersect(["solidFill", "latin"]));
+    }
+
+    // What blocked the row was set earlier in the batch, so the same changes in the schema's order go through.
+    [Theory]
+    [InlineData("""[{"latinFont": "Arial"}, {"fill.color": "#FF0000"}]""")]
+    [InlineData("""[{"latinFont": "Arial", "fill.color": "#FF0000"}]""")]
+    public void A_refusal_caused_by_an_earlier_set_of_the_batch_names_the_order_that_works(string props)
+    {
+        using var workspace = new Workspace();
+        (string deck, string run) = TextBoxDeck(workspace);
+
+        string message = RefusalMessage(deck, workspace.PathOf("out.pptx"), Ops(run, props));
+
+        AssertNamesInOrder(message, ["fill.color", "latinFont", "eastAsianFont"]);
+    }
+
+    // What the file's run already holds stays before anything the batch sets, so no order helps. The CLI cannot tell
+    // where the blocker came from, so the one message says both: the order for what the batch added, PowerPoint for the rest.
+    [Theory]
+    [InlineData("latin")]
+    [InlineData("ln")]
+    public void A_refusal_caused_by_what_the_file_already_holds_tells_the_caller_to_make_the_change_in_PowerPoint(string holds)
+    {
+        using var workspace = new Workspace();
+        string deck = StyledDeck(workspace.PathOf("deck.pptx"), holds);
+
+        string message = RefusalMessage(deck, workspace.PathOf("out.pptx"), Ops(StyledRun(deck), """[{"fill.color": "#FF0000"}]"""));
+
+        Assert.Contains("make this change in PowerPoint", message, StringComparison.Ordinal);
     }
 
     // The engine places a shape's or a cell's fill in spPr or tcPr in order, so a font on its text does not matter.
@@ -110,7 +178,7 @@ public class RunFormatTests
     private static (string Deck, string Run) TextBoxDeck(Workspace workspace)
     {
         string empty = Deck.Make(workspace.PathOf("empty.pptx"), new SlideSpec("Only"));
-        string deck = workspace.PathOf("deck.pptx");
+        string deck = workspace.PathOf("textBox.pptx");
         JsonObject result = Slides.Edit(empty, deck, """
             {"ops": [{"add": "textBox", "in": "slide/1", "args": {"x": 40, "y": 50, "width": 300, "height": 40, "text": "Caption"}}]}
             """);
@@ -118,23 +186,71 @@ public class RunFormatTests
     }
 
     /// <summary>
-    /// A one-slide deck holding only Styled, a rectangle whose one run has the Latin font Arial and, when
-    /// <paramref name="solid"/>, a solid red fill set before it, so the engine writes the two in order.
+    /// A one-slide deck holding only Styled, a rectangle whose one run the engine gives exactly the a:rPr
+    /// children named in <paramref name="holds"/>, in that order (local names, space separated).
     /// </summary>
-    private static string StyledDeck(string path, bool solid) => Deck.Build(path, presentation =>
+    private static string StyledDeck(string path, string holds)
     {
-        IAutoShape shape = Deck.AddSlide(presentation, "Only").Shapes!.AddAutoShape(ShapeType.Rectangle, 40, 40, 300, 60);
-        shape.Name = "Styled";
-        shape.AddTextFrame("Styled");
-        IBasePortionFormat format = shape.TextFrame!.Paragraphs[0].Portions[0].PortionFormat!;
-        if (solid)
+        string[] children = holds.Split(' ');
+        Deck.Build(path, presentation =>
         {
-            format.FillFormat!.FillType = FillType.Solid;
-            format.FillFormat.SolidFillColor.Color = Color.FromArgb(255, 255, 0, 0);
-        }
+            IAutoShape shape = Deck.AddSlide(presentation, "Only").Shapes!.AddAutoShape(ShapeType.Rectangle, 40, 40, 300, 60);
+            shape.Name = "Styled";
+            shape.AddTextFrame("Styled");
+            IBasePortionFormat format = shape.TextFrame!.Paragraphs[0].Portions[0].PortionFormat!;
+            foreach (string child in children)
+            {
+                Give(format, child);
+            }
+        });
 
-        format.LatinFont = new FontData("Arial");
-    });
+        Assert.Equal(children, RunChildren(path));
+        return path;
+    }
+
+    private static void Give(IBasePortionFormat format, string child)
+    {
+        switch (child)
+        {
+            case "ln":
+                format.LineFormat!.FillFormat.FillType = FillType.Solid;
+                format.LineFormat.FillFormat.SolidFillColor.Color = Color.FromArgb(255, 0, 0, 255);
+                format.LineFormat.Width = 1;
+                break;
+            case "solidFill":
+                format.FillFormat!.FillType = FillType.Solid;
+                format.FillFormat.SolidFillColor.Color = Color.FromArgb(255, 255, 0, 0);
+                break;
+            case "effectLst":
+                format.EffectFormat!.EnableOuterShadowEffect();
+                break;
+            case "uLn":
+                format.FontUnderline = TextUnderlineType.Single;
+                format.IsHardUnderlineLine = NullableBool.True;
+                format.UnderlineLineFormat!.Width = 1;
+                break;
+            case "uFill":
+                format.FontUnderline = TextUnderlineType.Single;
+                format.IsHardUnderlineFill = NullableBool.True;
+                format.UnderlineFillFormat!.FillType = FillType.Solid;
+                format.UnderlineFillFormat.SolidFillColor.Color = Color.FromArgb(255, 0, 128, 0);
+                break;
+            case "latin":
+                format.LatinFont = new FontData("Arial");
+                break;
+            case "ea":
+                format.EastAsianFont = new FontData("SimSun");
+                break;
+            case "cs":
+                format.ComplexScriptFont = new FontData("Arial");
+                break;
+            case "sym":
+                format.SymbolFont = new FontData("Wingdings");
+                break;
+            default:
+                throw new ArgumentException($"no builder for a:rPr child {child}");
+        }
+    }
 
     private static string StyledRun(string deck) => Deck.At(deck, 0, "Styled") + "/paragraph/1/run/1";
 
@@ -144,12 +260,22 @@ public class RunFormatTests
         ["ops"] = new JsonArray([.. JsonNode.Parse(props)!.AsArray().Select(item => (JsonNode)new JsonObject { ["set"] = at, ["props"] = item!.DeepClone() })]),
     }.ToJsonString();
 
+    private static string RefusalMessage(string deck, string output, string ops) =>
+        (string)Slides.Refused(deck, output, ops, "FEATURE_UNSUPPORTED", 6)["message"]!;
+
+    private static void AssertNamesInOrder(string message, string[] names)
+    {
+        int[] places = [.. names.Select(name => message.IndexOf(name, StringComparison.Ordinal))];
+        Assert.True(places.All(place => place >= 0) && places.Zip(places.Skip(1)).All(pair => pair.First < pair.Second),
+            $"the message does not name {string.Join(", ", names)} in that order: {message}");
+    }
+
     private static void AssertReadBack(string file, string run, string props)
     {
         JsonObject read = Slides.Props(file, run);
         foreach ((string row, JsonNode? value) in JsonNode.Parse(props)!.AsArray().SelectMany(item => item!.AsObject()))
         {
-            Assert.True(JsonNode.DeepEquals(value, read[row]), $"{row} reads {read[row]?.ToJsonString() ?? "nothing"}, set {value!.ToJsonString()}");
+            Assert.True(JsonNode.DeepEquals(value, read[row]), $"{row} reads {read[row]?.ToJsonString() ?? "nothing"}, set {value?.ToJsonString() ?? "null"}");
         }
     }
 
@@ -163,8 +289,8 @@ public class RunFormatTests
 
     private static void AssertSchemaOrder(string[] children)
     {
-        int[] places = [.. children.Select(name => Array.IndexOf(SchemaOrder, name))];
+        int[] places = [.. children.Select(name => Array.FindIndex(SchemaOrder, choice => choice.Contains(name)))];
         Assert.True(places.All(place => place >= 0) && places.Zip(places.Skip(1)).All(pair => pair.First < pair.Second),
-            $"a:rPr children out of schema order: {string.Join(", ", children)}");
+            $"a:rPr children out of schema order or two of one choice: {string.Join(", ", children)}");
     }
 }

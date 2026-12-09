@@ -29,14 +29,14 @@ internal sealed record TextRun(TextParagraph Paragraph, int Index)
 /// <summary>The text of shapes, table cells and notes: paragraphs and their runs.</summary>
 internal static class TextKinds
 {
-    // The engine writes a Latin font, an East Asian font or a fill new to a run at the end of its a:rPr (a fill before an
-    // a:ln, which comes first), not at the place the DrawingML schema gives it. PowerPoint then drops the element out of
+    // The engine writes a Latin font, an East Asian font or a fill new to a run at the end of its a:rPr, a fill before an
+    // a:ln or the text's effects, not at the place the DrawingML schema gives it. PowerPoint then drops the element out of
     // order, the new one or the outline, while the engine reads the new one back as set; so a change is refused where that
     // would happen. One that replaces an element of its own kind keeps that element's place. The engine does not show a
-    // hyperlink, a highlight or an underline that follows the text, so those are not checked (and the highlight's getter
-    // would write one).
-    private const string WhatWorks = "what works: on a run that has no font yet, set fill.color, then latinFont, then eastAsianFont, in one op, " +
-        "and a run that already has a font takes a new colour only when its fill is already solid";
+    // hyperlink, a highlight, an underline that follows the text, right-to-left text or an extension list, so those are not
+    // checked (and the highlight's getter would write one).
+    private const string WhatWorks = "if an earlier row or op of this batch gave the run what stands in the way, set fill.color, then latinFont, " +
+        "then eastAsianFont instead; if the run had it when the file was opened, no order helps: ask the user to make this change in PowerPoint";
 
     public static ObjectKind<TextParagraph> Paragraph()
     {
@@ -134,13 +134,16 @@ internal static class TextKinds
     private static void RefuseMisplacedFill(IBasePortionFormat format, System.Drawing.Color color)
     {
         FillType to = color.IsEmpty ? FillType.NoFill : FillType.Solid;
-        if (format.FillFormat!.FillType != to
-            && ((format.LatinFont ?? format.EastAsianFont ?? format.ComplexScriptFont ?? format.SymbolFont) is not null
-                || !format.LineFormat!.IsFormatNotDefined
-                || format.IsHardUnderlineLine == NullableBool.True
-                || format.IsHardUnderlineFill == NullableBool.True))
+        // Before the text's effects the new fill stands where it belongs; before an outline, or at the end after a font or
+        // an underline of its own, it does not.
+        bool misplaced = !format.LineFormat!.IsFormatNotDefined
+            || (format.EffectFormat!.IsNoEffects
+                && ((format.LatinFont ?? format.EastAsianFont ?? format.ComplexScriptFont ?? format.SymbolFont) is not null
+                    || format.IsHardUnderlineLine == NullableBool.True
+                    || format.IsHardUnderlineFill == NullableBool.True));
+        if (format.FillFormat!.FillType != to && misplaced)
         {
-            throw Misplaced($"the run has a font, a text outline or an underline line or fill of its own, and its fill.fillType is not {to} yet, so the engine would write the new fill out of order among them");
+            throw Misplaced($"the run has a text outline, or a font or an underline line or fill of its own and no text effects, and its fill.fillType is not {to} yet, so the engine would write the new fill out of order among them");
         }
     }
 
