@@ -27,14 +27,14 @@ internal static class PdfDocuments
         _ => null,
     };
 
-    private static ILease<Document> Open(OpenRequest request)
+    private static Lease<Document> Open(OpenRequest request)
     {
         Document document = Load(request.Path, request.Password);
         CountSignatures(document, document);
-        return new Lease(document, document.IsEncrypted);
+        return new Lease<Document>(document, document.IsEncrypted);
     }
 
-    private static ILease<Document> Create(Format format) => new Lease(new Document(), encrypted: false);
+    private static Lease<Document> Create(Format format) => new(new Document());
 
     // The password is the document's own: a plain save keeps the encryption it was opened with, and encrypt and decrypt change it.
     private static void Save(Document document, SaveRequest request)
@@ -58,17 +58,5 @@ internal static class PdfDocuments
         {
             warn(new Warning("SIGNATURES_INVALIDATED", $"The input held {signed} signature(s). The engine writes the whole file anew, so they do not verify in the output."));
         }
-    }
-
-    /// <summary>Every document the engine opens is a PDF; anything else it refuses to open.</summary>
-    private sealed class Lease(Document document, bool encrypted) : ILease<Document>
-    {
-        public Document Document { get; } = document;
-
-        public Format Format => PdfFormats.Pdf;
-
-        public bool Encrypted { get; } = encrypted;
-
-        public void Dispose() => Document.Dispose();
     }
 }

@@ -4,23 +4,10 @@ namespace Aspose.Foss.Cli.Core.Tests.Toy;
 
 public sealed class ToyPasswordException(string message) : Exception(message);
 
-public sealed class ToyLease(ToyDoc document, Format format, bool encrypted) : ILease<ToyDoc>
-{
-    public ToyDoc Document { get; } = document;
-
-    public Format Format { get; } = format;
-
-    public bool Encrypted { get; } = encrypted;
-
-    public bool Disposed { get; private set; }
-
-    public void Dispose() => Disposed = true;
-}
-
 // The toy engine's open, create and save, recording what the commands asked of it.
 public sealed class ToyEngine
 {
-    public List<ToyLease> Leases { get; } = [];
+    public List<ToyDoc> Leases { get; } = [];
 
     public List<OpenRequest> Opens { get; } = [];
 
@@ -31,22 +18,22 @@ public sealed class ToyEngine
     public DocumentAccess<ToyDoc> Access(bool passwords = true, Func<DocumentTable<ToyDoc>>? table = null) =>
         new(table ?? ToyTable.Build, [ToyFormats.Toy, ToyFormats.ToyX], passwords, Open, Create, Save);
 
-    private ToyLease Open(OpenRequest request)
+    private Lease<ToyDoc> Open(OpenRequest request)
     {
         Opens.Add(request);
-        (ToyDoc doc, string format, string? password) = ToyFile.Read(request.Path);
+        (ToyDoc doc, _, string? password) = ToyFile.Read(request.Path);
         if (password is not null && request.Password?.Reveal() != password)
         {
             throw new ToyPasswordException("The password is missing or wrong.");
         }
 
-        return Lease(new ToyLease(doc, format == ToyFormats.ToyX.Id ? ToyFormats.ToyX : ToyFormats.Toy, password is not null));
+        return Lease(new Lease<ToyDoc>(doc, password is not null));
     }
 
-    private ToyLease Create(Format format)
+    private Lease<ToyDoc> Create(Format format)
     {
         Creates.Add(format);
-        return Lease(new ToyLease(new ToyDoc(), format, false));
+        return Lease(new Lease<ToyDoc>(new ToyDoc()));
     }
 
     private void Save(ToyDoc doc, SaveRequest request)
@@ -55,9 +42,9 @@ public sealed class ToyEngine
         ToyFile.Write(request.Path, doc, request.Format, request.Password?.Reveal());
     }
 
-    private ToyLease Lease(ToyLease lease)
+    private Lease<ToyDoc> Lease(Lease<ToyDoc> lease)
     {
-        Leases.Add(lease);
+        Leases.Add(lease.Document);
         return lease;
     }
 }

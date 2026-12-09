@@ -19,11 +19,4 @@ internal static class SlidesFormats
         "potx" => SaveFormat.Potx,
         _ => SaveFormat.Pptx,
     };
-
-    /// <summary>The engine reads all three as one format, so only the extension tells them apart.</summary>
-    public static Format OfPath(string path)
-    {
-        string extension = Path.GetExtension(path);
-        return All.First(format => format.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase));
-    }
 }

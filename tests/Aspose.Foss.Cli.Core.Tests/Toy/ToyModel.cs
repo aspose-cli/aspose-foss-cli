@@ -6,8 +6,12 @@ using System.Text.RegularExpressions;
 namespace Aspose.Foss.Cli.Core.Tests.Toy;
 
 // A small engine object model: every shape of address and row the table language names.
-public sealed class ToyDoc
+public sealed class ToyDoc : IDisposable
 {
+    public bool Disposed { get; private set; }
+
+    public void Dispose() => Disposed = true;
+
     public string Title { get; set; } = "";
 
     public int Version { get; set; } = 1;

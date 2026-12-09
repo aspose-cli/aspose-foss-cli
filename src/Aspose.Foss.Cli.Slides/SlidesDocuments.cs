@@ -39,21 +39,10 @@ internal static class SlidesDocuments
         throw new CliError(ErrorCode.FILE_CORRUPT, $"'{Path.GetFileName(path)}' holds no presentation: the engine finds no master slide in it.");
     }
 
-    private static Lease Open(OpenRequest request) => new(Load(request.Path), SlidesFormats.OfPath(request.Path));
+    private static Lease<Presentation> Open(OpenRequest request) => new(Load(request.Path));
 
-    private static Lease Create(Format format) => new(new Presentation(), format);
+    private static Lease<Presentation> Create(Format format) => new(new Presentation());
 
     private static void Save(Presentation presentation, SaveRequest request) =>
         presentation.Save(request.Path, SlidesFormats.SaveFormatOf(request.Format));
-
-    private sealed class Lease(Presentation presentation, Format format) : ILease<Presentation>
-    {
-        public Presentation Document { get; } = presentation;
-
-        public Format Format { get; } = format;
-
-        public bool Encrypted => false;
-
-        public void Dispose() => Document.Dispose();
-    }
 }

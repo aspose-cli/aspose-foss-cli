@@ -18,8 +18,8 @@ internal static class CellsConvert
     private static ConvertResult Convert(Call call)
     {
         Format target = call.Args.Get<Format>("to");
-        using ILease<Workbook> lease = CellsDocuments.Open(new OpenRequest(call.Args.Get<string>("file"), null, call.Warn));
-        lease.Document.Save(Path.Combine(call.Stage!, call.FileName!), SaveFormat.Pdf);
+        using Lease<Workbook> lease = CellsDocuments.Open(new OpenRequest(call.Args.Get<string>("file"), null, call.Warn));
+        lease.Document.Save(call.OutputFile, SaveFormat.Pdf);
         return new ConvertResult(target.Id);
     }
 }

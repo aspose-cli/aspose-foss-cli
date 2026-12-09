@@ -231,26 +231,6 @@ public sealed class TableCommandTests : IDisposable
         Assert.Empty(Staged());
     }
 
-    [Theory]
-    [InlineData("read")]
-    [InlineData("search")]
-    [InlineData("edit")]
-    public void An_input_whose_recognized_format_differs_from_its_extension_is_refused(string command)
-    {
-        ToyFile.Write(Input, ToyTable.Sample(), ToyFormats.ToyX);
-        Dictionary<string, object?> values = command switch
-        {
-            "read" => new() { ["file"] = Input, ["limit"] = 50 },
-            "search" => new() { ["file"] = Input, ["pattern"] = "d", ["regex"] = false, ["match-case"] = false, ["limit"] = 50 },
-            _ => new() { ["file"] = Input, ["ops"] = Json.Parse("""{"ops": [{"set": "page/1", "props": {"width": 1}}]}""") },
-        };
-
-        CliError error = Assert.Throws<CliError>(() => Run(All(engine.Access()).Single(c => c.Name == command), values, command == "edit" ? "out.toy" : null));
-
-        Assert.Equal(ErrorCode.FORMAT_UNSUPPORTED, error.Code);
-        Assert.Empty(Staged());
-    }
-
     [Fact]
     public void Read_refuses_a_kind_the_table_does_not_have_with_what_is_available()
     {
@@ -366,18 +346,6 @@ public sealed class TableCommandTests : IDisposable
         Assert.Equal(ErrorCode.ENGINE_ERROR, error.Code);
         Assert.Equal(1, error.Details!["index"]!.GetValue<int>());
         Assert.Equal($"page/3/shape/{ToyFile.Volatile}", error.Details["at"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public void A_second_document_whose_recognized_format_differs_from_its_extension_is_refused()
-    {
-        string source = Path.Combine(dir, "other.toy");
-        ToyFile.Write(source, new ToyDoc { Pages = [new Page { Width = 9 }] }, ToyFormats.ToyX);
-
-        CliError error = EditRefused($$"""{"ops": [{"do": "append", "args": {"source": "{{Json.PathIn(source)}}"} }]}""");
-
-        Assert.Equal(ErrorCode.FORMAT_UNSUPPORTED, error.Code);
-        Assert.Empty(engine.Saves);
     }
 
     [Theory]
