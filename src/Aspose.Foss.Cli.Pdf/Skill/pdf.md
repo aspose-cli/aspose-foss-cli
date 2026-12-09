@@ -26,7 +26,7 @@ This page holds what is special to `.pdf` files. The rules for every product are
 | `signature/Signature1` | A digital signature | read only |
 | `attachment/1` | An embedded file | read only; `extract` writes it |
 
-Actions write on pages (`stamp_text`, `stamp_image`), append another file's pages (`insert_pages`), turn fields into page content (`flatten_form`), remove content (`redact_area`), and `encrypt` or `decrypt`. Every position is on the page as displayed, whatever its `rotation`, in points. A rectangle is `"left bottom right top"`. The `rect` of a page is the area that `render` shows, `0 0 595 842` for A4. **Its corner is not `0 0` on every page, so count from it**: 36 points from the left edge is left + 36. Set `rotation` last in a batch, because it moves all positions.
+Actions write on pages (`stamp_text`, `stamp_image`), append another file's pages (`insert_pages`), turn fields into page content (`flatten_form`), take content off a page (`redact_area`), and `encrypt` or `decrypt`. Every position is on the page as displayed, whatever its `rotation`, in points. A rectangle is `"left bottom right top"`. The `rect` of a page is the area that `render` shows, `0 0 595 842` for A4. **Its corner is not `0 0` on every page, so count from it**: 36 points from the left edge is left + 36. Set `rotation` last in a batch, because it moves all positions.
 
 ## Read and search
 
