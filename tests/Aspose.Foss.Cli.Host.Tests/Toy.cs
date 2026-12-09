@@ -70,10 +70,10 @@ public static class Toy
             [new("then", "What happens next, when anything does: it fails, or a rival invocation creates the target.", ParameterKind.Choice) { Choices = ["fail", "rival"] }],
             OutputKind.File, Hold),
         new CommandSpec<Done>("fail-op", "Writes into its stage, then fails at operation 2 of a batch.",
-            [new("cause", "What the engine threw: plain, or corrupt (which the product names).", ParameterKind.Choice) { Required = true, Choices = ["plain", "corrupt"] }],
+            [new("cause", "What the engine threw: plain, wrapped, or corrupt (which the product names).", ParameterKind.Choice) { Required = true, Choices = ["plain", "wrapped", "corrupt"] }],
             OutputKind.File, FailOperation),
         new CommandSpec<Done>("raise", "Throws what it is told to.",
-            [new("as", "An error code, or corrupt, plain or chinese.", ParameterKind.Choice) { Required = true, Choices = [.. Enum.GetNames<ErrorCode>(), "corrupt", "plain", "chinese"] }],
+            [new("as", "An error code, or corrupt, plain, wrapped or chinese.", ParameterKind.Choice) { Required = true, Choices = [.. Enum.GetNames<ErrorCode>(), "corrupt", "plain", "wrapped", "chinese"] }],
             OutputKind.None, Raise),
         new CommandSpec<Done>("warn", "Warns twice.", [], OutputKind.None, Warn),
         new CommandSpec<Admitted>("admit", "Reads a file and a secret through the inputs of an operation document.",
@@ -253,11 +253,20 @@ public static class Toy
     private static Done FailOperation(Call call)
     {
         File.WriteAllText(Path.Combine(call.Stage!, call.FileName!), "partial");
-        Exception cause = call.Args.Get<string>("cause") == "corrupt" ? new ToyCorruptException() : new InvalidOperationException("A plain failure.");
+        Exception cause = call.Args.Get<string>("cause") switch
+        {
+            "corrupt" => new ToyCorruptException(),
+            "wrapped" => Wrapped(),
+            _ => new InvalidOperationException("A plain failure."),
+        };
         throw new OperationFailure(OperationIndex, cause);
     }
 
     public const int OperationIndex = 2;
+
+    // Two levels deep, as a missing system library arrives: the exception in the middle does not name it either.
+    private static InvalidOperationException Wrapped() =>
+        new("Failed to save.", new TypeInitializationException("Toy.Fonts", new DllNotFoundException("The library libtoy is missing.")));
 
     private static Done Raise(Call call)
     {
@@ -270,6 +279,11 @@ public static class Toy
         if (what == "plain")
         {
             throw new InvalidOperationException("A plain failure.");
+        }
+
+        if (what == "wrapped")
+        {
+            throw Wrapped();
         }
 
         if (what == "chinese")

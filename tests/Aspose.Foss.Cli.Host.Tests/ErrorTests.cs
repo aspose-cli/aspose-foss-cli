@@ -56,7 +56,23 @@ public class ErrorTests
 
         Assert.Equal("System.InvalidOperationException", (string?)error["details"]!["type"]);
         Assert.Equal("A plain failure.", (string?)error["details"]!["message"]);
+        Assert.False(error["details"]!.AsObject().ContainsKey("cause"));
         Assert.False(error["details"]!.AsObject().ContainsKey("index"));
+    }
+
+    [Theory]
+    [InlineData(null, "raise", "--as", "wrapped")]
+    [InlineData(Toy.OperationIndex, "fail-op", "--cause", "wrapped", "--out", "out.txt")]
+    public void An_ENGINE_ERROR_whose_exception_wraps_others_gives_the_innermost_message_as_its_cause(int? index, params string[] command)
+    {
+        using var workspace = new Workspace();
+
+        JsonObject error = Expect.Failure(Toy.RunIn(workspace.Root, ["toy", .. command]), "ENGINE_ERROR", 6);
+
+        Assert.Equal("System.InvalidOperationException", (string?)error["details"]!["type"]);
+        Assert.Equal("Failed to save.", (string?)error["details"]!["message"]);
+        Assert.Equal(index, (int?)error["details"]!["index"]);
+        Assert.Equal("The library libtoy is missing.", (string?)error["details"]!["cause"]);
     }
 
     [Fact]
@@ -77,6 +93,7 @@ public class ErrorTests
 
         Assert.Equal("System.InvalidOperationException", (string?)error["details"]!["type"]);
         Assert.Equal("A plain failure.", (string?)error["details"]!["message"]);
+        Assert.False(error["details"]!.AsObject().ContainsKey("cause"));
         Assert.Equal(Toy.OperationIndex, (int)error["details"]!["index"]!);
         Assert.StartsWith($"ops[{Toy.OperationIndex}]: ", (string?)error["message"], StringComparison.Ordinal);
         Assert.Equal("old", File.ReadAllText(target));
