@@ -171,7 +171,9 @@ public class ExtractTests
 
         Expect.Success(Cli.Run("pdf", "extract", input, "--what", what, "--out-dir", target));
 
-        Assert.Contains("picks", File.ReadAllText(Path.Combine(target, file)));
+        string exported = File.ReadAllText(Path.Combine(target, file));
+        Assert.Contains("picks", exported);
+        Assert.DoesNotContain("Please select", exported);
     }
 
     [Fact]
