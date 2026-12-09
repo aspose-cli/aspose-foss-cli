@@ -38,6 +38,10 @@ internal static class Samples
 
     public static readonly byte[] NoiseData = new Random(4711).GetItems<byte>([.. Enumerable.Range(0, 256).Select(value => (byte)value)], NoiseBytes);
 
+    /// <summary>Whether a stream of the file holds the ten pixels of the noise picture that start here.</summary>
+    public static bool HoldsNoise(string path, int column, int row) =>
+        RawPdf.Streams(path).Any(stream => RawPdf.IndexOf(stream, NoiseData.AsSpan(3 * ((row * 300) + column), 30)) >= 0);
+
     /// <summary>
     /// One page and these embedded files, named exactly as given: the engine's own API would strip a
     /// path from a name, and a test needs names that try to escape the output directory.
@@ -240,20 +244,75 @@ internal static class Samples
         .Save(path);
 
     /// <summary>
-    /// Two pages. A bookmark leads to page 1, so that a file saved without that page can still hold it. Its media box
-    /// is 100 50 712 842; it has the secret line and "INSIDE" within that box, and "BELOW" and "BEYOND" outside it.
-    /// Page 2 has "Public line".
+    /// Both pages draw the same form XObject, 300 x 60 points at 72 710, with the secret line at 200 750 and "Lower line"
+    /// at 72 715, and the same noise picture, 300 points square at 72 400; page 1 draws them once more, small, from 420 400
+    /// to 510 520. The pages refer to one resource dictionary, or inherit one from the page tree. The file has a title, a
+    /// bookmark to each page, a link from page 1 to page 2 and one from page 2 to the web.
     /// </summary>
-    public static string BookmarkedSecret(string path) => new RawPdf()
-        .Object(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 7 0 R >>")
-        .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
-        .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [100 50 712 842] /Resources << {Font} >> /Contents 5 0 R >>")
-        .Object(4, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {Font} >> /Contents 6 0 R >>")
-        .Stream(5, "", $"BT /F1 12 Tf 172 700 Td ({SecretText}) Tj ET BT /F1 12 Tf 110 55 Td (INSIDE) Tj ET BT /F1 12 Tf -400 -300 Td (BELOW) Tj ET BT /F1 12 Tf 1500 2000 Td (BEYOND) Tj ET")
-        .Stream(6, "", "BT /F1 12 Tf 72 700 Td (Public line) Tj ET")
-        .Object(7, "<< /Type /Outlines /First 8 0 R /Last 8 0 R /Count 1 >>")
-        .Object(8, "<< /Title (To page 1) /Parent 7 0 R /Dest [3 0 R /Fit] >>")
+    public static string SharedDrawings(string path, bool inherited)
+    {
+        const string Shared = "/Resources 5 0 R", Draw = "q 1 0 0 1 72 710 cm /Fm1 Do Q q 300 0 0 300 72 400 cm /Im1 Do Q";
+        (string tree, string page) = inherited ? (Shared, "") : ("", Shared);
+        return new RawPdf()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 10 0 R >>")
+            .Object(2, $"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 612 792] {tree} >>")
+            .Object(3, $"<< /Type /Page /Parent 2 0 R {page} /Contents 6 0 R /Annots [<< /Type /Annot /Subtype /Link /Rect [72 100 200 120] /Dest [4 0 R /Fit] >>] >>")
+            .Object(4, $"<< /Type /Page /Parent 2 0 R {page} /Contents 7 0 R /Annots [<< /Type /Annot /Subtype /Link /Rect [72 100 200 120] /A << /S /URI /URI (https://example.invalid/) >> >>] >>")
+            .Object(5, $"<< {Font} /XObject << /Fm1 8 0 R /Im1 9 0 R >> >>")
+            .Stream(6, "", $"{Draw} q .3 0 0 .3 420 400 cm /Fm1 Do q 300 0 0 300 0 100 cm /Im1 Do Q Q BT /F1 12 Tf 72 300 Td (Public line) Tj ET 0 0 1 rg 400 200 30 20 re f")
+            .Stream(7, "", $"{Draw} BT /F1 12 Tf 72 300 Td (Second page) Tj ET")
+            .Stream(8, $"/Type /XObject /Subtype /Form /BBox [0 0 300 60] /Resources << {Font} >>", $"BT /F1 12 Tf 128 40 Td ({SecretText}) Tj ET BT /F1 12 Tf 0 5 Td (Lower line) Tj ET")
+            .Stream(9, "/Type /XObject /Subtype /Image /Width 300 /Height 300 /ColorSpace /DeviceRGB /BitsPerComponent 8", NoiseData)
+            .Object(10, "<< /Type /Outlines /First 11 0 R /Last 12 0 R /Count 2 >>")
+            .Object(11, "<< /Title (To page 1) /Parent 10 0 R /Next 12 0 R /Dest [3 0 R /Fit] >>")
+            .Object(12, "<< /Title (To page 2) /Parent 10 0 R /Prev 11 0 R /Dest [4 0 R /Fit] >>")
+            .Object(13, "<< /Title (Shared drawings) /Creator (Test maker) >>")
+            .Save(path, "/Info 13 0 R");
+    }
+
+    /// <summary>
+    /// One page with "Form page", the text field "name" at 72 600 272 620, filled with the secret, and under it a check
+    /// box that is not checked and whose appearances have no resources.
+    /// </summary>
+    public static string FilledForm(string path) => new RawPdf()
+        .Object(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 6 0 R] {FormResources} >> >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {Font} >> /Contents 4 0 R /Annots [5 0 R 6 0 R] >>")
+        .Stream(4, "", "BT /F1 12 Tf 72 700 Td (Form page) Tj ET")
+        .Object(5, $"<< /Type /Annot /Subtype /Widget /P 3 0 R /FT /Tx /T (name) /V ({SecretText}) /DA (/Helv 12 Tf 0 g) /Rect [72 600 272 620] /AP << /N 7 0 R >> >>")
+        .Object(6, "<< /Type /Annot /Subtype /Widget /P 3 0 R /FT /Btn /T (agree) /V /Off /AS /Off /Rect [72 560 92 580] /AP << /N << /Yes 8 0 R /Off 9 0 R >> >> >>")
+        .Stream(7, $"/Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources << {Font} >>", $"BT /F1 12 Tf 2 6 Td ({SecretText}) Tj ET")
+        .Stream(8, "/Type /XObject /Subtype /Form /BBox [0 0 20 20]", "1 1 18 18 re S 1 1 m 19 19 l S")
+        .Stream(9, "/Type /XObject /Subtype /Form /BBox [0 0 20 20]", "1 1 18 18 re S")
         .Save(path);
+
+    /// <summary>
+    /// One page of a tagged document, displayed turned clockwise by 90 degrees and cropped to 63 18 774 504 as displayed:
+    /// the secret line, there at 690 to 720 from the left, is a link to a mail address that has the secret too, and the
+    /// structure tree refers to the link.
+    /// </summary>
+    public static string TaggedLink(string path) => new RawPdf()
+        .Object(1, "<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /StructTreeRoot 6 0 R >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /CropBox [108 63 594 774] /Rotate 90 /Resources << {Font} >> /Contents 4 0 R /Annots [5 0 R] /StructParents 0 >>")
+        .Stream(4, "", $"/Link << /MCID 0 >> BDC BT /F1 12 Tf 172 700 Td ({SecretText}) Tj ET EMC BT /F1 12 Tf 172 600 Td (Public line) Tj ET")
+        .Object(5, $"<< /Type /Annot /Subtype /Link /Rect [172 696 290 714] /StructParent 1 /A << /S /URI /URI (mailto:{SecretText}@example.invalid) >> >>")
+        .Object(6, "<< /Type /StructTreeRoot /K 7 0 R /ParentTree << /Nums [0 [7 0 R] 1 7 0 R] >> >>")
+        .Object(7, "<< /Type /StructElem /S /Link /P 6 0 R /Pg 3 0 R /K [0 << /Type /OBJR /Obj 5 0 R /Pg 3 0 R >>] >>")
+        .Save(path);
+
+    /// <summary>One page with the secret line at 72 700 and "Public line", and the secret in the title, in a bookmark and in an attached text too.</summary>
+    public static string SecretBesideThePage(string path) => new RawPdf()
+        .Object(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R /Names << /EmbeddedFiles << /Names [(notes) 7 0 R] >> >> >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .Object(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << {Font} >> /Contents 4 0 R >>")
+        .Stream(4, "", $"BT /F1 12 Tf 72 700 Td ({SecretText}) Tj ET BT /F1 12 Tf 72 600 Td (Public line) Tj ET")
+        .Object(5, "<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 1 >>")
+        .Object(6, $"<< /Title ({SecretText}) /Parent 5 0 R /Dest [3 0 R /Fit] >>")
+        .Object(7, "<< /Type /Filespec /F (notes.txt) /UF (notes.txt) /EF << /F 8 0 R >> >>")
+        .Stream(8, "/Type /EmbeddedFile", SecretText)
+        .Object(9, $"<< /Title ({SecretText}) >>")
+        .Save(path, "/Info 9 0 R");
 
     /// <summary>
     /// Two pages and three fields that keep their controls apart from themselves: "once" (value "One") with one

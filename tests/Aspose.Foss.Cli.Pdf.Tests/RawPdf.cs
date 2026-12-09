@@ -25,7 +25,9 @@ internal sealed class RawPdf
         return this;
     }
 
-    public string Save(string path)
+    /// <param name="path">The file to write.</param>
+    /// <param name="trailer">Entries of the trailer besides the catalog and the size.</param>
+    public string Save(string path, string trailer = "")
     {
         using var file = new MemoryStream();
         Write(file, "%PDF-1.7\n%âãÏÓ\n");
@@ -46,7 +48,7 @@ internal sealed class RawPdf
             Write(file, objects.ContainsKey(number) ? $"{offsets[number]:D10} 00000 n \n" : "0000000000 65535 f \n");
         }
 
-        Write(file, $"trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        Write(file, $"trailer\n<< /Size {size} /Root 1 0 R {trailer} >>\nstartxref\n{xref}\n%%EOF\n");
         File.WriteAllBytes(path, file.ToArray());
         return path;
     }
@@ -80,12 +82,15 @@ internal sealed class RawPdf
         }
     }
 
-    /// <summary>Whether any stream of the file, stored or inflated, holds the text, as written or as hexadecimal codes.</summary>
+    /// <summary>
+    /// Whether the file holds the text, as written or as hexadecimal codes, one or two bytes a letter: in any object,
+    /// whether anything refers to it or not, and in any stream, stored or inflated.
+    /// </summary>
     public static bool Holds(string path, string text)
     {
-        byte[] plain = Encoding.ASCII.GetBytes(text);
-        byte[][] hex = [Encoding.ASCII.GetBytes(Convert.ToHexString(plain)), Encoding.ASCII.GetBytes(Convert.ToHexString(plain).ToLowerInvariant())];
-        return Streams(path).Any(stream => IndexOf(stream, plain) >= 0 || hex.Any(code => IndexOf(stream, code) >= 0));
+        byte[][] plain = [Encoding.ASCII.GetBytes(text), Encoding.BigEndianUnicode.GetBytes(text)];
+        byte[][] codes = [.. plain, .. plain.Select(bytes => Encoding.ASCII.GetBytes(Convert.ToHexString(bytes))), .. plain.Select(bytes => Encoding.ASCII.GetBytes(Convert.ToHexStringLower(bytes)))];
+        return Streams(path).Prepend(File.ReadAllBytes(path)).Any(place => codes.Any(code => IndexOf(place, code) >= 0));
     }
 
     public static int IndexOf(byte[] haystack, ReadOnlySpan<byte> needle, int from = 0)

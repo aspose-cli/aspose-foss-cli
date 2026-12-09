@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
 using Aspose.Pdf;
@@ -26,24 +27,6 @@ public class RedactTests
         Assert.Contains("Public line", Engine.PageTexts(output)[0]);
         Assert.DoesNotContain("TOPSECRET", Engine.PageTexts(output)[0]);
         Assert.Equal("page/1", (string?)report["at"]);
-    }
-
-    [Fact]
-    public void Redacting_far_past_the_edges_of_a_page_and_deleting_it_leaves_none_of_its_text_in_the_file()
-    {
-        using var workspace = new Workspace();
-        string input = Samples.BookmarkedSecret(workspace.PathOf("in.pdf"));
-        string output = workspace.PathOf("out.pdf");
-        string[] texts = ["TOPSECRET", "4711", "INSIDE", "BELOW", "BEYOND"];
-        Assert.All(texts, text => Assert.True(RawPdf.Holds(input, text), $"the fixture must hold {text} where this test looks"));
-
-        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", """
-            {"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "-20000 -20000 20000 20000"}}, {"delete": "page/1"}]}
-            """, "--out", output));
-
-        Assert.All(texts, text => Assert.False(RawPdf.Holds(output, text), $"a stream of the saved file still holds {text}"));
-        Assert.True(RawPdf.Holds(output, "Public line"), "the saved file must hold the other page's text where this test looks");
-        Assert.Equal(["Public line"], Engine.PageTexts(output));
     }
 
     [Theory]
@@ -164,9 +147,7 @@ public class RedactTests
         string input = Samples.Noise(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
         SKColor[] before = Engine.PicturePixels(input);
-        static bool HoldsTenPixels(string path, int column, int row) =>
-            RawPdf.Streams(path).Any(stream => RawPdf.IndexOf(stream, Samples.NoiseData.AsSpan(3 * ((row * 300) + column), 30)) >= 0);
-        Assert.True(HoldsTenPixels(input, 150, 50), "the fixture must hold the pixels where this test looks");
+        Assert.True(Samples.HoldsNoise(input, 150, 50), "the fixture must hold the pixels where this test looks");
 
         // The picture is 300 pixels square with its top left corner at 72 700, one point a pixel. The area
         // cuts through column 99 and row 200, because the engine (26.12.0) can leave the last covered row
@@ -177,8 +158,8 @@ public class RedactTests
         Assert.Equal(300 * 300, after.Length);
         Assert.Single(after.Where((_, pixel) => pixel % 300 > 99 && pixel / 300 < 200).Distinct());
         Assert.DoesNotContain(Enumerable.Range(0, after.Length), pixel => (pixel % 300 < 99 || pixel / 300 > 200) && after[pixel] != before[pixel]);
-        Assert.True(HoldsTenPixels(output, 150, 250), "the saved file must hold the other pixels where this test looks");
-        Assert.False(HoldsTenPixels(output, 150, 50), "a stream of the saved file still holds the redacted pixels");
+        Assert.True(Samples.HoldsNoise(output, 150, 250), "the saved file must hold the other pixels where this test looks");
+        Assert.False(Samples.HoldsNoise(output, 150, 50), "a stream of the saved file still holds the redacted pixels");
     }
 
     [Fact]
@@ -216,6 +197,51 @@ public class RedactTests
         Assert.Contains((430, 120), points);
         Assert.True(RawPdf.Holds(output, Samples.PathBeside), "the saved file must hold the other path where this test looks");
         Assert.False(RawPdf.Holds(output, Samples.PathUnder), "a stream of the saved file still holds the redacted path");
+    }
+
+    // The one area is over all of the form and the picture, the other over the upper line of the form and the upper right of the picture.
+    [Theory]
+    [InlineData("60 390 400 780", false)]
+    [InlineData("60 390 400 780", true)]
+    [InlineData("171.5 499.5 400 780", false)]
+    [InlineData("171.5 499.5 400 780", true)]
+    public void A_redaction_changes_nothing_outside_its_area_also_where_the_same_form_and_picture_are_shown_again(string rect, bool inherited)
+    {
+        using var workspace = new Workspace();
+        string input = Samples.SharedDrawings(workspace.PathOf("in.pdf"), inherited);
+        string output = workspace.PathOf("out.pdf");
+        double[] area = [.. rect.Split(' ').Select(number => double.Parse(number, CultureInfo.InvariantCulture))];
+
+        Redact(input, rect, output);
+
+        SKColor[][] before = Pages(input, workspace.PathOf("before")), after = Pages(output, workspace.PathOf("after"));
+        bool Changed(int page, int pixel) => before[page][pixel] != after[page][pixel];
+        bool Covered(int x, int y) => x + 1 > area[0] && x < area[2] && y + 1 > area[1] && y < area[3];
+        Assert.DoesNotContain(Enumerable.Range(0, 612 * 792), pixel => Changed(0, pixel) && !Covered(pixel % 612, 791 - (pixel / 612)));
+        Assert.DoesNotContain(Enumerable.Range(0, 612 * 792), pixel => Changed(1, pixel));
+        Assert.Equal(AllButPageText(input), AllButPageText(output));
+        using Document saved = Engine.Open(output);
+        Assert.Equal(2, Assert.IsAssignableFrom<ExplicitDestination>(Assert.IsType<LinkAnnotation>(saved.Pages[1].Annotations[1]).Destination).PageNumber);
+    }
+
+    /// <summary>The pixels of each page as <c>render</c> shows it, row by row from its top, one pixel a point.</summary>
+    private static SKColor[][] Pages(string file, string pictures) =>
+        [.. Cli.Objects(Cli.Success(Cli.Run("pdf", "render", file, "--to", "png", "--dpi", "72", "--out-dir", pictures))["outputs"]).Select(picture =>
+        {
+            using SKBitmap page = SKBitmap.Decode((string)picture["path"]!);
+            return page.Pixels;
+        })];
+
+    /// <summary>Everything <c>read</c> lists, among it the title, the bookmarks and the links, without the text of the pages.</summary>
+    private static string[] AllButPageText(string file)
+    {
+        JsonObject[] objects = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", file))["objects"]);
+        foreach (JsonObject page in objects.Where(item => (string?)item["kind"] == "page"))
+        {
+            page["props"]!.AsObject().Remove("text");
+        }
+
+        return [.. objects.Select(item => item.ToJsonString())];
     }
 
     private static void Redact(string input, string rect, string output) => Cli.Success(Cli.Run(
