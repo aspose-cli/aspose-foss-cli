@@ -18,6 +18,7 @@ public class OptionValueTests
     [InlineData("--version=")]
     [InlineData("toy bind --help=")]
     [InlineData("toy bind --text= word --help")]
+    [InlineData("toy bind --help= --bad")]
     public void An_option_with_nothing_after_its_equals_sign_is_USAGE_ERROR_whatever_follows_it(string line)
     {
         Expect.Failure(Toy.Run(line.Split(' ')), "USAGE_ERROR", 2);
