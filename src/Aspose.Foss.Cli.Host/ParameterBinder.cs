@@ -16,7 +16,7 @@ internal static class ParameterBinder
         {
             IReadOnlyList<string> given = words[parameter.Name];
             object? value = given.Count == 0 ? Absent(parameter)
-                : parameter.Repeatable ? Typed(parameter.Kind, [.. given.Select(word => Value(parameter, word, inputs))])
+                : parameter.Repeatable ? Typed([.. given.Select(word => Value(parameter, word, inputs))])
                 : Value(parameter, given[0], inputs);
             if (value is not null)
             {
@@ -52,8 +52,18 @@ internal static class ParameterBinder
 
         if (value < parameter.Min || value > parameter.Max)
         {
-            throw new CliError(ErrorCode.OPTION_INVALID, $"{option} must be between {parameter.Min?.ToString() ?? "-inf"} and {parameter.Max?.ToString() ?? "+inf"}; got {word}.",
-                new JsonObject { ["requested"] = word, ["min"] = parameter.Min, ["max"] = parameter.Max });
+            var details = new JsonObject { ["requested"] = word };
+            if (parameter.Min is { } min)
+            {
+                details["min"] = min;
+            }
+
+            if (parameter.Max is { } max)
+            {
+                details["max"] = max;
+            }
+
+            throw new CliError(ErrorCode.OPTION_INVALID, $"{option} {word} is out of range ({CommandTree.Range(parameter)}).", details);
         }
 
         return parameter.Kind == ParameterKind.Integer ? (object)(int)value : value;
@@ -96,20 +106,11 @@ internal static class ParameterBinder
 
     private static string Kind(Parameter parameter) => parameter.Kind == ParameterKind.Integer ? "whole number" : "number";
 
-    // Args.All casts to IReadOnlyList<V>, so a repeated value needs an array of its own element type.
-    private static Array Typed(ParameterKind kind, object[] items)
+    // Args.All casts to IReadOnlyList<V>, so a repeated value needs an array of its own element type;
+    // every value of one parameter has the same type, and a repeated one has at least one value.
+    private static Array Typed(object[] items)
     {
-        Type element = kind switch
-        {
-            ParameterKind.Integer => typeof(int),
-            ParameterKind.Number => typeof(double),
-            ParameterKind.Flag => typeof(bool),
-            ParameterKind.Format => typeof(Format),
-            ParameterKind.Secret => typeof(Secret),
-            ParameterKind.Json => typeof(JsonElement),
-            ParameterKind.Text or ParameterKind.Choice or ParameterKind.InputFile => typeof(string),
-        };
-        var array = Array.CreateInstance(element, items.Length);
+        var array = Array.CreateInstance(items[0].GetType(), items.Length);
         Array.Copy(items, array, items.Length);
         return array;
     }

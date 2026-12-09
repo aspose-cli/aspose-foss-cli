@@ -17,7 +17,7 @@ internal static class Refusals
         }
 
         Undeclared.Describe(details, requested, available);
-        return new CliError(code, message, details);
+        return new CliError(code, message, details.Count == 0 ? null : details);
     }
 
     /// <summary>Runs one step of an operation; whatever it throws is told which operation that was, unless it already names one.</summary>

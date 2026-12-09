@@ -49,8 +49,10 @@ internal sealed partial class Inputs : IInputs
     /// </summary>
     public static string DirectoryPath(string path) => Path.TrimEndingDirectorySeparator(FullPath(path));
 
-    private static string FullPath(string path) => string.IsNullOrWhiteSpace(path)
-        ? throw Refusals.Invalid("A path is empty or only white space.", path)
+    // No file system has a name with NUL in it; an ops document can carry one, a command line cannot.
+    private static string FullPath(string path) =>
+        string.IsNullOrWhiteSpace(path) ? throw Refusals.Invalid("A path is empty or only white space.", path)
+        : path.Contains('\0') ? throw Refusals.Invalid("A path holds a NUL character.", path)
         : Path.GetFullPath(path);
 
     public byte[] ReadFile(string admittedPath) => File.ReadAllBytes(admittedPath);
@@ -66,12 +68,14 @@ internal sealed partial class Inputs : IInputs
         return new Secret(value);
     }
 
-    // Opening the file is the only honest test that it can be read.
+    // Opening the file is the only honest test that it can be read, and only if it is opened as the
+    // engines and ReadFile open it: they share it with readers alone, so a file another program
+    // holds open for writing is refused here rather than by an engine halfway through a command.
     private static long SizeOf(string path)
     {
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using FileStream stream = File.OpenRead(path);
             return stream.Length;
         }
         catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)

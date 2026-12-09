@@ -14,6 +14,9 @@ namespace Aspose.Foss.Cli.Host;
 /// </summary>
 internal static class CommandTree
 {
+    // What the parser splits an option from its value on, as in --pattern=--bad, which is a value.
+    private static readonly char[] Separators = ['=', ':'];
+
     public static RootCommand Build(IReadOnlyList<ProductDefinition> products, TextWriter output)
     {
         var root = new RootCommand("Read, edit and convert documents with the Aspose FOSS engines.")
@@ -40,12 +43,21 @@ internal static class CommandTree
     public static CliError? UsageError(ParseResult parsed, IReadOnlyList<string> args)
     {
         Command command = parsed.CommandResult.Command;
-        string? stray = StrayOption(parsed, args);
+        // The words as written are needed: the parser's tokens no longer show the separator.
+        string[] options = [.. args.TakeWhile(arg => arg != "--").Where(arg => arg.StartsWith("--", StringComparison.Ordinal))];
+        string? stray = StrayOption(parsed, options);
+        string? empty = options.FirstOrDefault(option => option.IndexOfAny(Separators) == option.Length - 1);
         bool group = command.Action is null;
         bool runs = parsed.Action == command.Action;
-        if (parsed.Action is not ParseErrorAction && !(runs && (group || stray is not null)))
+        if (parsed.Action is not ParseErrorAction && !(runs && (group || stray is not null || empty is not null)))
         {
             return null;
+        }
+
+        // The parser reads --name= as --name alone, and takes the next word, if any, as its value.
+        if (stray is null && empty is not null)
+        {
+            return new CliError(ErrorCode.USAGE_ERROR, $"Option '{empty[..^1]}' has no value after '{empty[^1]}'.");
         }
 
         string message = stray is not null ? $"Unrecognized option '{stray}'."
@@ -64,16 +76,12 @@ internal static class CommandTree
     }
 
     // The parser takes an unknown --word as a value, of a positional or of the option before it; a caller
-    // who wrote it meant an option. The words as written are needed: --pattern=--bad is a value, and the
-    // parser's tokens no longer show the '='.
-    private static string? StrayOption(ParseResult parsed, IReadOnlyList<string> args)
+    // who wrote it meant an option.
+    private static string? StrayOption(ParseResult parsed, IEnumerable<string> options)
     {
         HashSet<string> known = [.. parsed.CommandResult.Command.Options.Concat(parsed.RootCommandResult.Command.Options.Where(option => option.Recursive))
             .SelectMany(option => option.Aliases.Append(option.Name))];
-        return args.TakeWhile(arg => arg != "--")
-            .Where(arg => arg.StartsWith("--", StringComparison.Ordinal))
-            .Select(arg => arg.Split('=', ':')[0])
-            .FirstOrDefault(name => !known.Contains(name));
+        return options.Select(option => option.Split(Separators)[0]).FirstOrDefault(name => !known.Contains(name));
     }
 
     private static Command ProductCommand(ProductDefinition product, TextWriter output)
@@ -140,7 +148,10 @@ internal static class CommandTree
     }
 
     public static bool MayWriteFileSet(CommandSpec spec) =>
-        spec.Parameters.Any(parameter => parameter.Kind == ParameterKind.Format && parameter.Formats!.Any(format => format.FileSet));
+        spec.Parameters.Any(parameter => ChoosesOutput(parameter) && parameter.Formats!.Any(format => format.FileSet));
+
+    /// <summary>Whether the format a caller gives this parameter decides what the command writes; a repeated one names several, so it decides nothing.</summary>
+    public static bool ChoosesOutput(Parameter parameter) => parameter.Kind == ParameterKind.Format && !parameter.Repeatable;
 
     private static T Add<T>(Command command, T option)
         where T : Option
@@ -153,17 +164,19 @@ internal static class CommandTree
 
     private static string Help(Parameter parameter)
     {
-        string? range = (parameter.Min, parameter.Max) switch
-        {
-            ({ } min, { } max) => $"{min} to {max}",
-            ({ } min, null) => $"min {min}",
-            (null, { } max) => $"max {max}",
-            (null, null) => null,
-        };
         string? fallback = parameter.Default is null ? null : $"default {parameter.Default}";
-        string limits = string.Join("; ", new[] { range, fallback }.Where(part => part is not null));
+        string limits = string.Join("; ", new[] { Range(parameter), fallback }.Where(part => part is not null));
         return limits.Length == 0 ? parameter.Help : $"{parameter.Help} ({limits})";
     }
+
+    /// <summary>The bounds a parameter declares, as its help and its range error name them; null when it declares none.</summary>
+    public static string? Range(Parameter parameter) => (parameter.Min, parameter.Max) switch
+    {
+        ({ } min, { } max) => $"{min} to {max}",
+        ({ } min, null) => $"min {min}",
+        (null, { } max) => $"max {max}",
+        (null, null) => null,
+    };
 
     private static string? ValueName(Parameter parameter) => parameter.Kind switch
     {
@@ -173,7 +186,9 @@ internal static class CommandTree
         ParameterKind.Secret => "variable",
         ParameterKind.Json => "path|json",
         ParameterKind.Integer or ParameterKind.Number => "number",
-        _ => "text",
+        ParameterKind.Text => "text",
+        // A flag's option takes no value to name.
+        ParameterKind.Flag => null,
     };
 
     // The version is the host's own, the one schema reports, whatever executable or test runner is the entry assembly.

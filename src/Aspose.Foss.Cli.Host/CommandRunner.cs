@@ -62,7 +62,7 @@ internal static class CommandRunner
     private static OutputTarget? PlanOutput(CommandSpec spec, Args args, OutputRequest request)
     {
         Format? chosen = spec.Parameters
-            .Where(parameter => parameter.Kind == ParameterKind.Format && !parameter.Repeatable && args.Has(parameter.Name))
+            .Where(parameter => CommandTree.ChoosesOutput(parameter) && args.Has(parameter.Name))
             .Select(parameter => args.Get<Format>(parameter.Name))
             .FirstOrDefault();
         OutputKind kind = spec.Output == OutputKind.File && chosen is { FileSet: true } ? OutputKind.Directory : spec.Output;
