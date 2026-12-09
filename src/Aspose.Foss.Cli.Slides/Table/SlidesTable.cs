@@ -13,7 +13,7 @@ internal static class SlidesTable
         ObjectKind<IShape> shape = ShapeKinds.Shape();
         ObjectKind<TextParagraph> paragraph = TextKinds.Paragraph();
         ObjectKind<TableCell> cell = TableKinds.Cell();
-        ObjectKind<INotesSlide> notes = NotesAndComments.Notes();
+        ObjectKind<INotesSlide> notes = NotesKinds.Notes();
 
         DocumentTable<Presentation> table = new(presentation);
         // No add: the engine links every new slide to slideLayout1.xml, a part a presentation need not have.
@@ -24,8 +24,8 @@ internal static class SlidesTable
         table.Place(shape, TableKinds.Column(), TableKinds.Columns(), TableKinds.AddColumn());
         table.Place(shape, cell, TableKinds.Cells());
         table.Place(cell, paragraph, TextKinds.Paragraphs<TableCell>(c => c.Engine.TextFrame, TableKinds.TextHolder), TextKinds.AddParagraph<TableCell>(c => c.Engine.TextFrame, TableKinds.TextHolder));
-        table.Place(slide, notes, NotesAndComments.NotesOf(), NotesAndComments.AddNotes());
-        table.Place(notes, paragraph, TextKinds.Paragraphs<INotesSlide>(n => n.NotesTextFrame, NotesAndComments.NotesHolder), TextKinds.AddParagraph<INotesSlide>(n => n.NotesTextFrame, NotesAndComments.NotesHolder));
+        table.Place(slide, notes, NotesKinds.NotesOf(), NotesKinds.AddNotes());
+        table.Place(notes, paragraph, TextKinds.Paragraphs<INotesSlide>(n => n.NotesTextFrame, NotesKinds.NotesHolder), TextKinds.AddParagraph<INotesSlide>(n => n.NotesTextFrame, NotesKinds.NotesHolder));
         // No add: the engine appends a new run after a paragraph's end mark, which the format does not allow.
         table.Place(paragraph, TextKinds.Run(), TextKinds.Runs());
         table.Place(presentation, SectionKinds.Section(), SectionKinds.Sections(), SectionKinds.AddSection());

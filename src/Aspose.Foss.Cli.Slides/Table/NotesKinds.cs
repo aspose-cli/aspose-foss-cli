@@ -4,7 +4,7 @@ using Aspose.Slides.Foss;
 namespace Aspose.Foss.Cli.Slides.Table;
 
 /// <summary>A slide's notes.</summary>
-internal static class NotesAndComments
+internal static class NotesKinds
 {
     public static ObjectKind<INotesSlide> Notes()
     {
