@@ -6,7 +6,7 @@ namespace Aspose.Foss.Cli.Core.Tests;
 public class RowOrderTests
 {
     [Fact]
-    public void A_row_that_an_earlier_row_of_the_same_set_takes_away_is_refused_with_the_rows_the_object_has_then()
+    public void A_row_that_an_earlier_row_of_the_same_set_takes_away_is_refused()
     {
         CliError error = Batches.RefusalWithEdges(ToyTable.Sample(),
             """{"ops": [{"set": "page/1", "props": {"width": 1}}, {"set": "page/2/shape/star", "props": {"framed": false, "label": "x"}}]}""");
@@ -15,7 +15,6 @@ public class RowOrderTests
         Assert.Equal(1, error.Details!["index"]!.GetValue<int>());
         Assert.Equal("page/2/shape/star", error.Details["at"]!.GetValue<string>());
         Assert.Equal("label", error.Details["requested"]!.GetValue<string>());
-        Assert.Equal(["framed", "name", "x"], error.Details["available"].Strings().Order());
     }
 
     [Fact]

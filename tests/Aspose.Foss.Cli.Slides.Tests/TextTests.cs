@@ -234,9 +234,9 @@ public class TextTests
     }
 
     // Rows that only some objects have: a picture has no text, only a picture has an image, a table
-    // has no fill. Reading leaves them out; setting one is refused with the rows the object has.
+    // has no fill. Reading leaves them out; setting one is refused with the rows the object can set.
     [Fact]
-    public void A_row_an_object_does_not_have_is_not_read_and_setting_it_is_refused_with_the_rows_it_has()
+    public void A_row_an_object_does_not_have_is_not_read_and_setting_it_is_refused_with_the_rows_it_can_set()
     {
         using var workspace = new Workspace();
         string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
@@ -252,7 +252,7 @@ public class TextTests
         Assert.False(Slides.Props(deck, link).ContainsKey("text"));
         Assert.False(Slides.Props(deck, Deck.At(deck, 0, "Title")).ContainsKey("image"));
 
-        foreach ((string at, string row, string[] has) in new (string, string, string[])[] { (logo, "text", [.. Geometry, "image"]), (grid, "fill.color", Common) })
+        foreach ((string at, string row, string[] has) in new (string, string, string[])[] { (logo, "text", SettableGeometry), (grid, "fill.color", [.. Common.Except(ReadOnly)]) })
         {
             JsonNode details = Slides.Refused(deck, output, $$$"""{"ops": [{"set": "{{{at}}}", "props": {"{{{row}}}": "#FF0000"}}]}""", "OPS_INVALID", 4)["details"]!;
             Assert.Equal((0, at, row), ((int)details["index"]!, (string?)details["at"], (string?)details["requested"]));
@@ -283,6 +283,11 @@ public class TextTests
 
     /// <summary>The rows every shape with a geometry has: an auto shape, a connector, a picture.</summary>
     public static readonly string[] Geometry = [.. Common, "shapeType", "fill.fillType", "fill.color", "line.color", "line.width"];
+
+    // Rows a shape has but cannot set; an object that refuses a row offers only those it can set.
+    public static readonly string[] ReadOnly = ["type", "shapeType", "fill.fillType", "image"];
+
+    public static readonly string[] SettableGeometry = [.. Geometry.Except(ReadOnly)];
 
     private static string AddressOf(string deck, string holder) => holder switch
     {

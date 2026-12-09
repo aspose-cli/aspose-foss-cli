@@ -181,7 +181,7 @@ public class AnnotationTests
     }
 
     [Fact]
-    public void Author_belongs_to_markup_annotations_so_setting_it_on_a_link_is_OPS_INVALID_naming_the_links_rows()
+    public void Author_belongs_to_markup_annotations_so_setting_it_on_a_link_is_OPS_INVALID_naming_the_rows_a_link_can_set()
     {
         using var workspace = new Workspace();
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
@@ -194,8 +194,7 @@ public class AnnotationTests
 
         JsonNode details = error["details"]!;
         Assert.Equal(("page/1/annotation/2", "author"), ((string?)details["at"], (string?)details["requested"]));
-        Assert.Contains("uri", Expect.Strings(details["available"]));
-        Assert.DoesNotContain("author", Expect.Strings(details["available"]));
+        Assert.Equal(["contents"], Expect.Strings(details["available"]));
         Assert.False(File.Exists(output));
     }
 

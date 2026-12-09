@@ -38,7 +38,7 @@ public class ErrorTests
         Assert.Equal(0, (int)details["index"]!);
         Assert.Equal($"slide/1/shape/{id}", (string?)details["at"]);
         Assert.Equal("text", (string?)details["requested"]);
-        Assert.Equal(TextTests.Geometry.Order(StringComparer.Ordinal), Expect.Strings(details["available"]).Order(StringComparer.Ordinal));
+        Assert.Equal(TextTests.SettableGeometry.Order(StringComparer.Ordinal), Expect.Strings(details["available"]).Order(StringComparer.Ordinal));
         Assert.False(File.Exists(output));
     }
 

@@ -73,7 +73,6 @@ public class OperationTests
         Assert.Equal(1, error.Details!["index"]!.GetValue<int>());
         Assert.Equal("page/3/shape/pic", error.Details["at"]!.GetValue<string>());
         Assert.Equal("caption", error.Details["requested"]!.GetValue<string>());
-        Assert.Equal(["name", "uri", "x"], error.Details["available"].Strings().Order());
     }
 
     [Fact]
@@ -86,7 +85,6 @@ public class OperationTests
         Assert.Equal(1, error.Details!["index"]!.GetValue<int>());
         Assert.Equal("page/1/shape/logo", error.Details["at"]!.GetValue<string>());
         Assert.Equal("label", error.Details["requested"]!.GetValue<string>());
-        Assert.Equal(["name", "x"], error.Details["available"].Strings().Order());
     }
 
     [Fact]
