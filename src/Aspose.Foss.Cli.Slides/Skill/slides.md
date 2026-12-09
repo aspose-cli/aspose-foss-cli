@@ -40,7 +40,7 @@ aspose-foss slides search deck.pptx --pattern "results"
 
 - Start with the first command: a full read also lists every paragraph, run and cell.
 - `text` of a shape, cell or notes holds one paragraph per line (`\n`). A table has no `text`: read its cells with `--at <address of the table> --kind cell`.
-- **Charts, SmartArt diagrams and the shapes inside a group are invisible**: `read` does not list them and `search` does not find their text. An edit keeps them. A gap in the shape ids of a slide, such as `shape/2` and then `shape/5`, can be one. So a search without hits does not prove that the text is missing: do not tell the user that it is absent. Say that you found it nowhere you can read, and name the slides with such gaps, whose charts or diagrams you cannot see.
+- **Charts, SmartArt diagrams and the shapes inside a group are invisible**: `read` does not list them and `search` does not find their text. An edit keeps them. A gap in the shape ids of a slide, such as `shape/2` and then `shape/5`, can be one. Text on the slide master or a layout, such as a company name in the footer of every slide, is not read, found or changed either. So a search without hits does not prove that the text is missing: do not tell the user that it is absent. Say that you found it nowhere you can read, and name the slides with such gaps, whose charts or diagrams you cannot see.
 
 ## Create
 

@@ -42,7 +42,7 @@ aspose-foss <product> search <file> --pattern "<text>" --at <address>
 
 ## The ops document
 
-Save the changes as a JSON file and give its path to `--ops`. Do not put the JSON itself on the command line: shells change its quotes. **Save the file as UTF-8**: a file in a code page, such as GBK, is refused with `OPTION_INVALID`. A script must name the encoding, because it otherwise writes the system's code page: in PowerShell 5 `Set-Content <file> -Encoding utf8`, in Python `open(<file>, 'w', encoding='utf-8')`. Each entry has one of five shapes:
+Save the changes as a JSON file and give its path to `--ops`. It holds at least one operation: to keep a file as it is, copy it with the shell. Do not put the JSON itself on the command line: shells change its quotes. **Save the file as UTF-8**: a file in a code page, such as GBK, is refused with `OPTION_INVALID`. A script must name the encoding, because it otherwise writes the system's code page: in PowerShell 5 `Set-Content <file> -Encoding utf8`, in Python `open(<file>, 'w', encoding='utf-8')`. Each entry has one of five shapes:
 
 ```json
 {"ops": [

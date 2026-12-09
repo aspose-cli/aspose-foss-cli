@@ -70,7 +70,7 @@ aspose-foss pdf convert report.txt --to pdf --out from-text.pdf
 
 ## Edit
 
-Fill a form. A check box takes `checked`; a drop-down or a radio group takes one of its options as `value`.
+Fill a form. A check box takes `checked`; a drop-down or a radio group takes one of its options as `value`. To lock a filled form, `readOnly` keeps the fields, though any PDF editor can clear it; `flatten_form` turns them into page content for good. Say which one you did.
 
 ```json
 {"ops": [{"set": "field/applicant", "props": {"value": "Li Lei"}},

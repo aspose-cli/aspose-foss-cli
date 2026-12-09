@@ -23,7 +23,8 @@ internal static class PdfDocuments
         InvalidPasswordException wrong when wrong.Message.StartsWith("Incorrect password", StringComparison.Ordinal)
             => new CliError(ErrorCode.PASSWORD_INVALID, "The password does not open the document."),
         InvalidPasswordException => new CliError(ErrorCode.PASSWORD_REQUIRED, "The document is encrypted, and no password was given for it."),
-        InvalidPdfFileFormatException notPdf => new CliError(ErrorCode.FILE_CORRUPT, $"The file is not a PDF the engine can read: {notPdf.Message}"),
+        InvalidPdfFileFormatException notPdf => new CliError(ErrorCode.FILE_CORRUPT,
+            $"The file is not a PDF the engine can read. It may be damaged, or a file of another format, such as a Word document, with this extension. The engine says: {notPdf.Message}"),
         _ => null,
     };
 

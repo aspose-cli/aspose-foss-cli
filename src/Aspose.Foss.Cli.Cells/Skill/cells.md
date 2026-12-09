@@ -64,6 +64,8 @@ A new workbook has one sheet, `Sheet1`. Rename it first, then add the other shee
   {"set": "sheet/Sales/column/C", "props": {"width": 14}},
   {"add": "validation", "in": "sheet/Sales", "args": {"area": "C2:C3"}, "props": {"type": "Decimal", "operator": "GreaterOrEqual", "formula1": "0", "showError": true}},
   {"add": "validation", "in": "sheet/Sales", "args": {"area": "D2:D3"}, "props": {"type": "List", "formula1": "\"yes,no\"", "inCellDropDown": true, "showError": true}},
+  {"add": "comment", "in": "sheet/Sales", "args": {"cell": "C4"}, "props": {"note": "North and South"}},
+  {"add": "hyperlink", "in": "sheet/Sales", "args": {"area": "A4:A4", "address": "https://example.com/sales"}, "props": {"textToDisplay": "Total"}},
   {"add": "table", "in": "sheet/Sales", "args": {"area": "A1:D3", "hasHeaders": true}, "props": {"displayName": "SalesTable"}},
   {"add": "conditionalFormatting", "in": "sheet/Sales", "args": {"area": "C2:C3", "type": "CellValue", "operator": "LessThan", "formula1": "1000"}},
   {"set": "sheet/Sales/conditionalFormatting/C2:C3/rule/1", "props": {"style.pattern": "Solid", "style.foregroundColor": "#FFC7CE"}},
@@ -85,7 +87,7 @@ aspose-foss cells read sales.xlsx --at sheet/Sales/range/A1:D4 --kind cell
 - **`fitToPagesWide` alone also fits the sheet on one page in height**, however long it is. Add `"fitToPagesTall": 0`, as above, to let it run over as many pages as it needs.
 - **A table with `"hasHeaders": true` needs a header row of text, written before the table is added and not changed after**: every cell filled and no two the same, case ignored. A number, a blank, a heading over 255 characters, a repeated heading or a later change is refused. A table name and a defined name are Excel names (a letter first, then letters, digits, `_` or `.`; not like `A1`), and no table has the name of another table or of a defined name. Give every table its own `displayName`: the engine names a new table Table1 on each sheet.
 - **A chart shows one series, with the title "Chart 1", the legend "Series1" and no category names**, and none of them can be set. Write the title and the names in cells beside the chart. Its `data` must not hold `&` or `<`: chart the cells of a sheet whose name has neither, such as a sheet whose cells are formulas like `='R&D'!B2`.
-- For many rows, generate the ops document with a script. Other files, such as `.csv`, you read yourself.
+- For many rows, generate the ops document with a script. Other files, such as `.csv`, you read yourself, in their own encoding: an export from a Chinese system is often GBK.
 
 ## Edit
 
@@ -117,4 +119,4 @@ aspose-foss pdf render sales.pdf --to png --out-dir sales-pages
 - A validation refuses wrong input only with `"showError": true`.
 - For several rules on the same cells, add one `conditionalFormatting` and then `rule` to it. Two formats with the same first area are refused. A cell takes one comment; links and validations must not overlap.
 - **A workbook with a password is reported as `FILE_CORRUPT`.** Ask the user whether the file has a password; if it has, ask for a copy saved without one.
-- Not possible: `.xls`, `.xlsm` and `.csv` files, files with a password, pivot tables, frozen panes, sorting, inserting rows. Tell the user.
+- Not possible: `.xls`, `.xlsm` and `.csv` files, files with a password, a password on sheet protection, pivot tables, frozen panes, sorting, inserting rows. Tell the user.
