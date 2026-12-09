@@ -135,7 +135,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
 
         string path = Inputs.FilePath(request.Out);
         string extension = System.IO.Path.GetExtension(path);
-        if (writes is not null && !writes.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        if (writes is not null && !writes.Matches(path))
         {
             throw Refusals.Undeclared(ErrorCode.FORMAT_UNSUPPORTED, $"--out must have an extension of the format {writes.Id}, not '{extension}'.", extension, writes.Extensions);
         }

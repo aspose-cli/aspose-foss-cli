@@ -22,7 +22,7 @@ internal static class PdfMerge
 
     private static MergeResult Merge(Call call)
     {
-        string output = Path.Combine(call.Stage!, call.FileName!);
+        string output = call.OutputFile;
         PdfDocuments.WarnOfSignatures(Join(call.Args.All<string>("file"), output), call.Warn);
         using Document merged = PdfDocuments.Load(output, null);
         return new MergeResult(merged.Pages.Count);

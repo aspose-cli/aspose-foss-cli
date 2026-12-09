@@ -245,9 +245,9 @@ internal static class SheetObjects
     /// <summary>Adds a rule, and with it the area for a format that has none yet.</summary>
     private static int AddRule(FormatConditionCollection format, Args args, CellArea? area)
     {
-        OperatorType comparison = args.Has("operator") ? args.Get<OperatorType>("operator") : OperatorType.None;
-        string formula1 = args.Has("formula1") ? args.Get<string>("formula1") : "";
-        string formula2 = args.Has("formula2") ? args.Get<string>("formula2") : "";
+        OperatorType comparison = args.Find<OperatorType?>("operator") ?? OperatorType.None;
+        string formula1 = args.Find<string>("formula1") ?? "";
+        string formula2 = args.Find<string>("formula2") ?? "";
         return area is { } first
             ? format.Add(first, args.Get<FormatConditionType>("type"), comparison, formula1, formula2)
             : format.AddCondition(args.Get<FormatConditionType>("type"), comparison, formula1, formula2);

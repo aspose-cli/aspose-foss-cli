@@ -6,7 +6,11 @@ namespace Aspose.Foss.Cli.Core;
 /// <param name="FileName">When the command writes one file: the name it has at the target. The command writes it under that name in the stage.</param>
 /// <param name="Inputs">What an operation document names and the command line did not.</param>
 /// <param name="Warn">Reports a condition of a command that still succeeds.</param>
-public sealed record Call(Args Args, string? Stage, string? FileName, IInputs Inputs, Action<Warning> Warn);
+public sealed record Call(Args Args, string? Stage, string? FileName, IInputs Inputs, Action<Warning> Warn)
+{
+    /// <summary>Where a command that writes one file writes it.</summary>
+    public string OutputFile => Path.Combine(Stage!, FileName!);
+}
 
 /// <summary>The outside things an operation document names. The host implements it with the checks it makes of the command line.</summary>
 public interface IInputs

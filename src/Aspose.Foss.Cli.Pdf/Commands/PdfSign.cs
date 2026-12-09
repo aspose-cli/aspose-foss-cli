@@ -35,10 +35,10 @@ internal static class PdfSign
     {
         Rectangle? rect = call.Args.Has("rect") ? Rect(call.Args.Get<string>("rect")) : null;
         PKCS7Detached signature = Certificate(call.Args);
-        signature.Reason = Text(call.Args, "reason");
-        signature.Location = Text(call.Args, "location");
-        signature.ContactInfo = Text(call.Args, "contact");
-        string output = Path.Combine(call.Stage!, call.FileName!);
+        signature.Reason = call.Args.Find<string>("reason") ?? "";
+        signature.Location = call.Args.Find<string>("location") ?? "";
+        signature.ContactInfo = call.Args.Find<string>("contact") ?? "";
+        string output = call.OutputFile;
 
         HashSet<string> before;
         using (Document document = InputDocument.Open(call.Args))
@@ -111,7 +111,7 @@ internal static class PdfSign
         using FileStream pfx = File.OpenRead(args.Get<string>("certificate"));
         try
         {
-            return new PKCS7Detached(pfx, args.Has("certificate-password") ? args.Get<Secret>("certificate-password").Reveal() : "");
+            return new PKCS7Detached(pfx, args.Find<Secret>("certificate-password")?.Reveal() ?? "");
         }
         catch (CryptographicException wrong) when (wrong.HResult == WrongPassword)
         {
@@ -139,8 +139,6 @@ internal static class PdfSign
 
     private static int? Integer(string text) =>
         int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number) ? number : null;
-
-    private static string Text(Args args, string name) => args.Has(name) ? args.Get<string>(name) : "";
 }
 
 /// <param name="At">The address of the new signature in the signed document.</param>

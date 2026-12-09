@@ -46,23 +46,21 @@ internal static class PdfConvert
     private static Document Open(Args args)
     {
         string file = args.Get<string>("file");
-        return PdfFormats.Txt.Extensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase)
+        return PdfFormats.Txt.Matches(file)
             ? new Document(file, new TxtLoadOptions())
             : InputDocument.Open(args);
     }
 
-    private static string OutputFile(Call call) => Path.Combine(call.Stage!, call.FileName!);
-
     private static void Pdf(Document document, Call call)
     {
         PdfDocuments.WarnOfSignatures(PdfDocuments.Signatures(document), call.Warn);
-        document.Save(OutputFile(call), SaveFormat.Pdf);
+        document.Save(call.OutputFile, SaveFormat.Pdf);
     }
 
     // Saved to a stream, the engine puts every part into the one file; saved to a path, it writes a folder beside it.
     private static void Html(Document document, Call call)
     {
-        using FileStream output = File.Create(OutputFile(call));
+        using FileStream output = File.Create(call.OutputFile);
         document.Save(output, new HtmlSaveOptions { PartsEmbeddingMode = HtmlSaveOptions.PartsEmbeddingModes.EmbedAllIntoHtml });
     }
 
@@ -70,13 +68,13 @@ internal static class PdfConvert
     {
         var absorber = new TextAbsorber();
         document.Pages.Accept(absorber);
-        File.WriteAllText(OutputFile(call), absorber.Text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        File.WriteAllText(call.OutputFile, absorber.Text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
     // The managed renderer draws the same on every system; the engine's default on Windows is GDI+.
     private static void Tiff(Document document, Call call)
     {
-        using FileStream output = File.Create(OutputFile(call));
+        using FileStream output = File.Create(call.OutputFile);
         new TiffDevice(new SoftwarePageRenderer(), new Resolution(150)).Process(document, output);
     }
 
@@ -90,8 +88,8 @@ internal static class PdfConvert
             throw Failed($"The engine could not convert the document to {format.Id}.", log);
         }
 
-        document.Save(OutputFile(call), SaveFormat.Pdf);
-        using var saved = new Document(OutputFile(call));
+        document.Save(call.OutputFile, SaveFormat.Pdf);
+        using var saved = new Document(call.OutputFile);
         (bool valid, string check) = PdfArchive.Logged(stream => saved.Validate(stream, level));
         if (!valid)
         {

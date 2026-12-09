@@ -79,8 +79,8 @@ internal static class Pages
 
             Rectangle size = added.Rect;
             added.Rect = new Rectangle(0, 0,
-                args.Has("width") ? args.Get<double>("width") : size.Width,
-                args.Has("height") ? args.Get<double>("height") : size.Height);
+                args.Find<double?>("width") ?? size.Width,
+                args.Find<double?>("height") ?? size.Height);
             return added;
         });
 }

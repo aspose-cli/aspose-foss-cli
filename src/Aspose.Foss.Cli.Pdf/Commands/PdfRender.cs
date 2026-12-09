@@ -22,7 +22,7 @@ internal static class PdfRender
     private static RenderResult Render(Call call)
     {
         Format format = call.Args.Get<Format>("to");
-        using Document document = PdfDocuments.Load(call.Args.Get<string>("file"), call.Args.Has("password") ? call.Args.Get<Secret>("password") : null);
+        using Document document = InputDocument.Open(call.Args);
         int count = document.Pages.Count;
         IReadOnlyList<int> pages = call.Args.Has("pages") ? PageList.Parse(call.Args.Get<string>("pages")).In(count) : [.. Enumerable.Range(1, count)];
         ImageDevice device = Device(format, new Resolution(call.Args.Get<int>("dpi")));

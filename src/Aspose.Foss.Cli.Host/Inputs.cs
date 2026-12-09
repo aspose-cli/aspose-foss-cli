@@ -24,10 +24,9 @@ internal sealed partial class Inputs : IInputs
 
         long size = SizeOf(full);
         string extension = Path.GetExtension(full);
-        string[] accepted = [.. formats.SelectMany(format => format.Extensions)];
-        if (!accepted.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        if (!formats.Any(format => format.Matches(full)))
         {
-            throw Refusals.Undeclared(ErrorCode.FORMAT_UNSUPPORTED, $"The extension '{extension}' of {full} is not accepted here.", extension, accepted);
+            throw Refusals.Undeclared(ErrorCode.FORMAT_UNSUPPORTED, $"The extension '{extension}' of {full} is not accepted here.", extension, formats.SelectMany(format => format.Extensions));
         }
 
         if (size > MaxBytes)

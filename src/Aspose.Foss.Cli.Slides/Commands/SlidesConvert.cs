@@ -19,7 +19,7 @@ internal static class SlidesConvert
     {
         Format format = call.Args.Get<Format>("to");
         using Presentation presentation = SlidesDocuments.Load(call.Args.Get<string>("file"));
-        presentation.Save(Path.Combine(call.Stage!, call.FileName!), SlidesFormats.SaveFormatOf(format));
+        presentation.Save(call.OutputFile, SlidesFormats.SaveFormatOf(format));
         return new ConvertResult(format.Id);
     }
 }
