@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -7,7 +9,7 @@ using EngineColor = Aspose.Cells_FOSS.Color;
 
 namespace Aspose.Foss.Cli.Cells;
 
-/// <summary>The written forms only Cells has: cell values, colors, and the keys and areas that name cells.</summary>
+/// <summary>The written forms only Cells has: text and names the engine can save, cell values, colors, and the keys and areas that name cells.</summary>
 internal static partial class CellsForms
 {
     private const string Reference = "[A-Z]{1,3}[1-9][0-9]{0,6}";
@@ -33,11 +35,31 @@ internal static partial class CellsForms
     /// <summary>An area such as <c>A1:C3</c>, top left corner first, as an argument.</summary>
     public static ValueKind<Area> AreaForm { get; } = new(AreaKey.Schema, static written => Area.Parse(AreaKey.Decode(written)), static area => area.ToString());
 
+    /// <summary>Text the engine can save: any but a character XML has not.</summary>
+    public static ValueKind<string> Text { get; } = new(new JsonObject { ["type"] = "string" }, static written => Savable(ValueKinds.Text.Decode(written)), static text => text);
+
+    /// <summary>
+    /// A name Excel takes for a defined name or a table: 1 to 255 characters, a letter, _ or \ first, then letters,
+    /// combining marks, digits 0 to 9, _, ., \ and ?; neither TRUE, FALSE nor what reads as a cell reference.
+    /// </summary>
+    /// <remarks>
+    /// The engine writes any name, and Excel repairs a file holding another. Of the names tried on Excel, it opened
+    /// some this form refuses, such as A1 for a defined name, and every one it takes.
+    /// </remarks>
+    public static ValueKind<string> Name { get; } = new(
+        new JsonObject { ["type"] = "string" },
+        static written => Text.Decode(written) is var name && IsExcelName(name)
+            ? name
+            : throw new FormatException(
+                $"Excel takes no name \"{name}\": a name has 1 to 255 characters, starts with a letter, _ or \\, goes on with letters, digits 0 to 9, _, ., \\ and ?, "
+                + "and reads neither as a cell reference, such as A1, R1C1 or R, nor as TRUE or FALSE. The engine would write it, and Excel would have to repair the file"),
+        static name => name);
+
     /// <summary>A name Excel accepts for a sheet: 1 to 31 characters, none of <c>[]:*?/\</c>, not starting or ending with an apostrophe.</summary>
     public static ValueKind<string> SheetName { get; } = new(
         new JsonObject { ["type"] = "string", ["pattern"] = SheetNamePattern },
         static written => written.ValueKind == JsonValueKind.String && SheetNameRegex().IsMatch(written.GetString()!)
-            ? written.GetString()!
+            ? Savable(written.GetString()!)
             : throw new FormatException("a sheet's name has 1 to 31 characters, none of []:*?/\\, and does not start or end with an apostrophe"),
         static name => name);
 
@@ -95,6 +117,24 @@ internal static partial class CellsForms
         return ValueKinds.Enum(members[0], members[1..]);
     }
 
+    /// <summary>The reference of a chart's data, such as <c>Sheet1!$B$2:$B$9</c>.</summary>
+    /// <remarks>
+    /// The engine writes the reference into the chart's XML as it is, so an &amp; or a &lt;, mostly from a sheet's
+    /// name, leaves a chart part that is no XML and a file Excel cannot open, not even by repairing it.
+    /// </remarks>
+    public static ValueKind<string> ChartData { get; } = new(
+        new JsonObject { ["type"] = "string" },
+        static written =>
+        {
+            string data = Text.Decode(written);
+            int at = data.AsSpan().IndexOfAny('&', '<');
+            return at < 0
+                ? data
+                : throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+                    $"the chart's data {data} holds '{data[at]}', which the engine writes into the chart unescaped, leaving a file Excel cannot open; chart cells whose reference has no & or <, such as those of a sheet with no & or < in its name");
+        },
+        static data => data);
+
     /// <summary>A whole number, or null where the engine holds none.</summary>
     public static ValueKind<int?> OptionalInteger { get; } = Optional(ValueKinds.Integer);
 
@@ -106,10 +146,40 @@ internal static partial class CellsForms
     [GeneratedRegex(@"^(?!')[^\[\]:*?/\\]{1,31}(?<!')\z", RegexOptions.CultureInvariant)]
     private static partial Regex SheetNameRegex();
 
+    // What Excel reads as a cell reference, such as A1, XFD1048576, R1C1, RC or R, or as a logical value.
+    [GeneratedRegex(@"^(?:[A-Za-z]{1,3}[0-9]+|[RrCc][0-9]*(?:[RrCc][0-9]*)?|(?i:true|false))\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ReferenceLikeRegex();
+
+    // XML has no control character but tab, line feed and carriage return, nor U+FFFE and U+FFFF.
+    private static readonly SearchValues<char> NotInXml = SearchValues.Create(
+        [.. Enumerable.Range(0, 0x20).Select(static code => (char)code).Where(static c => c is not ('\t' or '\n' or '\r')), (char)0xFFFE, (char)0xFFFF]);
+
+    /// <summary>The engine writes every text into the package's XML, and its save fails on a character XML has not.</summary>
+    private static string Savable(string text)
+    {
+        int at = text.AsSpan().IndexOfAny(NotInXml);
+        return at < 0
+            ? text
+            : throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+                $"the text holds U+{(int)text[at]:X4} at position {at}, which the engine cannot save: a workbook is XML, which has no control character but tab, line feed and carriage return, nor U+FFFE or U+FFFF");
+    }
+
+    private static bool IsExcelName(string name)
+    {
+        Rune[] runes = [.. name.EnumerateRunes()];
+        return name.Length is >= 1 and <= 255
+            && (Rune.IsLetter(runes[0]) || IsAsciiOf(runes[0], "_\\"))
+            && runes.Skip(1).All(static rune => Rune.IsLetter(rune) || IsAsciiOf(rune, "0123456789_.\\?")
+                || Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark)
+            && !ReferenceLikeRegex().IsMatch(name);
+    }
+
+    private static bool IsAsciiOf(Rune rune, string characters) => rune.IsAscii && characters.Contains((char)rune.Value);
+
     private static object? Scalar(JsonElement written) => written.ValueKind switch
     {
         JsonValueKind.Null => null,
-        JsonValueKind.String => written.GetString(),
+        JsonValueKind.String => Savable(written.GetString()!),
         JsonValueKind.True => true,
         JsonValueKind.False => false,
         JsonValueKind.Number => ValueKinds.Number.Decode(written),

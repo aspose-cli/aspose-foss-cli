@@ -48,7 +48,7 @@ public sealed class OpsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("table", """{"area": "C3:D4", "hasHeaders": true}""", """{"area": "A1:B2", "hasHeaders": true}""")]
+    [InlineData("table", """{"area": "C3:D4", "hasHeaders": false}""", """{"area": "A1:B2", "hasHeaders": false}""")]
     [InlineData("shape", """{"type": "Heart", "area": "C3:D4"}""", """{"type": "Moon", "area": "A1:B2"}""")]
     [InlineData("picture", null, null)]
     [InlineData("chart", """{"type": "Pie", "data": "Sheet1!$A$1:$A$2", "area": "C3:D4"}""", """{"type": "Line", "data": "Sheet1!$A$1:$A$2", "area": "A1:B2"}""")]
@@ -86,7 +86,7 @@ public sealed class OpsTests : IDisposable
 
     // Rows that hold only on some objects: absent elsewhere, and a set of them names the rows the object has.
     [Theory]
-    [InlineData("""{"add": "table", "in": "sheet/Sheet1", "args": {"area": "D1:E5", "hasHeaders": true}}""", "sheet/Sheet1/table/1", "showTableStyleFirstColumn", "true")]
+    [InlineData("""{"add": "table", "in": "sheet/Sheet1", "args": {"area": "D1:E5", "hasHeaders": false}}""", "sheet/Sheet1/table/1", "showTableStyleFirstColumn", "true")]
     [InlineData("""{"add": "conditionalFormatting", "in": "sheet/Sheet1", "args": {"area": "B2:B9", "type": "DataBar"}}""", "sheet/Sheet1/conditionalFormatting/B2:B9/rule/1", "operator", "\"Equal\"")]
     [InlineData("""{"add": "conditionalFormatting", "in": "sheet/Sheet1", "args": {"area": "B2:B9", "type": "Expression", "formula1": "1"}}""", "sheet/Sheet1/conditionalFormatting/B2:B9/rule/1", "barColor", "\"#000000\"")]
     [InlineData("""{"set": "sheet/Sheet1/cell/A1", "props": {"value": 1}}""", "sheet/Sheet1/protection", "selectLockedCells", "true")]

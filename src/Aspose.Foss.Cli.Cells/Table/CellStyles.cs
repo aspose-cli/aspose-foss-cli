@@ -13,7 +13,7 @@ internal static class CellStyles
 {
     public static IReadOnlyList<StyleMember> Members { get; } =
     [
-        Member("font.name", "The font's name.", ValueKinds.Text, static s => s.Font.Name, static (s, v) => s.Font.Name = v),
+        Member("font.name", "The font's name.", CellsForms.Text, static s => s.Font.Name, static (s, v) => s.Font.Name = v),
         Member("font.size", "The font's size, in points.", ValueKinds.Number, static s => s.Font.Size, static (s, v) => s.Font.Size = v),
         Member("font.isBold", "Whether the font is bold.", ValueKinds.Boolean, static s => s.Font.IsBold, static (s, v) => s.Font.IsBold = v),
         Member("font.isItalic", "Whether the font is italic.", ValueKinds.Boolean, static s => s.Font.IsItalic, static (s, v) => s.Font.IsItalic = v),
@@ -24,7 +24,7 @@ internal static class CellStyles
         Member("pattern", "The fill's pattern; Solid fills the cell with foregroundColor.", ValueKinds.Enum<FillPattern>(), static s => s.Pattern, static (s, v) => s.Pattern = v),
         Member("foregroundColor", "The fill's color, which shows under a pattern other than None.", CellsForms.Color, static s => s.ForegroundColor, static (s, v) => s.ForegroundColor = v),
         Member("backgroundColor", "The color behind a pattern's lines.", CellsForms.Color, static s => s.BackgroundColor, static (s, v) => s.BackgroundColor = v),
-        Member("numberFormat", "The number format, such as 0.00, #,##0 or yyyy-mm-dd; General for none.", ValueKinds.Text, static s => s.NumberFormat, static (s, v) => s.NumberFormat = v),
+        Member("numberFormat", "The number format, such as 0.00, #,##0 or yyyy-mm-dd; General for none.", CellsForms.Text, static s => s.NumberFormat, static (s, v) => s.NumberFormat = v),
         Member("horizontalAlignment", "The horizontal alignment.", ValueKinds.Enum<HorizontalAlignmentType>(), static s => s.HorizontalAlignment, static (s, v) => s.HorizontalAlignment = v),
         Member("verticalAlignment", "The vertical alignment.", ValueKinds.Enum<VerticalAlignmentType>(), static s => s.VerticalAlignment, static (s, v) => s.VerticalAlignment = v),
         Member("wrapText", "Whether text wraps onto more lines within the cell.", ValueKinds.Boolean, static s => s.WrapText, static (s, v) => s.WrapText = v),

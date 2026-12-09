@@ -184,6 +184,7 @@ public sealed class AddTests : IDisposable
     public void A_table_covers_its_area_with_or_without_a_header_row()
     {
         using Workbook workbook = Created(
+            """{"do": "write_values", "args": {"cell": "sheet/Sheet1/cell/A1", "values": [["Region", "Q1", "Q2"]]}}""",
             """{"add": "table", "in": "sheet/Sheet1", "args": {"area": "A1:C4", "hasHeaders": true}}""",
             """{"add": "table", "in": "sheet/Sheet1", "args": {"area": "E1:F3", "hasHeaders": false}}""");
 

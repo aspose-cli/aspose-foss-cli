@@ -18,6 +18,8 @@ public class PersistenceTests
     private const string AddComment = """{"add": "comment", "in": "sheet/Sheet1", "args": {"cell": "C3"}}""";
     private const string AddHyperlink = """{"add": "hyperlink", "in": "sheet/Sheet1", "args": {"area": "B2:B2", "address": "https://example.com/a"}}""";
     private const string AddValidation = """{"add": "validation", "in": "sheet/Sheet1", "args": {"area": "A2:A20"}}""";
+    // A table with a header row needs its headers written first: distinct text, kept as they are.
+    private const string TableHeaders = """{"do": "write_values", "args": {"cell": "sheet/Sheet1/cell/D1", "values": [["Region", "Sales"]]}}""";
     private const string AddTable = """{"add": "table", "in": "sheet/Sheet1", "args": {"area": "D1:E5", "hasHeaders": true}}""";
 
     // A table has its four style flags only while it has a style.
@@ -146,14 +148,14 @@ public class PersistenceTests
         new("rule.style.pattern", "Solid") { Prepare = [CellValueRule], At = RuleAt },
         new("rule.style.foregroundColor", "#FFC7CE") { Prepare = [CellValueRule], At = RuleAt },
 
-        new("table.displayName", "Sales") { Prepare = [AddTable] },
-        new("table.showTotals", true) { Prepare = [AddTable] },
-        new("table.tableStyleType", "TableStyleMedium2") { Prepare = [AddTable] },
-        new("table.showTableStyleFirstColumn", true) { Prepare = [AddStyledTable] },
-        new("table.showTableStyleLastColumn", true) { Prepare = [AddStyledTable] },
-        new("table.showTableStyleRowStripes", false) { Prepare = [AddStyledTable] },
-        new("table.showTableStyleColumnStripes", true) { Prepare = [AddStyledTable] },
-        new("table.comment", "Sales by region") { Prepare = [AddTable] },
+        new("table.displayName", "Sales") { Prepare = [TableHeaders, AddTable] },
+        new("table.showTotals", true) { Prepare = [TableHeaders, AddTable] },
+        new("table.tableStyleType", "TableStyleMedium2") { Prepare = [TableHeaders, AddTable] },
+        new("table.showTableStyleFirstColumn", true) { Prepare = [TableHeaders, AddStyledTable] },
+        new("table.showTableStyleLastColumn", true) { Prepare = [TableHeaders, AddStyledTable] },
+        new("table.showTableStyleRowStripes", false) { Prepare = [TableHeaders, AddStyledTable] },
+        new("table.showTableStyleColumnStripes", true) { Prepare = [TableHeaders, AddStyledTable] },
+        new("table.comment", "Sales by region") { Prepare = [TableHeaders, AddTable] },
 
         new("picture.name", "Logo") { Prepare = [AddPicture] },
         new("shape.name", "Callout") { Prepare = [AddShape] },

@@ -17,7 +17,7 @@ internal static class CellKinds
         {
             Set = static (found, value) => found.Cell.Value = value,
         });
-        cell.Add(new Row<SheetCell, string>("formula", "The formula without its '=', or empty. A cell that shares another cell's formula reads empty. A formula set is not calculated: the cell keeps the value it had as the formula's result, and a cell without one shows empty. A sheet named here is not renamed with the sheet: rename first.", ValueKinds.Text, static found => Formula(found.Cell))
+        cell.Add(new Row<SheetCell, string>("formula", "The formula without its '=', or empty. A cell that shares another cell's formula reads empty. A formula set is not calculated: the cell keeps the value it had as the formula's result, and a cell without one shows empty. A sheet named here is not renamed with the sheet: rename first.", CellsForms.Text, static found => Formula(found.Cell))
         {
             Set = static (found, formula) => found.Cell.Formula = formula,
         });
