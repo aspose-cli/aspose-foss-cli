@@ -15,7 +15,7 @@ internal static class Pages
         ObjectKind<Page> page = new("page", "A page.");
         page.Add(new Row<Page, double>("width", "The width as the page is shown, after its rotation, in points.", ValueKinds.Number, p => p.Width));
         page.Add(new Row<Page, double>("height", "The height as the page is shown, after its rotation, in points.", ValueKinds.Number, p => p.Height));
-        page.Add(new Row<Page, Rectangle?>("rect", "The area of the page that is shown, in the coordinates of every position on it; its lower left corner is not 0 0 on every page.", PdfValues.Rectangle, p => Displayed(p, p.GetPageRect(considerRotation: false))));
+        page.Add(new Row<Page, Rectangle?>("rect", "The area of the page that is shown, in the coordinates of every position on it; its lower left corner is not 0 0 on every page.", PdfValues.Rectangle, Shown));
         page.Add(new Row<Page, Rotation>("rotation", "The rotation of the page, clockwise. Setting it changes the page as displayed, so it also moves the positions that later operations name.", Rotations, Turn)
         {
             Set = (p, rotation) => p.Rotate = rotation,
@@ -28,6 +28,9 @@ internal static class Pages
         table.Place(document, page, Locator(), AppendPage());
         return page;
     }
+
+    /// <summary>The page's rect: the area render shows, the crop box within the media box, on the page as displayed.</summary>
+    public static Rectangle Shown(Page page) => page.RotationMatrix.Transform(page.GetPageRect(considerRotation: false));
 
     /// <summary>A rectangle in the page's own coordinates, as it lies on the page as displayed.</summary>
     public static Rectangle? Displayed(Page page, Rectangle? own) => own is null ? null : page.RotationMatrix.Transform(own);

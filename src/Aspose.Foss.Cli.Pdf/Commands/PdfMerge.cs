@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
 
@@ -37,7 +38,7 @@ internal static class PdfMerge
         {
             foreach (string file in files)
             {
-                documents.Add(PdfDocuments.Load(file, null));
+                documents.Add(Open(file));
             }
 
             int signed = documents.Sum(PdfDocuments.Signatures);
@@ -52,6 +53,21 @@ internal static class PdfMerge
         finally
         {
             documents.ForEach(static document => document.Dispose());
+        }
+    }
+
+    // Of many inputs, the error has to say which one the engine could not open.
+    private static Document Open(string file)
+    {
+        try
+        {
+            return PdfDocuments.Load(file, null);
+        }
+        catch (Exception unopened) when (PdfDocuments.Translate(unopened) is CliError error)
+        {
+            JsonObject details = error.Details ?? new JsonObject();
+            details["path"] = file;
+            throw new CliError(error.Code, $"{file}: {error.Message}", details);
         }
     }
 }

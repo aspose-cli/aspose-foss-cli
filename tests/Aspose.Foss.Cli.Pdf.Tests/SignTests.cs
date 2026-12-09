@@ -265,11 +265,11 @@ public sealed class SignTests : IDisposable
     }
 
     [Fact]
-    public void A_certificate_password_left_out_for_a_protected_certificate_is_PASSWORD_INVALID()
+    public void A_certificate_password_left_out_for_a_protected_certificate_is_PASSWORD_REQUIRED()
     {
         string output = workspace.PathOf("signed.pdf");
 
-        Expect.Failure(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--out", output), "PASSWORD_INVALID", 3);
+        Expect.Failure(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--out", output), "PASSWORD_REQUIRED", 3);
 
         Assert.False(File.Exists(output));
     }

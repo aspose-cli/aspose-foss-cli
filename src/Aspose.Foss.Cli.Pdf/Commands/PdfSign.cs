@@ -22,7 +22,7 @@ internal static class PdfSign
             new("certificate", "The PKCS #12 file with the certificate and its private key.", ParameterKind.InputFile) { Required = true, Formats = [PdfFormats.Certificate] },
             new("certificate-password", "The password of the certificate file; leave it out when the file has none.", ParameterKind.Secret),
             new("page", "The page the signature is placed on.", ParameterKind.Integer) { Min = 1, Default = 1 },
-            new("rect", "Where the visible signature is drawn on the page as displayed, in points: \"<left> <bottom> <right> <top>\" as whole numbers. Its text stands upright, except on a page that inherits its rotation from the page tree, which read and render do not show: there it is turned.", ParameterKind.Text),
+            new("rect", "Where the visible signature is drawn on the page as displayed, in points: \"<left> <bottom> <right> <top>\" as whole numbers, wholly within the page's rect. Its text stands upright, except on a page that inherits its rotation from the page tree, which read and render do not show: there it is turned.", ParameterKind.Text),
             new("reason", "Why the document is signed.", ParameterKind.Text),
             new("location", "Where it is signed.", ParameterKind.Text),
             new("contact", "How to reach the signer.", ParameterKind.Text),
@@ -49,6 +49,11 @@ internal static class PdfSign
                 throw PageList.PageNotFound(page, document.Pages.Count);
             }
 
+            if (rect is not null)
+            {
+                RefuseBeside(document.Pages[page], page, rect, call.Args.Get<string>("rect"));
+            }
+
             // Bound to the document, the facade appends the signature to the file as it was read.
             using var facade = new PdfFileSignature(document);
             before = [.. facade.GetSignNames(onlyActive: false)];
@@ -57,6 +62,18 @@ internal static class PdfSign
         }
 
         return new SignResult(Locators.Address("signature", Signed(output, InputDocument.PasswordOf(call.Args), before)));
+    }
+
+    // The engine signs a box beside the page as well, and no viewer shows it.
+    private static void RefuseBeside(Page page, int number, Rectangle rect, string written)
+    {
+        Rectangle shown = Pages.Shown(page);
+        if (rect.LLX < shown.LLX || rect.LLY < shown.LLY || rect.URX > shown.URX || rect.URY > shown.URY)
+        {
+            throw new CliError(ErrorCode.OPTION_INVALID,
+                $"--rect '{written}' does not lie wholly within page {number}, whose rect is '{PdfValues.Corners(shown)}'.",
+                new JsonObject { ["requested"] = written });
+        }
     }
 
     /// <summary>
@@ -109,13 +126,16 @@ internal static class PdfSign
     private static PKCS7Detached Certificate(Args args)
     {
         using FileStream pfx = File.OpenRead(args.Get<string>("certificate"));
+        Secret? password = args.Find<Secret>("certificate-password");
         try
         {
-            return new PKCS7Detached(pfx, args.Find<Secret>("certificate-password")?.Reveal() ?? "");
+            return new PKCS7Detached(pfx, password?.Reveal() ?? "");
         }
         catch (CryptographicException wrong) when (wrong.HResult == WrongPassword)
         {
-            throw new CliError(ErrorCode.PASSWORD_INVALID, "The certificate password does not open the certificate file.");
+            throw password is null
+                ? new CliError(ErrorCode.PASSWORD_REQUIRED, "The certificate file has a password, and none was given for it with --certificate-password-env.")
+                : new CliError(ErrorCode.PASSWORD_INVALID, "The certificate password does not open the certificate file.");
         }
         catch (CryptographicException unreadable)
         {

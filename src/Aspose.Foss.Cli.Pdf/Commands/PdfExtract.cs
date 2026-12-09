@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
 using Aspose.Pdf.Text;
@@ -13,7 +14,7 @@ internal static class PdfExtract
             ["images"] = Images,
             ["attachments"] = Attachments,
             ["form-json"] = (document, directory) => FormData(document, directory, "form.json", static (form, stream) => form.ExportJson(stream)),
-            ["form-fdf"] = (document, directory) => FormData(document, directory, "form.fdf", static (form, stream) => form.ExportFdf(stream)),
+            ["form-fdf"] = (document, directory) => FormData(document, directory, "form.fdf", Fdf),
             ["form-xfdf"] = (document, directory) => FormData(document, directory, "form.xfdf", static (form, stream) => form.ExportXfdf(stream)),
         };
 
@@ -101,6 +102,24 @@ internal static class PdfExtract
 
         return [new ExtractedItem(file, "document")];
     }
+
+    // The engine writes the whole FDF in Latin-1, so it would write any other character of a name or a value as ?.
+    private static void Fdf(Aspose.Pdf.Facades.Form form, Stream output)
+    {
+        string? field = form.FieldNames.FirstOrDefault(name => OutsideLatin1(name) || OutsideLatin1(form.GetField(name)));
+        if (field is not null)
+        {
+            var details = new JsonObject();
+            Undeclared.Describe(details, "form-fdf", ["form-json", "form-xfdf"]);
+            throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+                $"The name or the value of the field {field} holds characters outside Latin-1, which the engine writes into an FDF as ?; extract form-json or form-xfdf instead.",
+                details);
+        }
+
+        form.ExportFdf(output);
+    }
+
+    private static bool OutsideLatin1(string? text) => text?.Any(static character => character > 'ÿ') == true;
 }
 
 /// <param name="Items">The files written, in the document's order.</param>
