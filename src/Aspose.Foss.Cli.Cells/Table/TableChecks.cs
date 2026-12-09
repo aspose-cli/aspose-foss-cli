@@ -55,6 +55,7 @@ internal static class TableChecks
             {
                 null or "" => "is empty",
                 string text when text.Contains('\r') => "holds a carriage return, which Excel would read as a line feed in the cell but not in the column's name",
+                string { Length: > 255 } => "holds more than 255 characters, the most a column's name has",
                 string text when text != name => $"holds \"{text}\", but the engine named the column \"{name}\" when the table was added",
                 string text when !seen.Add(text) => $"holds \"{text}\", which another of its header cells holds too, whatever the case",
                 string => null,

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
 
@@ -57,7 +58,12 @@ public class UndeclaredCommentTests
     public void A_deck_that_has_comments_reads_and_searches_without_them()
     {
         using var workspace = new Workspace();
-        string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
+        string deck = Deck.MakeCommented(workspace.PathOf("deck.pptx"));
+        using (ZipArchive package = ZipFile.OpenRead(deck))
+        {
+            Assert.Contains(package.Entries, entry => entry.FullName.StartsWith("ppt/comments/", StringComparison.Ordinal)
+                && new StreamReader(entry.Open()).ReadToEnd().Contains("Agreed", StringComparison.Ordinal));
+        }
 
         Dictionary<string, JsonObject> objects = Slides.ReadAll(deck);
         JsonObject hits = Expect.Success(Slides.Run("slides", "search", deck, "--pattern", "Agreed"));

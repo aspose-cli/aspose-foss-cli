@@ -39,7 +39,7 @@ aspose-foss pdf search form.pdf --pattern "application"
 ```
 
 - The text of a page is its row `text`. The value of a field is not in it: read `field/…`.
-- A page with an empty `text` is a scan, or a page of a damaged file that was opened as a blank page. `render` it and look: when the picture is blank too, tell the user that the file may be damaged, and do not merge, split or convert it.
+- A page with an empty `text` is a scan, a blank page, or a page of a damaged file that was opened as a blank page. `render` it and look: when the picture is blank where the user expects content, tell the user that the file may be damaged before you merge, split or convert it.
 - A `rect` is the box around a thing. Parts of its neighbors can lie in the same box: beside slanted text, in the next cell of a table, or in the lines of a long highlight. A hit in the `text` of a page has no `rect` when it runs over several lines, or is raised or lowered, such as a footnote mark. Search for the part on each line, or find the place in the rendered picture.
 
 ## Create

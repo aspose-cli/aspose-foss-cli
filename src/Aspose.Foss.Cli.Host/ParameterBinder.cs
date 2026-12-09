@@ -93,8 +93,7 @@ internal static class ParameterBinder
     }
 
     // Strict, so a file saved in another code page is refused instead of read as replacement characters
-    // that end up in the document. It has the UTF-8 mark so that StreamReader keeps this encoding, rather
-    // than a lenient one, for a file that begins with that mark.
+    // that end up in the document. It has the UTF-8 mark so that StreamReader skips the mark a file begins with.
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
 
     private static string ReadText(Parameter parameter, string path)
@@ -102,17 +101,35 @@ internal static class ParameterBinder
         string full = Inputs.FilePath(path);
         try
         {
-            using var reader = new StreamReader(full, Utf8, detectEncodingFromByteOrderMarks: true);
+            using FileStream stream = File.OpenRead(full);
+            using var reader = new StreamReader(stream, Marked(stream), detectEncodingFromByteOrderMarks: false);
             return reader.ReadToEnd();
         }
         catch (DecoderFallbackException)
         {
-            throw new CliError(ErrorCode.OPTION_INVALID, $"{CommandTree.Spelling(parameter)} names {full}, which is not UTF-8 text. Save it as UTF-8.");
+            throw new CliError(ErrorCode.OPTION_INVALID, $"{CommandTree.Spelling(parameter)} names {full}, which is not valid UTF-8 text, or valid text in the UTF-16 or UTF-32 its byte order mark names. Save it as UTF-8.");
         }
         catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
         {
             throw Refusals.FileSystem(ErrorCode.FILE_NOT_FOUND, $"Cannot read {full}.", full, cause);
         }
+    }
+
+    // The encoding the file's byte order mark names, as strict as Utf8, which a file without a mark is read in.
+    // Windows PowerShell 5 writes UTF-16 with a mark by default.
+    private static Encoding Marked(FileStream stream)
+    {
+        Span<byte> mark = stackalloc byte[4];
+        int read = stream.ReadAtLeast(mark, 4, throwOnEndOfStream: false);
+        stream.Position = 0;
+        return mark[..read] switch
+        {
+            [0xFF, 0xFE, 0, 0] => new UTF32Encoding(bigEndian: false, byteOrderMark: true, throwOnInvalidCharacters: true),
+            [0, 0, 0xFE, 0xFF] => new UTF32Encoding(bigEndian: true, byteOrderMark: true, throwOnInvalidCharacters: true),
+            [0xFF, 0xFE, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true, throwOnInvalidBytes: true),
+            [0xFE, 0xFF, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true, throwOnInvalidBytes: true),
+            _ => Utf8,
+        };
     }
 
     private static string Kind(Parameter parameter) => parameter.Kind == ParameterKind.Integer ? "whole number" : "number";

@@ -71,6 +71,13 @@ internal static class Deck
     /// <item>Sections Opening (from Intro) and Body (from Data); title "Rich deck".</item>
     /// </list>
     /// </summary>
+    /// <summary>One slide, Intro, with the comment "Agreed" by Ann, which the table does not read.</summary>
+    public static string MakeCommented(string path) => Build(path, presentation =>
+    {
+        ISlide intro = AddSlide(presentation, "Intro");
+        presentation.CommentAuthors.AddAuthor("Ann", "A").Comments.AddComment("Agreed", intro, new PointF(10, 10), new DateTime(2026, 3, 4, 5, 6, 7));
+    });
+
     public static string MakeRich(string path) => Build(path, presentation =>
     {
         presentation.DocumentProperties.Title = "Rich deck";

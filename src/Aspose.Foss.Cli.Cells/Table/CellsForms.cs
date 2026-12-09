@@ -128,10 +128,11 @@ internal static partial class CellsForms
         {
             string data = Text.Decode(written);
             int at = data.AsSpan().IndexOfAny('&', '<');
-            return at < 0
+            string? held = at >= 0 ? data[at].ToString() : data.Contains("]]>", StringComparison.Ordinal) ? "]]>" : null;
+            return held is null
                 ? data
                 : throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                    $"the chart's data {data} holds '{data[at]}', which the engine writes into the chart unescaped, leaving a file Excel cannot open; chart cells whose reference has no & or <, such as those of a sheet with no & or < in its name");
+                    $"the chart's data {data} holds '{held}', which the engine writes into the chart unescaped, leaving a file Excel cannot open; chart cells whose reference has no &, < or ]]>, such as those of a sheet with no & or < in its name");
         },
         static data => data);
 
@@ -161,17 +162,28 @@ internal static partial class CellsForms
     private static string Savable(string text)
     {
         int at = text.AsSpan().IndexOfAny(NotInXml);
-        return at < 0
-            ? text
-            : throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+        if (at >= 0)
+        {
+            throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
                 $"the text holds U+{(int)text[at]:X4} at position {at}, which the engine cannot save: a workbook is XML, which has no control character but tab, line feed and carriage return, nor U+FFFE or U+FFFF");
+        }
+
+        // Excel reads _xHHHH_ in the text of a workbook as the character it encodes, and the engine does not escape it.
+        return EscapeLikeRegex().Match(text) is { Success: true } escape
+            ? throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+                $"the text holds {escape.Value} at position {escape.Index}, which the engine writes as it is and Excel reads as U+{escape.Value[2..6].ToUpperInvariant()}")
+            : text;
     }
+
+    [GeneratedRegex("_x[0-9A-Fa-f]{4}_", RegexOptions.CultureInvariant)]
+    private static partial Regex EscapeLikeRegex();
 
     private static bool IsExcelName(string name)
     {
         Rune[] runes = [.. name.EnumerateRunes()];
         return name.Length is >= 1 and <= 255
-            && (Rune.IsLetter(runes[0]) || IsAsciiOf(runes[0], "_\\"))
+            // The engine takes no table name that begins with a letter beyond U+FFFF.
+            && ((Rune.IsLetter(runes[0]) && runes[0].IsBmp) || IsAsciiOf(runes[0], "_\\"))
             && runes.Skip(1).All(static rune => Rune.IsLetter(rune) || IsAsciiOf(rune, "0123456789_.\\?")
                 || Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark)
             && !ReferenceLikeRegex().IsMatch(name)

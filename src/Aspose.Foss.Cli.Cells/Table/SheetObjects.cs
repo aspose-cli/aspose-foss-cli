@@ -141,10 +141,23 @@ internal static class SheetObjects
                 }));
     }
 
+    // The engine refuses a table named like another table of its sheet as the name is set; the save finds the other clashes.
+    private static void Rename(ListObject table, string name)
+    {
+        try
+        {
+            table.DisplayName = name;
+        }
+        catch (CellsException cause)
+        {
+            throw new CliError(ErrorCode.FEATURE_UNSUPPORTED, $"{cause.Message} Tables and defined names share one set of names, whatever the case: give the table another displayName.");
+        }
+    }
+
     private static void PlaceTables(DocumentTable<Workbook> table, ObjectKind<Sheet> sheet)
     {
         ObjectKind<Numbered<ListObject>> list = new("table", "A table (a list object) on an area of cells.");
-        list.Add(Write<ListObject, string>("displayName", "The table's name, such as Sales: a letter, _ or \\ first, then letters, digits, _, ., \\ or ?, unlike a cell reference; no other table and no defined name of the workbook has it, whatever the case.", CellsForms.Name, static t => t.DisplayName, static (t, v) => t.DisplayName = v));
+        list.Add(Write<ListObject, string>("displayName", "The table's name, such as Sales: a letter, _ or \\ first, then letters, digits, _, ., \\ or ?, unlike a cell reference; no other table and no defined name of the workbook has it, whatever the case.", CellsForms.Name, static t => t.DisplayName, Rename));
         list.Add(Read<ListObject, string>("area", "The cells it covers, its header row included.", ValueKinds.Text, static t => CellsTable.Anchor(t.StartRow, t.StartColumn, t.EndRow, t.EndColumn)));
         list.Add(Read<ListObject, bool>("showHeaderRow", "Whether its first row is the header row.", ValueKinds.Boolean, static t => t.ShowHeaderRow));
         list.Add(Write<ListObject, bool>("showTotals", "Whether a totals row shows below it.", ValueKinds.Boolean, static t => t.ShowTotals, static (t, v) => t.ShowTotals = v));
