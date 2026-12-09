@@ -52,7 +52,7 @@ After each boundary come the tests that check it: a project under `tests/`, with
   it.
 - **Redacting is not erasing.** `redact_area` takes what lies under a rectangle off one page, so that
   the page neither shows it nor gives it to a search (`Pdf.Tests/RedactTests`). The saved file can
-  still hold it, and somebody with a PDF tool can get it out: the engine leaves a picture, a flattened
+  still hold it, and somebody with a PDF tool, or `pdf extract`, can get it out: the engine leaves a picture, a flattened
   field or an annotation in the file while anything else still refers to it, such as the resources of
   another page or the structure of a tagged document. Copies in a bookmark, the title or an attachment
   stay as well. **To erase, render the redacted pages and create a new PDF from the pictures**; it holds

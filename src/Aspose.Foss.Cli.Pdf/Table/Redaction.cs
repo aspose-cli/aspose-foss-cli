@@ -11,7 +11,7 @@ internal static class Redaction
 
     private static TableAction<Document> RedactArea() => new(
         "redact_area",
-        "Takes the text, images, drawings and annotations under a rectangle off a page and paints the area over. A letter goes when its middle is under the rectangle, whatever it belongs to: the page's text in the result shows what is left. The saved file can still hold what was taken off; only a new PDF made from the rendered pages cannot. Refused while the document has a form (fields, controls, or any XFA form, even an empty one): flatten the form first.",
+        "Takes the text, images, drawings and annotations under a rectangle off a page and paints the area over. A letter goes when its middle is under the rectangle, whatever it belongs to: the page's text in the result shows what is left. The saved file can still hold what was taken off, and extract can give a picture back; only a new PDF made from the rendered pages is free of it. Refused while the document has a form (fields, controls, or any XFA form, even an empty one): flatten the form first.",
         [
             Argument.Address("page", "The page.", "page"),
             Argument.Value("rect", "The area, \"left bottom right top\" in points on the page as displayed, such as a search hit's rect.", PdfValues.Rectangle),

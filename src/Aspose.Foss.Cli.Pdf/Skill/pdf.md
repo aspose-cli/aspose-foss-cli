@@ -83,8 +83,8 @@ aspose-foss pdf edit form.pdf --ops fill.json --out filled.pdf
 ```
 
 Take content off a page (redact). A file with a form is refused, so flatten it first, in the same batch; the output has no form any more, so keep the original. The rectangle here is the `rect` of `field/applicant`. A field without `rect` has several controls: write a flattened copy and find each of them there. Then check the output:
-- **Nothing else is gone.** Every letter whose middle is in the rectangle goes, also a neighbor's. The result has the page's `text` after the redaction: compare it with the `text` before. If more is missing, start again from the input with a smaller rectangle, or stamp the lost text again.
-- **All that you meant is gone from every page.** Search for it: there must be no hit. A search cannot see drawn marks, such as a check box or a radio button, or the text in a scan: `render` the output and look.
+- **Nothing else is gone.** Every letter whose middle is in the rectangle goes, also a neighbor's. The result has the page's `text` after the redaction: compare it with the `text` before. Also `render` the page before and after: outside the rectangle the two pictures must be the same, colors and drawings too. If more is missing or changed, start again from the input with a smaller rectangle, or stamp the lost text again. If that does not help, tell the user and do not hand the page out.
+- **All that you meant is gone from every page.** Search for it: there must be no hit in the `text` of a page. A search cannot see drawn marks, such as a check box or a radio button, or the text in a scan: `render` the output and look.
 
 ```json
 {"ops": [{"do": "flatten_form"}, {"do": "redact_area", "args": {"page": "page/1", "rect": "72 660 272 680"}}]}
@@ -95,7 +95,7 @@ aspose-foss pdf edit filled.pdf --ops redact.json --out redacted.pdf
 aspose-foss pdf search redacted.pdf --pattern "Li Lei"
 ```
 
-**A redacted file can still hold what you took off the page**, where no search and no picture shows it, and so can its title, bookmarks and attachments. When nobody may get it back, as with confidential data or a file for outsiders, make a new file from pictures of the redacted pages, and give out only that one. Each page is as wide and high as the `rect` of the old one and filled by its picture. Write the operations with a script when there are many pages. Tell the user that the text of the new file cannot be searched or copied.
+**A redacted file can still hold what you took off the page**, where no search and no rendered page shows it; even `extract --what images` can give a removed picture back. Its title, bookmarks and attachments keep their text too. When nobody may get it back, as with confidential data or a file for outsiders, make a new file from pictures of the redacted pages, and give out only that one. Each page is as wide and high as the `rect` of the old one and filled by its picture. Write the operations with a script when there are many pages. Tell the user that the text of the new file cannot be searched or copied.
 
 ```json
 {"ops": [{"add": "page", "in": "document", "args": {"width": 612, "height": 792}},
