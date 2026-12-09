@@ -118,6 +118,32 @@ public class AnnotationTests
         Assert.Empty(Expect.Stages(workspace.Root));
     }
 
+    // An action looks up every earlier object before it runs, so here the third op is the first to find
+    // the moved link; the refusal still names the op that touched it, which is the one to move.
+    [Fact]
+    public void A_change_to_an_annotation_that_a_later_delete_moves_and_a_third_op_finds_is_OPS_INVALID_naming_the_change()
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Links page")], also: document =>
+        {
+            document.Pages[1].Annotations.AddLinkAnnotation(new Rectangle(72, 600, 200, 620), "https://example.invalid/one");
+            document.Pages[1].Annotations.AddLinkAnnotation(new Rectangle(72, 500, 200, 520), "https://example.invalid/two");
+        });
+        string output = workspace.PathOf("out.pdf");
+
+        JsonObject error = Expect.Failure(
+            Cli.Run("pdf", "edit", input, "--ops", """
+                {"ops": [{"set": "page/1/annotation/2", "props": {"contents": "Changed"}}, {"delete": "page/1/annotation/1"}, {"do": "decrypt"}]}
+                """, "--out", output),
+            "OPS_INVALID",
+            4);
+
+        Assert.Equal(0, (int)error["details"]!["index"]!);
+        Assert.StartsWith("ops[0]: ", (string?)error["message"]);
+        Assert.False(File.Exists(output));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
     [Theory]
     [InlineData("""{"delete": "page/1/annotation/1"}""")]
     [InlineData("""{"do": "redact_area", "args": {"page": "page/1", "rect": "70 298 94 322"}}""")]

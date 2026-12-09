@@ -15,6 +15,8 @@ public class RowOrderTests
         Assert.Equal(1, error.Details!["index"]!.GetValue<int>());
         Assert.Equal("page/2/shape/star", error.Details["at"]!.GetValue<string>());
         Assert.Equal("label", error.Details["requested"]!.GetValue<string>());
+        // The rows it can set once unframed: not "label", and not the read-only "name".
+        Assert.Equal(["framed", "x"], error.Details["available"].Strings().Order(StringComparer.Ordinal));
     }
 
     [Fact]

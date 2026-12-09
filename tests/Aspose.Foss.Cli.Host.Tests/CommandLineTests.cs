@@ -275,12 +275,6 @@ public class CommandLineTests
     }
 
     [Fact]
-    public void An_option_with_nothing_after_its_equals_sign_is_USAGE_ERROR()
-    {
-        Expect.Failure(Toy.Run("toy", "bind", "--text="), "USAGE_ERROR", 2);
-    }
-
-    [Fact]
     public void Words_after_a_lone_double_dash_are_positional_values()
     {
         using var workspace = new Workspace();

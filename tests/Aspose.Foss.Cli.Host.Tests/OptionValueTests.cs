@@ -7,14 +7,20 @@ namespace Aspose.Foss.Cli.Host.Tests;
 public class OptionValueTests
 {
     // The word after an empty value is never taken in its place: "--at= document" does not read the document.
+    // Help and the version are options too: an empty one is not a request for them, and a later --help
+    // does not hide the empty value before it.
     [Theory]
-    [InlineData("--text=", "word")]
-    [InlineData("--count=", "3")]
-    [InlineData("--spec=", "{}")]
-    [InlineData("--text=", "--loud")]
-    public void An_option_with_nothing_after_its_equals_sign_is_USAGE_ERROR_whatever_follows_it(string option, string next)
+    [InlineData("toy bind --text=")]
+    [InlineData("toy bind --text= word")]
+    [InlineData("toy bind --count= 3")]
+    [InlineData("toy bind --spec= {}")]
+    [InlineData("toy bind --text= --loud")]
+    [InlineData("--version=")]
+    [InlineData("toy bind --help=")]
+    [InlineData("toy bind --text= word --help")]
+    public void An_option_with_nothing_after_its_equals_sign_is_USAGE_ERROR_whatever_follows_it(string line)
     {
-        Expect.Failure(Toy.Run("toy", "bind", option, next), "USAGE_ERROR", 2);
+        Expect.Failure(Toy.Run(line.Split(' ')), "USAGE_ERROR", 2);
     }
 
     [Fact]

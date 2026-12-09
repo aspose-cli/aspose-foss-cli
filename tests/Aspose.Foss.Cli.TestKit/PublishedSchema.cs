@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -94,15 +95,25 @@ public static class PublishedSchema
         }
     }
 
-    // As in JSON Schema, a number is an integer by its value, so 1.0 is one.
     private static bool Is(string type, JsonNode? value) => (type, value?.GetValueKind()) switch
     {
         ("object", JsonValueKind.Object) or ("array", JsonValueKind.Array) or ("string", JsonValueKind.String) => true,
         ("boolean", JsonValueKind.True or JsonValueKind.False) or ("number", JsonValueKind.Number) => true,
-        ("integer", JsonValueKind.Number) => double.IsInteger((double)value!),
+        ("integer", JsonValueKind.Number) => IsInteger(value!.ToJsonString()),
         ("null", null or JsonValueKind.Null) => true,
         _ => false,
     };
+
+    // As in JSON Schema, a number is an integer by its value, so 1.0 is one. Judged on the digits as
+    // written, since a double rounds 1.0000000000000001 to 1: no digit other than 0 may be left after
+    // the point once the exponent has moved it.
+    private static bool IsInteger(string number)
+    {
+        Match parts = Regex.Match(number, "^-?([0-9]+)(?:\\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$");
+        string digits = parts.Groups[1].Value + parts.Groups[2].Value;
+        int point = parts.Groups[1].Length + (parts.Groups[3].Success ? int.Parse(parts.Groups[3].Value, CultureInfo.InvariantCulture) : 0);
+        return digits[Math.Clamp(point, 0, digits.Length)..].All(digit => digit == '0');
+    }
 
     private static string Text(JsonNode? value) => value?.ToJsonString() ?? "null";
 }

@@ -29,6 +29,8 @@ public class PublishedSchemaToolTests
     [InlineData("""{"count": 1}""", "$.name is required")]
     [InlineData("""{"name": "abc", "objects": [{"at": "a"}, {}]}""", "$.objects[1].at is required")]
     [InlineData("""{"name": "abc", "count": 1.5}""", "$.count is 1.5, the schema wants integer")]
+    // Unlike 1.0, which passes above, though a double holds both as 1.
+    [InlineData("""{"name": "abc", "count": 1.0000000000000001}""", "$.count is 1.0000000000000001, the schema wants integer")]
     [InlineData("""{"name": "abc", "count": "1"}""", "$.count is \"1\", the schema wants integer")]
     [InlineData("""{"name": null}""", "$.name is null, the schema wants string")]
     [InlineData("""{"name": "abc", "objects": [{"at": 1}]}""", "$.objects[0].at is 1, the schema wants string")]
