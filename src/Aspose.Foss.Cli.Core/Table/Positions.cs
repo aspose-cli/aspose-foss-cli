@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
-using Aspose.Foss.Cli.Core;
 
-namespace Aspose.Foss.Cli.Slides.Table;
+namespace Aspose.Foss.Cli.Core;
 
 /// <summary>
 /// The changes of position among the children of one engine object (a table's rows and columns, an author's
@@ -9,7 +8,7 @@ namespace Aspose.Foss.Cli.Slides.Table;
 /// read, so the table names them by position; a handle taken before a child at or ahead of it was inserted or
 /// removed names another object now.
 /// </summary>
-internal sealed class Positions
+public sealed class Positions
 {
     private static readonly ConditionalWeakTable<object, Positions> Owners = new();
 
