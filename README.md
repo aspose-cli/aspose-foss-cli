@@ -137,6 +137,9 @@ dotnet build -c Release
 dotnet test -c Release --no-build
 ```
 
-[AGENTS.md](AGENTS.md) holds the architecture and the rules for a change. The engines,
-`Aspose.Cells.FOSS`, `Aspose.PDF.FOSS` and `Aspose.Slides.FOSS`, are NuGet packages published under
-the MIT license.
+[AGENTS.md](AGENTS.md) holds the architecture and the rules for a change.
+
+## License
+
+[MIT](LICENSE). The engines, `Aspose.Cells.FOSS`, `Aspose.PDF.FOSS` and `Aspose.Slides.FOSS`, are NuGet
+packages under the same license.
