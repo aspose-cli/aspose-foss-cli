@@ -23,4 +23,13 @@ public class UnknownCommandTests
         Assert.Equal(requested, (string?)error["details"]!["requested"]);
         Assert.Equal(available.Order(StringComparer.Ordinal), Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
     }
+
+    // Without a command, the line's first unknown word is the option; the word after it is that option's value.
+    [Fact]
+    public void An_option_written_before_any_command_is_USAGE_ERROR_naming_the_option_not_its_value()
+    {
+        JsonObject error = Expect.Failure(Toy.Run("toy", "--ops", "ops.json"), "USAGE_ERROR", 2);
+
+        Assert.Equal("--ops", (string?)error["details"]!["requested"]);
+    }
 }

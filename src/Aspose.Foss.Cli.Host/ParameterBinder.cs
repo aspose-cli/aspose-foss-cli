@@ -93,7 +93,7 @@ internal static class ParameterBinder
     }
 
     // Strict, so a file saved in another code page is refused instead of read as replacement characters
-    // that end up in the document. It has the UTF-8 mark so that StreamReader skips the mark a file begins with.
+    // that end up in the document. It has the UTF-8 mark, which ReadText skips where a file begins with it.
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
 
     private static string ReadText(Parameter parameter, string path)
@@ -101,9 +101,11 @@ internal static class ParameterBinder
         string full = Inputs.FilePath(path);
         try
         {
-            using FileStream stream = File.OpenRead(full);
-            using var reader = new StreamReader(stream, Marked(stream), detectEncodingFromByteOrderMarks: false);
-            return reader.ReadToEnd();
+            // Read whole: a pipe, such as bash's <(...), cannot go back to its start after the mark is looked at.
+            byte[] bytes = File.ReadAllBytes(full);
+            Encoding encoding = Marked(bytes);
+            int mark = bytes.AsSpan().StartsWith(encoding.Preamble) ? encoding.Preamble.Length : 0;
+            return encoding.GetString(bytes, mark, bytes.Length - mark);
         }
         catch (DecoderFallbackException)
         {
@@ -117,20 +119,14 @@ internal static class ParameterBinder
 
     // The encoding the file's byte order mark names, as strict as Utf8, which a file without a mark is read in.
     // Windows PowerShell 5 writes UTF-16 with a mark by default.
-    private static Encoding Marked(FileStream stream)
+    private static Encoding Marked(ReadOnlySpan<byte> bytes) => bytes switch
     {
-        Span<byte> mark = stackalloc byte[4];
-        int read = stream.ReadAtLeast(mark, 4, throwOnEndOfStream: false);
-        stream.Position = 0;
-        return mark[..read] switch
-        {
-            [0xFF, 0xFE, 0, 0] => new UTF32Encoding(bigEndian: false, byteOrderMark: true, throwOnInvalidCharacters: true),
-            [0, 0, 0xFE, 0xFF] => new UTF32Encoding(bigEndian: true, byteOrderMark: true, throwOnInvalidCharacters: true),
-            [0xFF, 0xFE, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true, throwOnInvalidBytes: true),
-            [0xFE, 0xFF, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true, throwOnInvalidBytes: true),
-            _ => Utf8,
-        };
-    }
+        [0xFF, 0xFE, 0, 0, ..] => new UTF32Encoding(bigEndian: false, byteOrderMark: true, throwOnInvalidCharacters: true),
+        [0, 0, 0xFE, 0xFF, ..] => new UTF32Encoding(bigEndian: true, byteOrderMark: true, throwOnInvalidCharacters: true),
+        [0xFF, 0xFE, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true, throwOnInvalidBytes: true),
+        [0xFE, 0xFF, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true, throwOnInvalidBytes: true),
+        _ => Utf8,
+    };
 
     private static string Kind(Parameter parameter) => parameter.Kind == ParameterKind.Integer ? "whole number" : "number";
 
