@@ -17,7 +17,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        include:
+          - os: windows-latest
+            unpack: Expand-Archive artifacts/aspose-foss-*-win-x64.zip installed
+            extension: .exe
+          - os: ubuntu-latest
+            unpack: mkdir installed && tar -xzf artifacts/aspose-foss-*-linux-x64.tar.gz -C installed
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -29,9 +34,13 @@ jobs:
           global-json-file: global.json
       - run: dotnet build --configuration Release
       - run: dotnet test --configuration Release --no-build
-      # The package, installed as a user installs it, runs every example of the Skill.
+      # Each package, installed as a user installs it, runs every example of the Skill.
       - run: dotnet run eng/pack.cs
-      - run: dotnet tool install --tool-path installed --add-source artifacts Aspose.Foss.Cli
+      - run: ${{ matrix.unpack }}
       - run: dotnet test tests/Aspose.Foss.Cli.Tests --configuration Release --no-build
         env:
-          ASPOSE_FOSS_CLI: ${{ github.workspace }}/installed/aspose-foss${{ runner.os == 'Windows' && '.exe' || '' }}
+          ASPOSE_FOSS_CLI: ${{ github.workspace }}/installed/aspose-foss/aspose-foss${{ matrix.extension }}
+      - run: dotnet tool install --tool-path installed/tool --source artifacts Aspose.Foss.Cli
+      - run: dotnet test tests/Aspose.Foss.Cli.Tests --configuration Release --no-build
+        env:
+          ASPOSE_FOSS_CLI: ${{ github.workspace }}/installed/tool/aspose-foss${{ matrix.extension }}

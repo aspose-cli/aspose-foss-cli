@@ -16,36 +16,41 @@ if (Directory.Exists(artifacts))
 
 Dotnet("pack", project, "--configuration", "Release", "--output", artifacts);
 
-string version = Dotnet("msbuild", project, "-getProperty:Version").Trim();
-foreach (string system in (string[])["win-x64", "linux-x64"])
-{
-    string folder = Path.Combine(artifacts, $"aspose-foss-{version}-{system}");
-    Dotnet("publish", project, "--configuration", "Release", "--runtime", system, "--self-contained", "--output", folder);
-    if (system.StartsWith("win", StringComparison.Ordinal))
-    {
-        ZipFile.CreateFromDirectory(folder, folder + ".zip", CompressionLevel.Optimal, includeBaseDirectory: true);
-    }
-    else
-    {
-        Tar(folder, folder + ".tar.gz");
-    }
+// The folder in an archive has no version in its name: a newer one takes its place, and the PATH stays as it is.
+string folder = Path.Combine(artifacts, "aspose-foss");
+string archive = Path.Combine(artifacts, $"aspose-foss-{Dotnet("msbuild", project, "-getProperty:Version").Trim()}");
 
-    Directory.Delete(folder, recursive: true);
-}
+Publish("win-x64");
+ZipFile.CreateFromDirectory(folder, $"{archive}-win-x64.zip", CompressionLevel.Optimal, includeBaseDirectory: true);
+
+Publish("linux-x64");
+Tar($"{archive}-linux-x64.tar.gz");
+
+Directory.Delete(folder, recursive: true);
 
 foreach (FileInfo package in new DirectoryInfo(artifacts).GetFiles())
 {
     Console.WriteLine($"{package.Length / 1e6,5:0.0} MB  {package.FullName}");
 }
 
-// Written entry by entry, so that the executable can be run after unpacking, also when Windows made the archive.
-static void Tar(string folder, string archive)
+void Publish(string system)
 {
-    using var tar = new TarWriter(new GZipStream(File.Create(archive), CompressionLevel.Optimal));
+    if (Directory.Exists(folder))
+    {
+        Directory.Delete(folder, recursive: true);
+    }
+
+    Dotnet("publish", project, "--configuration", "Release", "--runtime", system, "--self-contained", "--output", folder);
+}
+
+// Written entry by entry, so that the executable can be run after unpacking, also when Windows made the archive.
+void Tar(string path)
+{
+    using var tar = new TarWriter(new GZipStream(File.Create(path), CompressionLevel.Optimal));
     foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
     {
         using FileStream data = File.OpenRead(file);
-        tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, Path.GetRelativePath(Path.GetDirectoryName(folder)!, file).Replace(Path.DirectorySeparatorChar, '/'))
+        tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, Path.GetRelativePath(artifacts, file).Replace(Path.DirectorySeparatorChar, '/'))
         {
             DataStream = data,
             Mode = (UnixFileMode)Convert.ToInt32(Path.GetFileName(file) is "aspose-foss" or "createdump" ? "755" : "644", 8),

@@ -32,12 +32,15 @@ dotnet run eng/pack.cs
 They are in `artifacts`:
 
 - **An archive that needs no .NET**, for Windows (`aspose-foss-<version>-win-x64.zip`) and for Linux
-  (`aspose-foss-<version>-linux-x64.tar.gz`). Unpack it and put its folder on the `PATH`.
+  (`aspose-foss-<version>-linux-x64.tar.gz`). Unpack it and put its folder `aspose-foss` on the `PATH`.
+  For a newer version, delete the folder first.
 - **A .NET tool**, for a machine with the .NET 10 SDK:
 
   ```sh
-  dotnet tool install --global --add-source artifacts Aspose.Foss.Cli
+  dotnet tool install --global --source artifacts Aspose.Foss.Cli
   ```
+
+  `--source` matters: nobody has published this name, so a package of that name elsewhere is not ours.
 
 A desktop Linux has what the CLI needs from the system. A server or a container can lack it:
 

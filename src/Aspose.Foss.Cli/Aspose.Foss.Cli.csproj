@@ -14,7 +14,7 @@
     <IsPackable>true</IsPackable>
     <PackAsTool>true</PackAsTool>
     <PackageId>Aspose.Foss.Cli</PackageId>
-    <Description>A command line that lets an AI agent read, create, edit and convert PDF, PowerPoint and Excel files on this machine, with the open-source Aspose engines. Install its Skill with: aspose-foss skill install.</Description>
+    <Description>A command line that lets an AI agent read, create, edit and convert PDF, PowerPoint and Excel files on this machine, with the open-source Aspose engines. Teach it to an agent with: aspose-foss skill install --dir &lt;the agent's skills folder&gt;.</Description>
     <PackageTags>pdf pptx xlsx cli agent skill aspose</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
