@@ -41,13 +41,21 @@ internal static class CommandRunner
         {
             var failed = thrown as OperationFailure;
             Exception cause = failed?.InnerException ?? thrown;
-            CliError error = product.Translate(cause) ?? new CliError(ErrorCode.ENGINE_ERROR, cause.Message, new JsonObject
-            {
-                ["type"] = cause.GetType().FullName,
-                ["message"] = cause.Message,
-            });
+            CliError error = product.Translate(cause) ?? EngineError(cause);
             throw failed is null ? error : OperationFailure.Name(error, failed.Index);
         }
+    }
+
+    private static CliError EngineError(Exception thrown)
+    {
+        var details = new JsonObject { ["type"] = thrown.GetType().FullName, ["message"] = thrown.Message };
+        // An engine can wrap what went wrong in a message that does not say it, such as a missing system library.
+        if (thrown.InnerException is not null)
+        {
+            details["cause"] = thrown.GetBaseException().Message;
+        }
+
+        return new CliError(ErrorCode.ENGINE_ERROR, thrown.Message, details);
     }
 
     // The caller's chosen format decides what is written; a format that writes a set of files turns a file output into a directory.
