@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
@@ -57,16 +56,11 @@ internal static class Annotations
         call();
         PageAnnotation[] removed = [.. before.Where(a => !page.Annotations.Contains(a.Engine))];
         Gone.GetOrCreateValue(page).AddRange(removed.Select(static a => a.Index));
-        return [.. removed.Select(static a => Ordinal(a.Index))];
+        return [.. removed.Select(static a => Locators.Ordinal(a.Index))];
     }
 
-    private static Locator<Page, PageAnnotation> Locator() => new(
-        "annotation",
-        [ValueKinds.Key("ordinal", "[1-9][0-9]*")],
-        (p, a) => [Key(a)],
-        (p, key) => Listed(p).Skip(int.TryParse(key[0], CultureInfo.InvariantCulture, out int number) ? number - 1 : int.MaxValue).Take(1))
+    private static Locator<Page, PageAnnotation> Locator() => Locators.ByPosition<Page, PageAnnotation>("annotation", Listed, (p, a) => Current(a)) with
     {
-        List = Listed,
         Delete = (p, a) =>
         {
             PopupAnnotation? popup = (a.Engine as MarkupAnnotation)?.Popup;
@@ -104,11 +98,9 @@ internal static class Annotations
         ];
     }
 
-    private static string Key(PageAnnotation annotation) =>
+    private static int Current(PageAnnotation annotation) =>
         Gone.GetOrCreateValue(annotation.Page).Skip(annotation.Version).Any(index => index <= annotation.Index)
             ? throw new CliError(ErrorCode.OPS_INVALID,
                 "a later operation of this batch removes an annotation ahead of the one this operation touched, which renumbers it; put that operation before the ones that touch annotations behind it")
-            : Ordinal(annotation.Index);
-
-    private static string Ordinal(int index) => (index + 1).ToString(CultureInfo.InvariantCulture);
+            : annotation.Index;
 }

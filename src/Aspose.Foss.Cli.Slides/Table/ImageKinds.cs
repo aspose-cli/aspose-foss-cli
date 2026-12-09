@@ -37,14 +37,7 @@ internal static class ImageKinds
         return kind;
     }
 
-    public static Locator<Presentation, IPPImage> Images() => new(
-        "image",
-        [SlidesValues.Ordinal],
-        (p, image) => [SlidesValues.Key(All(p).IndexOf(image))],
-        (p, key) => SlidesValues.At(All(p), key[0]))
-    {
-        List = p => All(p),
-    };
+    public static Locator<Presentation, IPPImage> Images() => Locators.ByPosition<Presentation, IPPImage>("image", All, (p, image) => All(p).IndexOf(image));
 
     /// <summary>The address of the picture a picture frame shows, or null.</summary>
     public static string? AddressOf(IPictureFrame frame)

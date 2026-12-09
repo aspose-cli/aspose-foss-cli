@@ -32,13 +32,8 @@ internal static class SlideKinds
         return kind;
     }
 
-    public static Locator<Presentation, ISlide> Slides() => new(
-        "slide",
-        [SlidesValues.Ordinal],
-        (p, s) => [SlidesValues.Key(p.Slides.IndexOf(s))],
-        (p, key) => SlidesValues.At(p.Slides.ToList(), key[0]))
+    public static Locator<Presentation, ISlide> Slides() => Locators.ByPosition<Presentation, ISlide>("slide", p => p.Slides, (p, s) => p.Slides.IndexOf(s)) with
     {
-        List = p => p.Slides,
         Delete = SectionKinds.RemoveSlide,
     };
 

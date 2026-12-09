@@ -71,14 +71,7 @@ internal static class NotesAndComments
         return kind;
     }
 
-    public static Locator<Presentation, CommentAuthor> Authors() => new(
-        "author",
-        [SlidesValues.Ordinal],
-        (p, author) => [SlidesValues.Key(author.Index)],
-        (p, key) => SlidesValues.At(AuthorsOf(p), key[0]))
-    {
-        List = AuthorsOf,
-    };
+    public static Locator<Presentation, CommentAuthor> Authors() => Locators.ByPosition<Presentation, CommentAuthor>("author", AuthorsOf, (p, author) => author.Index);
 
     public static Adder<Presentation, CommentAuthor> AddAuthor() => new(
         "author",
@@ -106,13 +99,8 @@ internal static class NotesAndComments
         return kind;
     }
 
-    public static Locator<ISlide, SlideComment> Comments() => new(
-        "comment",
-        [SlidesValues.Ordinal],
-        (slide, comment) => [Key(comment)],
-        (slide, key) => SlidesValues.At(CommentsOf(slide), key[0]))
+    public static Locator<ISlide, SlideComment> Comments() => Locators.ByPosition<ISlide, SlideComment>("comment", CommentsOf, (slide, comment) => Current(comment)) with
     {
-        List = CommentsOf,
         // The engine also removes the replies the same author wrote to it.
         Delete = (slide, comment) =>
         {
@@ -151,10 +139,10 @@ internal static class NotesAndComments
         [.. Enumerable.Range(0, slide.Presentation!.CommentAuthors.Count).SelectMany(author =>
             Enumerable.Range(0, By(slide, author).Count).Select(index => new SlideComment(slide, author, index, Positions.Of(slide).Version)))];
 
-    private static string Key(SlideComment comment)
+    private static int Current(SlideComment comment)
     {
         Positions.Of(comment.Slide).Check(comment.Version, Line(comment.Author), comment.Index, "comment");
-        return SlidesValues.Key(Enumerable.Range(0, comment.Author).Sum(author => By(comment.Slide, author).Count) + comment.Index);
+        return Enumerable.Range(0, comment.Author).Sum(author => By(comment.Slide, author).Count) + comment.Index;
     }
 
     private static string Line(int author) => $"comments of author {author}";

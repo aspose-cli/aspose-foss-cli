@@ -60,14 +60,8 @@ internal static class TextKinds
     }
 
     /// <summary>The paragraphs below an object whose text frame <paramref name="frame"/> gives, null when it has none.</summary>
-    public static Locator<P, TextParagraph> Paragraphs<P>(Func<P, ITextFrame?> frame, Func<P, TextHolder> holder) => new(
-        "paragraph",
-        [SlidesValues.Ordinal],
-        (owner, paragraph) => [Key(paragraph)],
-        (owner, key) => SlidesValues.At(All(frame(owner), holder(owner)), key[0]))
-    {
-        List = owner => All(frame(owner), holder(owner)),
-    };
+    public static Locator<P, TextParagraph> Paragraphs<P>(Func<P, ITextFrame?> frame, Func<P, TextHolder> holder) =>
+        Locators.ByPosition<P, TextParagraph>("paragraph", owner => All(frame(owner), holder(owner)), (owner, paragraph) => Current(paragraph));
 
     /// <summary>Records that a text was replaced as a whole: the paragraphs taken from it before name other ones now.</summary>
     public static void Replaced(TextHolder holder) => Positions.Of(holder.Owner).Changed(holder.Line, 0, "replaces the whole text that held");
@@ -87,19 +81,12 @@ internal static class TextKinds
         When = owner => frame(owner) is not null,
     };
 
-    public static Locator<TextParagraph, TextRun> Runs() => new(
-        "run",
-        [SlidesValues.Ordinal],
-        (paragraph, run) => [SlidesValues.Key(run.Index)],
-        (paragraph, key) => SlidesValues.At(All(paragraph), key[0]))
-    {
-        List = All,
-    };
+    public static Locator<TextParagraph, TextRun> Runs() => Locators.ByPosition<TextParagraph, TextRun>("run", All, (paragraph, run) => run.Index);
 
-    private static string Key(TextParagraph paragraph)
+    private static int Current(TextParagraph paragraph)
     {
         Positions.Of(paragraph.Holder.Owner).Check(paragraph.Version, paragraph.Holder.Line, paragraph.Index, "paragraph");
-        return SlidesValues.Key(paragraph.Index);
+        return paragraph.Index;
     }
 
     private static List<TextParagraph> All(ITextFrame? frame, TextHolder holder) => frame is null

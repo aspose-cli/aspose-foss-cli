@@ -43,14 +43,10 @@ internal static class CellsTable
     }
 
     /// <summary>Objects reached by their position from 1 in an engine collection that only grows.</summary>
-    public static Locator<P, Numbered<T>> ByOrdinal<P, T>(string segment, Func<P, int> count, Func<P, int, T> at) => new(
+    public static Locator<P, Numbered<T>> ByOrdinal<P, T>(string segment, Func<P, int> count, Func<P, int, T> at) => Locators.ByPosition<P, Numbered<T>>(
         segment,
-        [CellsForms.Ordinal],
-        static (_, item) => [item.Ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture)],
-        (parent, key) => int.TryParse(key[0], out int ordinal) && ordinal <= count(parent) ? [new(at(parent, ordinal - 1), ordinal)] : [])
-    {
-        List = parent => Enumerable.Range(1, count(parent)).Select(ordinal => new Numbered<T>(at(parent, ordinal - 1), ordinal)),
-    };
+        parent => Enumerable.Range(0, count(parent)).Select(index => new Numbered<T>(at(parent, index), index + 1)),
+        static (_, item) => item.Ordinal - 1);
 
     /// <summary>
     /// Objects of a sheet named by where they sit. The engine sorts some collections by place when it saves,

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
 
@@ -52,13 +51,8 @@ internal static class Pages
     /// <summary>The four rotations a page can have; the engine's enumeration also names a full turn, which it stores as none.</summary>
     private static ValueKind<Rotation> Rotations { get; } = ValueKinds.Enum(Rotation.None, Rotation.on90, Rotation.on180, Rotation.on270);
 
-    private static Locator<Document, Page> Locator() => new(
-        "page",
-        [ValueKinds.Key("ordinal", "[1-9][0-9]*")],
-        (d, p) => [d.Pages.IndexOf(p).ToString(CultureInfo.InvariantCulture)],
-        (d, key) => int.TryParse(key[0], CultureInfo.InvariantCulture, out int number) && number <= d.Pages.Count ? [d.Pages[number]] : [])
+    private static Locator<Document, Page> Locator() => Locators.ByPosition<Document, Page>("page", d => d.Pages, (d, p) => d.Pages.IndexOf(p) - 1) with
     {
-        List = d => d.Pages,
         Delete = (d, p) => d.Pages.Delete(d.Pages.IndexOf(p)),
     };
 

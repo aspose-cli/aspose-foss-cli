@@ -37,13 +37,8 @@ internal static class SectionKinds
         return kind;
     }
 
-    public static Locator<Presentation, SlideSection> Sections() => new(
-        "section",
-        [SlidesValues.Ordinal],
-        (p, section) => [SlidesValues.Key(p.Sections.IndexOf(section.Engine))],
-        (p, key) => SlidesValues.At(All(p), key[0]))
+    public static Locator<Presentation, SlideSection> Sections() => Locators.ByPosition<Presentation, SlideSection>("section", All, (p, section) => p.Sections.IndexOf(section.Engine)) with
     {
-        List = All,
         // The slides stay; they join the section before.
         Delete = (p, section) =>
         {

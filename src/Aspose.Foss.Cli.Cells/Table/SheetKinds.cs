@@ -38,15 +38,8 @@ internal static class SheetKinds
         sheet.Add(Flag("rightToLeft", "Whether column A is on the right.", static w => w.RightToLeft, static (w, v) => w.RightToLeft = v));
         sheet.Add(new Row<Sheet, int>("zoom", "The zoom of the sheet's view, in percent, 10 to 400.", ValueKinds.Integer, static found => found.Worksheet.Zoom) { Set = static (found, value) => found.Worksheet.Zoom = value });
 
-        table.Place(table.Root, sheet, new Locator<Workbook, Sheet>(
-            "sheet",
-            [ValueKinds.Key("name", ".+")],
-            static (_, found) => [found.Worksheet.Name],
-            static (book, key) => Sheets(book).Where(found => found.Worksheet.Name == key[0]))
-        {
-            // No delete: the engine keeps the position of each sheet-scoped name when a sheet before it goes.
-            List = Sheets,
-        },
+        // No delete: the engine keeps the position of each sheet-scoped name when a sheet before it goes.
+        table.Place(table.Root, sheet, Locators.ByName<Workbook, Sheet>("sheet", Sheets, static found => found.Worksheet.Name),
         new Adder<Workbook, Sheet>(
             "sheet",
             "Appends an empty worksheet.",
@@ -126,14 +119,8 @@ internal static class SheetKinds
 
     private static Workbook BookOf(Sheet sheet) => sheet.Book;
 
-    private static Locator<P, DefinedName> Names<P>(Func<P, DefinedName, bool> scoped, Func<P, Workbook> book) => new(
-        "name",
-        [ValueKinds.Key("name", ".+")],
-        static (_, found) => [found.Name],
-        (parent, key) => book(parent).DefinedNames.Where(found => scoped(parent, found) && found.Name == key[0]))
-    {
-        List = parent => book(parent).DefinedNames.Where(found => scoped(parent, found)),
-    };
+    private static Locator<P, DefinedName> Names<P>(Func<P, DefinedName, bool> scoped, Func<P, Workbook> book) =>
+        Locators.ByName<P, DefinedName>("name", parent => book(parent).DefinedNames.Where(found => scoped(parent, found)), static found => found.Name);
 
     private static Adder<P, DefinedName> NameAdd<P>(Func<P, int?> scope, Func<P, Workbook> book) => new(
         "name",

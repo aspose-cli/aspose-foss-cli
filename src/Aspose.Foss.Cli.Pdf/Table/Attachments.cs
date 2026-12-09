@@ -1,4 +1,3 @@
-using System.Globalization;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
 
@@ -29,12 +28,6 @@ internal static class Attachments
         table.Place(document, attachment, Locator());
     }
 
-    private static Locator<Document, FileSpecification> Locator() => new(
-        "attachment",
-        [ValueKinds.Key("ordinal", "[1-9][0-9]*")],
-        (d, f) => [(d.EmbeddedFiles.TakeWhile(listed => !ReferenceEquals(listed, f)).Count() + 1).ToString(CultureInfo.InvariantCulture)],
-        (d, key) => d.EmbeddedFiles.Skip(int.TryParse(key[0], CultureInfo.InvariantCulture, out int number) ? number - 1 : int.MaxValue).Take(1))
-    {
-        List = d => d.EmbeddedFiles,
-    };
+    private static Locator<Document, FileSpecification> Locator() => Locators.ByPosition<Document, FileSpecification>(
+        "attachment", d => d.EmbeddedFiles, (d, f) => d.EmbeddedFiles.TakeWhile(listed => !ReferenceEquals(listed, f)).Count());
 }

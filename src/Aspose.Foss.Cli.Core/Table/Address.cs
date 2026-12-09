@@ -93,7 +93,7 @@ internal static class Addresses
 
     private static string KeyText(string[] key) => string.Join('/', key.Select(Escape));
 
-    private static string Escape(string part) => part.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("/", "\\/", StringComparison.Ordinal);
+    public static string Escape(string part) => part.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("/", "\\/", StringComparison.Ordinal);
 
     /// <summary>Splits at each <c>/</c> that is not written <c>\/</c>; <c>\/</c> and <c>\\</c> read back as <c>/</c> and <c>\</c>.</summary>
     private static List<string> Split(string text)

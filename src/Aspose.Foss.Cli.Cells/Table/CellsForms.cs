@@ -30,9 +30,6 @@ internal static partial class CellsForms
     /// <summary>Column letters such as <c>C</c>.</summary>
     public static ValueKind<string> ColumnKey { get; } = Checked(ValueKinds.Key("column", "[A-Z]{1,3}"), static column => A1.ColumnNumber(column));
 
-    /// <summary>A position from 1 in a collection of the engine.</summary>
-    public static ValueKind<string> Ordinal { get; } = ValueKinds.Key("ordinal", "[1-9][0-9]{0,8}");
-
     /// <summary>An area such as <c>A1:C3</c>, top left corner first, as an argument.</summary>
     public static ValueKind<Area> AreaForm { get; } = new(AreaKey.Schema, static written => Area.Parse(AreaKey.Decode(written)), static area => area.ToString());
 

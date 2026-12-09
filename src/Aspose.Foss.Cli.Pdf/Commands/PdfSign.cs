@@ -56,7 +56,7 @@ internal static class PdfSign
             facade.Save(output);
         }
 
-        return new SignResult($"signature/{Signed(output, InputDocument.Password(call.Args), before)}");
+        return new SignResult(Locators.Address("signature", Signed(output, InputDocument.Password(call.Args), before)));
     }
 
     /// <summary>
@@ -103,7 +103,7 @@ internal static class PdfSign
             throw new CliError(ErrorCode.ENGINE_ERROR, $"The new signature '{name}' does not verify in the saved document.");
         }
 
-        return name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("/", "\\/", StringComparison.Ordinal);
+        return name;
     }
 
     private static PKCS7Detached Certificate(Args args)

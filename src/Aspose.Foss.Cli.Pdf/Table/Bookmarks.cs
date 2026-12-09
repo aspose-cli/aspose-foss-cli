@@ -1,4 +1,3 @@
-using System.Globalization;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
 using Aspose.Pdf.Annotations;
@@ -44,31 +43,19 @@ internal static class Bookmarks
     private static OutlineItemCollection New(Document? document, Args args) =>
         new(document?.Outlines) { Title = args.Get<string>("title"), Action = new GoToAction(args.Get<Page>("page")) };
 
-    private static Locator<Document, OutlineItemCollection> TopLevel() => new(
-        "bookmark",
-        [ValueKinds.Key("ordinal", "[1-9][0-9]*")],
-        (d, b) => [Ordinal(Top(d), b)],
-        (d, key) => Top(d).Skip(Skipped(key)).Take(1))
+    private static Locator<Document, OutlineItemCollection> TopLevel() => Locators.ByPosition<Document, OutlineItemCollection>("bookmark", Top, (d, b) => IndexOf(Top(d), b)) with
     {
-        List = Top,
         Delete = (d, b) => d.Outlines.Remove(b),
     };
 
-    private static Locator<OutlineItemCollection, OutlineItemCollection> Nested() => new(
-        "bookmark",
-        [ValueKinds.Key("ordinal", "[1-9][0-9]*")],
-        (parent, b) => [Ordinal(parent, b)],
-        (parent, key) => parent.Skip(Skipped(key)).Take(1))
+    private static Locator<OutlineItemCollection, OutlineItemCollection> Nested() => Locators.ByPosition<OutlineItemCollection, OutlineItemCollection>("bookmark", parent => parent, IndexOf) with
     {
-        List = parent => parent,
         Delete = (parent, b) => parent.Remove(b),
     };
 
     /// <summary>The top-level bookmarks; the outline also enumerates them under their base type.</summary>
     private static IEnumerable<OutlineItemCollection> Top(Document document) => document.Outlines;
 
-    private static int Skipped(string[] key) => int.TryParse(key[0], CultureInfo.InvariantCulture, out int number) ? number - 1 : int.MaxValue;
-
-    private static string Ordinal(IEnumerable<OutlineItemCollection> siblings, OutlineItemCollection bookmark) =>
-        (siblings.TakeWhile(sibling => !ReferenceEquals(sibling, bookmark)).Count() + 1).ToString(CultureInfo.InvariantCulture);
+    private static int IndexOf(IEnumerable<OutlineItemCollection> siblings, OutlineItemCollection bookmark) =>
+        siblings.TakeWhile(sibling => !ReferenceEquals(sibling, bookmark)).Count();
 }

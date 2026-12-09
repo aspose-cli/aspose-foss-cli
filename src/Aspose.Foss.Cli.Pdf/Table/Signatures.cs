@@ -28,14 +28,7 @@ internal static class Signatures
         public Signature Signature => Field.Signature!;
     }
 
-    private static Locator<Document, Signed> Locator() => new(
-        "signature",
-        [ValueKinds.Key("name", ".+")],
-        (d, s) => [s.Field.FullName!],
-        (d, key) => All(d).Where(s => s.Field.FullName == key[0]))
-    {
-        List = All,
-    };
+    private static Locator<Document, Signed> Locator() => Locators.ByName<Document, Signed>("signature", All, static s => s.Field.FullName!);
 
     private static IEnumerable<Signed> All(Document document) =>
         FormFields.Of(document).OfType<SignatureField>().Where(static f => f.Signature is not null).Select(f => new Signed(document, f));

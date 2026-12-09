@@ -124,8 +124,8 @@ internal static class FormFields
         (string Name, bool Signed)[] removed = [.. before.Where(f => !left.Contains(f.Name))];
         return
         [
-            .. removed.Select(static f => $"field/{Key(f.Name)}"),
-            .. removed.Where(static f => f.Signed).Select(static f => $"signature/{Key(f.Name)}"),
+            .. removed.Select(static f => Locators.Address("field", f.Name)),
+            .. removed.Where(static f => f.Signed).Select(static f => Locators.Address("signature", f.Name)),
         ];
     }
 
@@ -134,15 +134,6 @@ internal static class FormFields
         document.Form.Fields.Where(static f => !string.IsNullOrEmpty(f.FullName))
             .GroupBy(static f => f.FullName!, StringComparer.Ordinal)
             .Select(same => same.Skip(1).Any() ? document.Form.FindByName(same.Key) ?? same.First() : same.First());
-    /// <summary>A field name as an address key: a slash or backslash in it is escaped.</summary>
-    private static string Key(string name) => name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("/", "\\/", StringComparison.Ordinal);
 
-    private static Locator<Document, Field> Locator() => new(
-        "field",
-        [ValueKinds.Key("name", ".+")],
-        (d, f) => [f.FullName!],
-        (d, key) => Of(d).Where(f => f.FullName == key[0]))
-    {
-        List = Of,
-    };
+    private static Locator<Document, Field> Locator() => Locators.ByName<Document, Field>("field", Of, static f => f.FullName!);
 }

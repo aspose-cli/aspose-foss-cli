@@ -86,30 +86,20 @@ internal static class TableKinds
         return kind;
     }
 
-    public static Locator<IShape, TableRow> Rows() => new(
-        "row",
-        [SlidesValues.Ordinal],
-        (shape, row) => [Key(row.Table, row.Version, RowAxis, row.Index, "row")],
-        (shape, key) => SlidesValues.At(RowsOf(shape), key[0]))
+    public static Locator<IShape, TableRow> Rows() => Locators.ByPosition<IShape, TableRow>("row", RowsOf, (shape, row) => Current(row.Table, row.Version, RowAxis, row.Index, "row")) with
     {
-        List = RowsOf,
         Delete = (shape, row) => Remove(row.Table, RowAxis, row.Index, () => row.Table.Rows.RemoveAt(row.Index, false)),
     };
 
-    public static Locator<IShape, TableColumn> Columns() => new(
-        "column",
-        [SlidesValues.Ordinal],
-        (shape, column) => [Key(column.Table, column.Version, ColumnAxis, column.Index, "column")],
-        (shape, key) => SlidesValues.At(ColumnsOf(shape), key[0]))
+    public static Locator<IShape, TableColumn> Columns() => Locators.ByPosition<IShape, TableColumn>("column", ColumnsOf, (shape, column) => Current(column.Table, column.Version, ColumnAxis, column.Index, "column")) with
     {
-        List = ColumnsOf,
         Delete = (shape, column) => Remove(column.Table, ColumnAxis, column.Index, () => column.Table.Columns.RemoveAt(column.Index, false)),
     };
 
     public static Locator<IShape, TableCell> Cells() => new(
         "cell",
         [SlidesValues.OrdinalNamed("row"), SlidesValues.OrdinalNamed("column")],
-        (shape, cell) => [Key(cell.Table, cell.Version, RowAxis, cell.Row, "cell"), Key(cell.Table, cell.Version, ColumnAxis, cell.Column, "cell")],
+        (shape, cell) => [SlidesValues.Key(Current(cell.Table, cell.Version, RowAxis, cell.Row, "cell")), SlidesValues.Key(Current(cell.Table, cell.Version, ColumnAxis, cell.Column, "cell"))],
         (shape, key) => CellsOf(shape).Where(cell => cell.Row == SlidesValues.Index(key[0]) && cell.Column == SlidesValues.Index(key[1])))
     {
         List = CellsOf,
@@ -187,10 +177,10 @@ internal static class TableKinds
             return new Effect(At: CellAddress(table, top, left)) { Deleted = covered };
         });
 
-    private static string Key(ITable table, int version, string axis, int index, string step)
+    private static int Current(ITable table, int version, string axis, int index, string step)
     {
         Positions.Of(table).Check(version, axis, index, step);
-        return SlidesValues.Key(index);
+        return index;
     }
 
     // The engine removes a row or column without shortening the spans of merged cells across it, which would leave a span past the table.
