@@ -86,7 +86,7 @@ Success means the change is in the file. It does not mean that the result looks 
 
 ## Passwords
 
-A password never goes into an argument, an ops document or any other file. The CLI reads it from an environment variable, and you give only the variable's name: `--password-env <variable>`, or an argument whose name ends in `Env`.
+A password never goes into an argument, an ops document or any other file. The CLI reads it from an environment variable, and you give only the variable's name: `--password-env <variable>`, or an argument whose name ends in `Env`. A product whose page shows no `--password-env` opens no file with a password: ask the user for a copy saved without it.
 
 **When the user gives you a password, set the variable yourself** in the shell that runs the command, then pass its name. Do not ask the user to set it. Any name will do:
 

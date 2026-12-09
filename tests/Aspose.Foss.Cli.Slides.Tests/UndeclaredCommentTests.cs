@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using Aspose.Foss.Cli.TestKit;
 
 namespace Aspose.Foss.Cli.Slides.Tests;
@@ -70,5 +71,27 @@ public class UndeclaredCommentTests
 
         Assert.DoesNotContain(objects.Values, item => Withdrawn.Contains((string?)item["kind"]));
         Assert.Empty(hits["hits"]!.AsArray());
+    }
+
+    // The table reads no comments, but an edit of something else leaves them as they were.
+    [Fact]
+    public void An_edit_keeps_the_comments_a_deck_has()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeCommented(workspace.PathOf("deck.pptx"));
+        string edited = workspace.PathOf("edited.pptx");
+
+        Expect.Success(Slides.Run("slides", "edit", deck, "--out", edited, "--ops",
+            """{"ops": [{"add": "textBox", "in": "slide/1", "args": {"x": 60, "y": 200, "width": 300, "height": 40, "text": "Reviewed"}}]}"""));
+
+        Assert.Equal(["Agreed"], CommentTexts(deck));
+        Assert.Equal(CommentTexts(deck), CommentTexts(edited));
+    }
+
+    private static string[] CommentTexts(string path)
+    {
+        using ZipArchive package = ZipFile.OpenRead(path);
+        return [.. package.Entries.Where(entry => entry.FullName.StartsWith("ppt/comments/", StringComparison.Ordinal))
+            .SelectMany(entry => XDocument.Load(entry.Open()).Descendants().Where(element => element.Name.LocalName == "text").Select(element => element.Value))];
     }
 }

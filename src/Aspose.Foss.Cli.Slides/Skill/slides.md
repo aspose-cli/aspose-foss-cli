@@ -26,7 +26,7 @@ This page holds what is special to `.pptx`, `.ppsx` (show) and `.potx` (template
 | `section/1` | A named group of slides | set, add, delete |
 | `image/1` | A picture stored in the file | read only; `extract` writes it |
 
-Adds that make a shape: `textBox`, `shape` (a rectangle), `autoShape`, `pictureFrame`, `table`. The action `merge_cells` merges table cells. `x` and `y` are points from the top left corner of the slide.
+Adds that make a shape: `textBox` (it reads back as an `autoShape` with text), `shape` (a rectangle), `autoShape`, `pictureFrame`, `table`. The action `merge_cells` merges table cells. `x` and `y` are points from the top left corner of the slide.
 
 ## Read and search
 
@@ -128,4 +128,4 @@ aspose-foss slides convert final.pptx --to ppsx --out final.ppsx
 - `edit` writes the format of its input. To go from a template or show to a presentation, use `convert`; do not rename the file.
 - **A presentation with a password is reported as `FILE_CORRUPT`.** Ask the user whether the file has a password; if it has, ask for a copy saved without one.
 - Not possible: comments, `.ppt` and `.odp` files, files with a password, links, animations, transitions and backgrounds. Tell the user.
-- **Comments are neither read nor written**: in presentations made by PowerPoint the engine puts them on the wrong slide, and changing one makes a file that PowerPoint cannot open. Tell the user to read or change comments in PowerPoint.
+- **Comments are neither read nor written**: in presentations made by PowerPoint the engine puts them on the wrong slide, and changing one makes a file that PowerPoint cannot open. Tell the user to read or change comments in PowerPoint. An edit keeps the comments a file has.

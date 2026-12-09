@@ -17,8 +17,8 @@ This page holds what is special to `.xlsx` files. The rules for every product ar
 | Address | Object | Changes in `create` |
 |---|---|---|
 | `workbook` | The file: sheet count, active sheet, title | set |
-| `sheet/Stock` | A sheet, by its exact name | set, add |
-| `sheet/Stock/cell/B2` | A cell: `value`, `formula`, `text` (as displayed) | set |
+| `sheet/Stock` | A sheet, by its exact name; add one with `{"add": "sheet", "in": "workbook", "args": {"name": "Stock"}}` | set, add |
+| `sheet/Stock/cell/B2` | A cell: `value`, `formula`; `text` (as displayed) is read only | set |
 | `sheet/Stock/cell/B2/style` | The format of a cell: font, fill, borders, `numberFormat` | set |
 | `sheet/Stock/range/A1:C9` | A block of at most 10,000 cells | used by actions and `--at` |
 | `sheet/Stock/row/1`, `sheet/Stock/column/A` | Height; width in characters | set |
@@ -84,7 +84,7 @@ aspose-foss cells read sales.xlsx --at sheet/Sales/range/A1:D4 --kind cell
 - An `area` in `args` always has two corners: write one cell as `B2:B2`. The address of the new object then ends in `B2`.
 - **`fitToPagesWide` alone also fits the sheet on one page in height**, however long it is. Add `"fitToPagesTall": 0`, as above, to let it run over as many pages as it needs.
 - **A table with `"hasHeaders": true` needs a header row of text, written before the table is added and not changed after**: every cell filled and no two the same, case ignored. A number, a blank, a heading over 255 characters, a repeated heading or a later change is refused. A table name and a defined name are Excel names (a letter first, then letters, digits, `_` or `.`; not like `A1`), and no table has the name of another table or of a defined name. Give every table its own `displayName`: the engine names a new table Table1 on each sheet.
-- **A chart shows one series, with the title "Chart 1", the legend "Series1" and no category names**, and none of them can be set. Write the title and the names in cells beside the chart. Its `data` must not hold `&` or `<`: chart the cells of a sheet whose name has neither.
+- **A chart shows one series, with the title "Chart 1", the legend "Series1" and no category names**, and none of them can be set. Write the title and the names in cells beside the chart. Its `data` must not hold `&` or `<`: chart the cells of a sheet whose name has neither, such as a sheet whose cells are formulas like `='R&D'!B2`.
 - For many rows, generate the ops document with a script. Other files, such as `.csv`, you read yourself.
 
 ## Edit
