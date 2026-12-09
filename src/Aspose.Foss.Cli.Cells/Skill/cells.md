@@ -43,8 +43,9 @@ aspose-foss cells search stock.xlsx --at sheet/Stock/range/A1:Z300 --pattern "pe
 - The first command gives the sheet names. **It lists no cells**: cells are read only through a range or an address.
 - The second command lists every cell that shows something, and skips the empty ones. Use it to find out where the data is.
 - **A search without a range does not look in cells.** It looks only in comments, links and names, and "no hits" then says nothing about the cells.
-- **The size of a sheet cannot be read, and an empty edge of your range does not prove that nothing follows.** Go on to the right and below, such as `AA1:AZ300` and `A301:Z600`, and tell the user which ranges you looked at.
+- **The size of a sheet cannot be read, and an empty edge of your range does not prove that nothing follows.** Go on to the right and below, such as `AA1:AZ300` and `A301:Z600`, and tell the user which ranges you looked at. A range holds at most 10,000 cells.
 - `value` is the stored value, `text` is how it is displayed. A date reads as `2026-09-28T00:00:00`.
+- **A formula without a stored result reads as empty**: no `value`, an empty `text`, and `search ".+"` skips it. Before you say a cell is empty, read the range with `--kind cell` and look at its `formula`. Nothing calculates it: work the result out from the cells it names when you need it. In a PDF the cell prints blank: tell the user.
 
 ## Create
 
@@ -67,7 +68,7 @@ A new workbook has one sheet, `Sheet1`. Rename it first, then add the other shee
   {"add": "conditionalFormatting", "in": "sheet/Sales", "args": {"area": "C2:C3", "type": "CellValue", "operator": "LessThan", "formula1": "1000"}},
   {"set": "sheet/Sales/conditionalFormatting/C2:C3/rule/1", "props": {"style.pattern": "Solid", "style.foregroundColor": "#FFC7CE"}},
   {"add": "chart", "in": "sheet/Sales", "args": {"type": "Column", "data": "Sales!$C$2:$C$3", "area": "F2:L16"}},
-  {"set": "sheet/Sales/pageSetup", "props": {"orientation": "Landscape", "fitToPagesWide": 1}}
+  {"set": "sheet/Sales/pageSetup", "props": {"orientation": "Landscape", "fitToPagesWide": 1, "fitToPagesTall": 0}}
 ]}
 ```
 
@@ -76,10 +77,14 @@ aspose-foss cells create --ops sales.json --out sales.xlsx
 aspose-foss cells read sales.xlsx --at sheet/Sales/range/A1:D4 --kind cell
 ```
 
-- **Formulas are stored, not calculated.** Work out the result yourself and write `value` before `formula` in the same `set`. The other way round, the formula is lost. With `formula` alone, the cell has no value.
+- **Formulas are stored, not calculated.** Work out the result yourself and write `value` before `formula` in the same `set`. The other way round, the formula is lost. With `formula` alone, the cell reads empty and prints blank.
 - **A date is a number with a date format**: the days since 1899-12-30, so 2026-09-28 is 46293. The text `"2026-09-28"` stays text.
-- `write_values` takes one array for each row and at most 10,000 values; use it several times for more. `null` skips a cell. Text stays text, also `"12"` and `"=A1"`.
+- `write_values` takes one array for each row. `null` skips a cell. Text stays text, also `"12"` and `"=A1"`.
+- **One `write_values`, and any range, holds at most 10,000 cells.** Split larger blocks by rows: for 1,200 rows of 20 columns, write rows 1 to 500 with the `cell` `A1`, rows 501 to 1000 with `A501` and the rest with `A1001`, and style `A1:T500`, `A501:T1000` and `A1001:T1200`.
 - An `area` in `args` always has two corners: write one cell as `B2:B2`. The address of the new object then ends in `B2`.
+- **`fitToPagesWide` alone also fits the sheet on one page in height**, however long it is. Add `"fitToPagesTall": 0`, as above, to let it run over as many pages as it needs.
+- **A table with `"hasHeaders": true` needs a header row of text**: every cell filled and no two the same, case ignored. A number, a blank or a repeated heading there is refused.
+- **A chart shows one series, with the title "Chart 1", the legend "Series1" and no category names**, and none of them can be set. Write the title and the names in cells beside the chart. Its `data` must not hold `&` or `<`: give a sheet with a chart a name without them.
 - For many rows, generate the ops document with a script. Other files, such as `.csv`, you read yourself.
 
 ## Edit
@@ -98,18 +103,18 @@ aspose-foss cells create --ops sales.json --out sales.xlsx --overwrite
 
 ```sh
 aspose-foss cells convert sales.xlsx --to pdf --out sales.pdf
+aspose-foss pdf render sales.pdf --to png --out-dir sales-pages
 ```
 
-To look at the result, render that PDF: see the page for `.pdf` files.
+**Look at every page picture before you hand the PDF over.** The second command draws one picture per page. A workbook that someone else made can lose its fills and its headers and footers in the PDF, and text can be cut off at the edge of its column. Tell the user what is missing or cut off.
 
 ## Limits
 
 - **In the PDF, content wider than its column is cut off, and a formatted number loses its first digits.** Set a `width` for every column, or `wrapText` for text, before you convert. Widths do not adjust by themselves.
-- **A formula without a stored value is blank in the PDF.** Write the value too.
 - The PDF uses the fonts of this system, so the number of pages can differ between systems. On a system without a Chinese, Japanese or Korean font, such text is drawn as boxes: ask the user to install a font.
 - An empty `formula` does not prove that the cell has no formula: a cell that shares the formula of another cell reads only its value.
 - Rename a sheet before you write formulas that name it: they are not updated. Sheets cannot be deleted or reordered.
 - A validation refuses wrong input only with `"showError": true`.
-- A chart shows one series. Its title and the names below its columns cannot be set: put a heading in a cell.
 - For several rules on the same cells, add one `conditionalFormatting` and then `rule` to it. Two formats with the same first area are refused. A cell takes one comment; links and validations must not overlap.
-- Not possible: `.xls`, `.xlsm` and `.csv` files, encrypted files, pivot tables, frozen panes, sorting, inserting rows. Tell the user.
+- **A workbook with a password is reported as `FILE_CORRUPT`.** Ask the user whether the file has a password; if it has, ask for a copy saved without one.
+- Not possible: `.xls`, `.xlsm` and `.csv` files, files with a password, pivot tables, frozen panes, sorting, inserting rows. Tell the user.

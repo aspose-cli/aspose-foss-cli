@@ -9,7 +9,7 @@ This page holds what is special to `.pdf` files. The rules for every product are
 | `read`, `search` | Lists objects with their rows; finds text, with its page and rectangle |
 | `create`, `edit` | Makes a new file; writes a changed copy of a file |
 | `merge`, `split` | Joins files in the order given; writes one file for each `--pages` list |
-| `render` | One PNG or JPEG picture for each page, so that you can look at it |
+| `render` | One PNG or JPEG picture for each page, so that you can look at it; `--dpi` is 72 to 600, 150 when not given |
 | `convert` | To `pdf`, `html`, `txt`, `tiff`, `pdfa-1b`, `pdfa-2b` or `pdfa-3b` with `--out`; to `md` or `svg` with `--out-dir`. Also a `.txt` file to `pdf` |
 | `extract` | Page images, attachments or form data, as files |
 | `sign`, `validate` | Adds a digital signature; checks a file against PDF/A, such as the output of a conversion, whose `log` lists only what was wrong before it |
@@ -39,7 +39,7 @@ aspose-foss pdf search form.pdf --pattern "application"
 ```
 
 - The text of a page is its row `text`. The value of a field is not in it: read `field/…`.
-- A page with an empty `text` is usually a scan. `render` it and look at the picture.
+- A page with an empty `text` is a scan, or a page of a damaged file that was opened as a blank page. `render` it and look: when the picture is blank too, tell the user that the file may be damaged, and do not merge, split or convert it.
 - A `rect` is the box around a thing. Parts of its neighbors can lie in the same box: beside slanted text, in the next cell of a table, or in the lines of a long highlight. A hit in the `text` of a page has no `rect` when it runs over several lines, or is raised or lowered, such as a footnote mark. Search for the part on each line, or find the place in the rendered picture.
 
 ## Create
@@ -107,7 +107,7 @@ aspose-foss pdf render redacted.pdf --to png --dpi 200 --out-dir redacted-pages
 aspose-foss pdf create --ops erased.json --out erased.pdf
 ```
 
-Replace text on a page: search for it, redact the `rect` of the hit in white, stamp the new text there, and check the output as above. The old text can stay in the file. Here the same batch also protects the file. The variable `PDF_PASSWORD` holds the password.
+Replace text on a page: search for it, redact the `rect` of the hit in white, stamp the new text there, and check the output as above. The old text can stay in the file. Here the same batch also sets a password to open the file, from the variable `PDF_PASSWORD`; set it yourself, as `SKILL.md` says under Passwords. **`encrypt` sets only a password to open**: whoever opens the file can change everything in it. To keep the values of a form from being changed, `flatten_form` as well.
 
 ```json
 {"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "72 700 145.38 713.2", "color": "#FFFFFF"}},
@@ -139,12 +139,12 @@ aspose-foss pdf read signed.pdf --kind signature
 ## Limits
 
 - **Deleting is not erasing either.** A deleted annotation, bookmark or page can stay in the file, and a part from `split` can hold images of other pages. When that matters, make a new file from pictures, as for a redaction.
-- **Only `sign` keeps signatures valid.** `edit`, `merge`, `split` and `convert --to pdf` write the file anew, and its signatures do not hold in the output (warning `SIGNATURES_INVALIDATED`). Ask the user before you change a signed file. Fill, redact and convert first, sign last. A signed file cannot be converted to PDF/A.
+- **Only `sign` keeps signatures valid.** `edit`, `merge`, `split` and `convert --to pdf` write the file anew, and its signatures do not hold in the output (warning `SIGNATURES_INVALIDATED`). Ask the user before you change a signed file. Fill, redact and convert first, sign last. A signed file cannot be converted to PDF/A. A file changed after signing still shows the box of the signature on the page, though the signature no longer holds: tell the user that it must be signed again.
 - `valid` on a signature says that the signed content is unchanged. It does not say that the signer can be trusted.
 - **Text the system has no font for is lost, with exit code 0.** This happens to Chinese, Japanese or Korean text on a Linux system without such a font, and to all text in a bare container without any font: pages are drawn blank. `add_text` and a converted `.txt` store `?`: read the page's `text`. A stamp or a filled field reads back correctly but is drawn blank: `render` the page and look. If text is missing, ask the user to install a font.
-- A drop-down or list takes only Western European (Latin-1) text. For another option, such as a Chinese one, `flatten_field` the empty field and stamp the text where its `rect` was. The field is then gone: ask the user first. Fields cannot be added or deleted. For a field inside another field, use `flatten_form`, not `flatten_field`.
+- A drop-down or list takes only Western European (Latin-1) text. For another option, such as a Chinese one, `flatten_field` the empty field and stamp the text where its `rect` was. The field is then gone: ask the user first. Fields cannot be added or deleted. For a field inside another field, use `flatten_form`, not `flatten_field`. `extract --what form-fdf` refuses a form whose values hold other than Latin-1 text: use `form-xfdf` or `form-json`.
 - A form that lists no fields can be an XFA form: `extract --what form-json` gives its data, but it cannot be filled.
 - Links are the only annotations that can be added. Put `delete` and `redact_area` before the operations that add or change annotations of the same page: a batch that removes an annotation ahead of one it has already touched is refused.
 - New and inserted pages go to the end. `split` drops the title, bookmarks and attachments, and `merge` keeps only those of its first file. Set the title and bookmarks again; attachments cannot be added. After deleting a page, delete the bookmarks that have lost their `page`.
 - `merge` takes no password: write an open copy first, with `edit --password-env <name>` and the operations `{"ops": [{"do": "decrypt"}]}`. Parts from `split` keep the password. `convert` writes files without a password, except `--to pdf`.
-- Not possible: Word, Excel or PowerPoint files in or out; HTML, Markdown or SVG in; text recognition in scans; table extraction (read the page's `text`); adding attachments. Tell the user.
+- Not possible: Word, Excel or PowerPoint files in or out; HTML, Markdown or SVG in; text recognition in scans; table extraction (read the page's `text`); adding attachments; making a file smaller, except by building it anew from pictures of its pages, as for a redaction (check the size; its text can then not be searched or copied, so ask first). Tell the user.

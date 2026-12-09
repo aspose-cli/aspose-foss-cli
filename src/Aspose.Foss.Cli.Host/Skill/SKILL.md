@@ -9,7 +9,7 @@ description: {{description}}
 
 {{products}}
 
-**Read the page that matches your file before you run anything on it.** The page lists the objects of that kind of file, gives examples that work, and says what is not possible. The rules below are the same for every product. Replace each `<…>` in a template, the brackets included.
+**Read the page that matches your file before you run anything on it, and only that page.** It lists the objects of that kind of file, gives examples that work, and says what is not possible. The other pages are about other kinds of file: open one only when the task goes on with a file of that kind. The rules below are the same for every product. Replace each `<…>` in a template, the brackets included.
 
 ## First commands
 
@@ -42,7 +42,7 @@ aspose-foss <product> search <file> --pattern "<text>" --at <address>
 
 ## The ops document
 
-Save the changes as a JSON file and give its path to `--ops`. Do not put the JSON itself on the command line: shells change its quotes. Each entry has one of five shapes:
+Save the changes as a JSON file and give its path to `--ops`. Do not put the JSON itself on the command line: shells change its quotes. **Save the file as UTF-8**: a file in another encoding is refused with `OPTION_INVALID`. A script must name the encoding, because it otherwise writes the system's code page: in PowerShell 5 `Set-Content <file> -Encoding utf8`, in Python `open(<file>, 'w', encoding='utf-8')`. Each entry has one of five shapes:
 
 ```json
 {"ops": [
@@ -86,7 +86,18 @@ Success means the change is in the file. It does not mean that the result looks 
 
 ## Passwords
 
-Never write a password on the command line or in an ops document. It stays in an environment variable, and you give the variable's name: `--password-env <variable>`, or an argument whose name ends in `Env`. Ask the user to set it. An edited file keeps its password. A product without this option cannot open encrypted files.
+A password never goes into an argument, an ops document or any other file. The CLI reads it from an environment variable, and you give only the variable's name: `--password-env <variable>`, or an argument whose name ends in `Env`.
+
+**When the user gives you a password, set the variable yourself** in the shell that runs the command, then pass its name. Do not ask the user to set it. Any name will do:
+
+```text
+PowerShell:  $env:DOC_PASSWORD = '<password>'; aspose-foss <product> read <file> --password-env DOC_PASSWORD
+bash, zsh:   export DOC_PASSWORD='<password>'; aspose-foss <product> read <file> --password-env DOC_PASSWORD
+```
+
+- Each line sets the variable and runs the command at once, which works also where every command starts a new shell.
+- Single quotes pass the password unchanged. Write a `'` in it as `''` in PowerShell and as `'\''` in bash.
+- Ask the user for the password only when you do not have it. An edited file keeps its password. A product without `--password-env` cannot open a file with a password.
 
 ## Errors
 
@@ -96,8 +107,9 @@ On failure the exit code is not 0 and stderr holds `{"error": {"code", "message"
 |---|---|---|
 | 2 | `USAGE_ERROR`, `OPTION_INVALID` | Correct the command line: pick from `available`, or read `--help` |
 | 3 | `FILE_NOT_FOUND`, `FILE_ACCESS_DENIED` | Check the path in `details.path`; the file can be open in a program |
-| 3 | `PASSWORD_REQUIRED`, `PASSWORD_INVALID` | Ask the user which environment variable holds the password |
-| 3 | `FILE_CORRUPT`, `FILE_TOO_LARGE` (over 512 MB) | Tell the user; another command will not open it either |
+| 3 | `PASSWORD_REQUIRED`, `PASSWORD_INVALID` | The file needs a password, or another one: ask the user for it and set the variable yourself, see Passwords |
+| 3 | `FILE_CORRUPT` | The file is damaged or of another format. For a product without `--password-env` it can also have a password: ask the user whether it has one, and if so, for a copy saved without it. Otherwise tell the user; another command will not open it either |
+| 3 | `FILE_TOO_LARGE` (over 512 MB) | Tell the user |
 | 4 | `OPS_INVALID` | Correct operation `index` as the message says |
 | 4 | `ADDRESS_NOT_FOUND`, `ADDRESS_AMBIGUOUS`, `PAGE_NOT_FOUND` | Pick from `available`, or read the file again |
 | 5 | `OUTPUT_EXISTS`, `OUTPUT_UNWRITABLE` | Use another name or an existing directory; see Outputs |
