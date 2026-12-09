@@ -47,17 +47,18 @@ internal static class CommandTree
         string[] options = [.. args.TakeWhile(arg => arg != "--").Where(arg => arg.StartsWith("--", StringComparison.Ordinal))];
         string? stray = StrayOption(parsed, options);
         string? empty = options.FirstOrDefault(option => option.IndexOfAny(Separators) == option.Length - 1);
-        bool group = command.Action is null;
-        bool runs = parsed.Action == command.Action;
-        if (parsed.Action is not ParseErrorAction && !(runs && (group || stray is not null || empty is not null)))
-        {
-            return null;
-        }
-
-        // The parser reads --name= as --name alone, and takes the next word, if any, as its value.
+        // The parser reads --name= as --name alone and takes the next word, if any, as its value; asked for
+        // help or the version, it would not look at the line at all.
         if (stray is null && empty is not null)
         {
             return new CliError(ErrorCode.USAGE_ERROR, $"Option '{empty[..^1]}' has no value after '{empty[^1]}'.");
+        }
+
+        bool group = command.Action is null;
+        bool runs = parsed.Action == command.Action;
+        if (parsed.Action is not ParseErrorAction && !(runs && (group || stray is not null)))
+        {
+            return null;
         }
 
         string message = stray is not null ? $"Unrecognized option '{stray}'."
