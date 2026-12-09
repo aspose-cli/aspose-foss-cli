@@ -103,23 +103,29 @@ internal static class PdfExtract
         return [new ExtractedItem(file, "document")];
     }
 
-    // The engine writes the whole FDF in Latin-1, so it would write any other character of a name or a value as ?.
     private static void Fdf(Aspose.Pdf.Facades.Form form, Stream output)
     {
-        string? field = form.FieldNames.FirstOrDefault(name => OutsideLatin1(name) || OutsideLatin1(form.GetField(name)));
+        string? field = form.FieldNames.FirstOrDefault(name => !KeptInFdf(name) || !KeptInFdf(form.GetField(name)));
         if (field is not null)
         {
             var details = new JsonObject();
             Undeclared.Describe(details, "form-fdf", ["form-json", "form-xfdf"]);
             throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                $"The name or the value of the field {field} holds characters outside Latin-1, which the engine writes into an FDF as ?; extract form-json or form-xfdf instead.",
+                $"The name or the value of the field {field} holds a character an FDF does not keep: one above U+00FF, which the engine writes as ?, "
+                + "or a control character other than tab, line feed and carriage return, U+007F to U+00A0 or U+00AD, which a reader takes as another character or none; "
+                + "extract form-json or form-xfdf instead.",
                 details);
         }
 
         form.ExportFdf(output);
     }
 
-    private static bool OutsideLatin1(string? text) => text?.Any(static character => character > 'ÿ') == true;
+    // The engine writes each character of an FDF string as its Latin-1 byte, with no /Encoding, and any other as ?.
+    // A reader takes that byte in PDFDocEncoding, which reads it as the same character only for these: elsewhere it reads
+    // A0 as €, 18 to 1F and 80 to 9E as other characters, and the other control bytes, 7F, 9F and AD as none. A bare carriage
+    // return comes back as a line feed, as a line break in any PDF string does, which is not counted as other text.
+    private static bool KeptInFdf(string? text) => text is null || text.All(static character =>
+        character is '\t' or '\n' or '\r' or (>= ' ' and <= '~') or (>= '\u00A1' and <= '\u00FF' and not '\u00AD'));
 }
 
 /// <param name="Items">The files written, in the document's order.</param>

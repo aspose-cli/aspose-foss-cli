@@ -4,7 +4,7 @@ using Aspose.Foss.Cli.TestKit;
 
 namespace Aspose.Foss.Cli.Pdf.Tests;
 
-// The engine writes the whole FDF in Latin-1, every other letter as a question mark, so an export
+// The engine writes each letter of an FDF as its Latin-1 byte, every other letter as a question mark, so an export
 // that would lose a field's name or value is refused, and the caller is pointed at the exports that keep it.
 public class FdfExportTests
 {
@@ -35,10 +35,17 @@ public class FdfExportTests
         JsonObject result = Expect.Success(Cli.Run("pdf", "extract", input, "--what", "form-fdf", "--out-dir", target));
 
         Assert.Equal([("form.fdf", "document")], Cli.Objects(result["items"]).Select(item => ((string)item["file"]!, (string)item["at"]!)));
-        string fdf = Encoding.Latin1.GetString(File.ReadAllBytes(Path.Combine(target, "form.fdf")));
+        string fdf = AsReaderTakesIt(File.ReadAllBytes(Path.Combine(target, "form.fdf")));
         Assert.Contains("(Größe)", fdf);
         Assert.Contains("(Café Müller)", fdf);
     }
+
+    /// <summary>
+    /// The bytes as a reader takes an FDF string, in PDFDocEncoding: it reads a byte as its Latin-1 character only for tab, line feed,
+    /// carriage return, 20 to 7E and A1 to FF but AD; any other byte is another character or none, here U+FFFD, which no assertion expects.
+    /// </summary>
+    private static string AsReaderTakesIt(byte[] bytes) =>
+        new([.. bytes.Select(static b => b is 0x09 or 0x0A or 0x0D or (>= 0x20 and <= 0x7E) or (>= 0xA1 and not 0xAD) ? (char)b : '\uFFFD')]);
 
     /// <summary>One page with the text field "name" (value "Ann") and a second one whose name and value are written in UTF-16, as a PDF can hold any letter.</summary>
     private static string TwoFields(string path, string name, string value) => new RawPdf()

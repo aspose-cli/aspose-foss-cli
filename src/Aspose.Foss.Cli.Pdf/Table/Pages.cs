@@ -13,8 +13,8 @@ internal static class Pages
     public static ObjectKind<Page> Place(DocumentTable<Document> table, ObjectKind<Document> document)
     {
         ObjectKind<Page> page = new("page", "A page.");
-        page.Add(new Row<Page, double>("width", "The width as the page is shown, after its rotation, in points.", ValueKinds.Number, p => p.Width));
-        page.Add(new Row<Page, double>("height", "The height as the page is shown, after its rotation, in points.", ValueKinds.Number, p => p.Height));
+        page.Add(new Row<Page, double>("width", "The width of its media box, after its rotation, in points; rect is the area render shows.", ValueKinds.Number, p => p.Width));
+        page.Add(new Row<Page, double>("height", "The height of its media box, after its rotation, in points; rect is the area render shows.", ValueKinds.Number, p => p.Height));
         page.Add(new Row<Page, Rectangle?>("rect", "The area of the page that is shown, in the coordinates of every position on it; its lower left corner is not 0 0 on every page.", PdfValues.Rectangle, Shown));
         page.Add(new Row<Page, Rotation>("rotation", "The rotation of the page, clockwise. Setting it changes the page as displayed, so it also moves the positions that later operations name.", Rotations, Turn)
         {
@@ -30,7 +30,11 @@ internal static class Pages
     }
 
     /// <summary>The page's rect: the area render shows, the crop box within the media box, on the page as displayed.</summary>
-    public static Rectangle Shown(Page page) => page.RotationMatrix.Transform(page.GetPageRect(considerRotation: false));
+    /// <remarks>
+    /// The engine's GetPageRect reads only a crop box the page holds itself; CropBox and MediaBox also take one the page
+    /// inherits from the page tree, and render shows that one.
+    /// </remarks>
+    public static Rectangle Shown(Page page) => page.RotationMatrix.Transform(page.CropBox.Intersect(page.MediaBox));
 
     /// <summary>A rectangle in the page's own coordinates, as it lies on the page as displayed.</summary>
     public static Rectangle? Displayed(Page page, Rectangle? own) => own is null ? null : page.RotationMatrix.Transform(own);
