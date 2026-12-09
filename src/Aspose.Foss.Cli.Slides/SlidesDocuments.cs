@@ -18,10 +18,14 @@ internal static class SlidesDocuments
     public static string EngineVersion() => typeof(Presentation).Assembly.GetName().Version!.ToString(3);
 
     // The engine checks nothing when it opens a file and reads its parts on use: a file that is
-    // no zip, or a part that is no XML, surfaces as the BCL's own exception from either.
+    // no zip, or a part that is no XML, surfaces as the BCL's own exception from either. A file
+    // protected with a password is no zip either, and the CLI does not look inside to tell why.
     public static CliError? Translate(Exception exception) => exception switch
     {
-        InvalidDataException or XmlException => new CliError(ErrorCode.FILE_CORRUPT, $"The file is not a readable presentation: {exception.Message}"),
+        InvalidDataException => new CliError(ErrorCode.FILE_CORRUPT,
+            "The file is not a readable presentation package: it may be damaged, protected with a password (which this product cannot open), "
+            + $"or a file of another format under this extension. Detail: {exception.Message}"),
+        XmlException => new CliError(ErrorCode.FILE_CORRUPT, $"The file is not a readable presentation: {exception.Message}"),
         _ => null,
     };
 
