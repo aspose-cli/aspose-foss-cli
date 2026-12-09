@@ -121,7 +121,7 @@ aspose-foss pdf read locked.pdf --password-env PDF_PASSWORD --kind page
 
 ## Other commands
 
-Pages cannot be moved. To reorder them, split into parts and merge the parts in the new order. That loses the title, bookmarks and attachments, and makes several fields of one that is on several pages: ask the user first when the file has any. `signer.pfx` is a certificate with its key, and `PFX_PASSWORD` holds its password. The `--rect` of `sign` takes whole numbers.
+Pages cannot be moved. To reorder them, split into parts and merge the parts in the new order. That loses the title, bookmarks and attachments, and makes several fields of one that is on several pages: ask the user first when the file has any. `signer.pfx` is a certificate with its key, and `PFX_PASSWORD` holds its password. The `--rect` of `sign` takes whole numbers. Make it 200 points wide or more and look at the rendered page: the text of the signature is cut off at the edge, not wrapped.
 
 ```sh
 aspose-foss pdf merge report.pdf filled.pdf --out merged.pdf

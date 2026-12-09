@@ -122,7 +122,7 @@ aspose-foss slides convert final.pptx --to ppsx --out final.ppsx
 - **You cannot look at the result.** There is no picture and no PDF output. Compare `x`, `y`, `width` and `height` of the shapes so that they do not overlap, and tell the user to check the slides. The slide size cannot be read: stay within the area that the existing shapes use.
 - **Deleting is not erasing.** A picture stays in the file after its frame or its slide is deleted, and `extract` still writes it. The CLI cannot remove it: tell the user when the picture is confidential.
 - **Charts, diagrams and the shapes inside a group are not listed and not searched.** An edit keeps them. No hit does not mean that the text is not on the slide.
-- A placeholder can take its place from the layout. When setting `x`, `y`, `width` or `height` gives `ENGINE_ERROR`, leave it there. When all four read 0, set all four in one operation or none.
+- A placeholder can take its place from the layout. When setting `x`, `y`, `width` or `height` gives `ENGINE_ERROR`, leave it there, or delete it and add a `textBox` where you want the text. When all four read 0, set all four in one operation or none.
 - `fill.color` and `line.color` are missing when the color comes from the theme. Setting `null` removes the fill or line.
 - Do not put a line break into the `text` of a run. To add a line, use the add `paragraph`. To remove one, set the whole `text` of the shape again: paragraphs and runs cannot be deleted.
 - New table rows and columns go to the end. A row or column that a merged cell crosses cannot be deleted, none can be added after a merged last one, and a merge cannot overlap an earlier merge. So add and delete rows and columns first, and merge last.
