@@ -12,7 +12,7 @@ This page holds what is special to `.pdf` files. The rules for every product are
 | `render` | One PNG or JPEG picture for each page, so that you can look at it |
 | `convert` | To `pdf`, `html`, `txt`, `tiff`, `pdfa-1b`, `pdfa-2b` or `pdfa-3b` with `--out`; to `md` or `svg` with `--out-dir`. Also a `.txt` file to `pdf` |
 | `extract` | Page images, attachments or form data, as files |
-| `sign`, `validate` | Adds a digital signature; checks a file against PDF/A |
+| `sign`, `validate` | Adds a digital signature; checks a file against PDF/A, such as the output of a conversion, whose `log` lists only what was wrong before it |
 
 ## Objects
 
@@ -62,40 +62,32 @@ A new file has no pages: add them first. `logo.png` is any picture.
 ```sh
 aspose-foss pdf create --ops report.json --out report.pdf
 aspose-foss pdf render report.pdf --to png --pages "1-2" --out-dir report-pictures
-```
-
-`stamp_text` does not wrap: a long line runs off the page. For running text, write a `.txt` file and convert it; that wraps lines and adds pages.
-
-```sh
 aspose-foss pdf convert report.pdf --to txt --out report.txt
 aspose-foss pdf convert report.txt --to pdf --out from-text.pdf
 ```
+
+`stamp_text` does not wrap: a long line runs off the page. For running text, write a `.txt` file and convert it, like the last command; that wraps lines and adds pages. `add_text` has no font size or color, so use `stamp_text`.
 
 ## Edit
 
 Fill a form. A check box takes `checked`; a drop-down or a radio group takes one of its options as `value`.
 
 ```json
-{"ops": [
-  {"set": "field/applicant", "props": {"value": "Li Lei"}},
+{"ops": [{"set": "field/applicant", "props": {"value": "Li Lei"}},
   {"set": "field/approved", "props": {"checked": true}},
-  {"set": "field/city", "props": {"value": "Paris"}}
-]}
+  {"set": "field/city", "props": {"value": "Paris"}}]}
 ```
 
 ```sh
 aspose-foss pdf edit form.pdf --ops fill.json --out filled.pdf
 ```
 
-Remove content for good (redact). A file with a form is refused, so flatten it first, in the same batch; the output has no form any more, so keep the original. The rectangle here is the `rect` of `field/applicant`. A field without `rect` has several controls: write a flattened copy and find each of them there. Then check the output:
-- **Only what you meant to remove is gone.** Every letter whose middle is in the rectangle goes, also a neighbor's. The result has the page's `text` after the redaction: compare it with the `text` before. If more is missing, start again from the input with a smaller rectangle, or stamp the lost text again.
-- **What you meant to remove is gone everywhere.** Other pages, the title and the bookmarks keep their text: a search must find no hit. It cannot see drawn marks, such as a check box or a radio button, or the text in a scan: `render` the output and look, and for a scan also look at the pictures that `extract --what images` writes from it. Nor does it look inside attachments, which are often the source of the page: write them with `extract --what attachments` and look in each. They cannot be changed or removed here, so tell the user what is still in them, or that you could not check. A gradient (a shaded color area) is only painted over and stays in the file: do not promise its removal.
+Take content off a page (redact). A file with a form is refused, so flatten it first, in the same batch; the output has no form any more, so keep the original. The rectangle here is the `rect` of `field/applicant`. A field without `rect` has several controls: write a flattened copy and find each of them there. Then check the output:
+- **Nothing else is gone.** Every letter whose middle is in the rectangle goes, also a neighbor's. The result has the page's `text` after the redaction: compare it with the `text` before. If more is missing, start again from the input with a smaller rectangle, or stamp the lost text again.
+- **All that you meant is gone from every page.** Search for it: there must be no hit. A search cannot see drawn marks, such as a check box or a radio button, or the text in a scan: `render` the output and look.
 
 ```json
-{"ops": [
-  {"do": "flatten_form"},
-  {"do": "redact_area", "args": {"page": "page/1", "rect": "72 660 272 680"}}
-]}
+{"ops": [{"do": "flatten_form"}, {"do": "redact_area", "args": {"page": "page/1", "rect": "72 660 272 680"}}]}
 ```
 
 ```sh
@@ -103,14 +95,24 @@ aspose-foss pdf edit filled.pdf --ops redact.json --out redacted.pdf
 aspose-foss pdf search redacted.pdf --pattern "Li Lei"
 ```
 
-Replace text on a page: search for it, redact the `rect` of the hit in white, stamp the new text there, and check the output as above. Here the same batch also protects the file. The variable `PDF_PASSWORD` holds the password.
+**A redacted file can still hold what you took off the page**, where no search and no picture shows it, and so can its title, bookmarks and attachments. When nobody may get it back, as with confidential data or a file for outsiders, make a new file from pictures of the redacted pages, and give out only that one. Each page is as wide and high as the `rect` of the old one and filled by its picture. Write the operations with a script when there are many pages. Tell the user that the text of the new file cannot be searched or copied.
 
 ```json
-{"ops": [
-  {"do": "redact_area", "args": {"page": "page/1", "rect": "72 700 145.38 713.2", "color": "#FFFFFF"}},
+{"ops": [{"add": "page", "in": "document", "args": {"width": 612, "height": 792}},
+  {"do": "stamp_image", "args": {"page": "page/1", "image": "redacted-pages/page-1.png", "x": 0, "y": 0, "width": 612, "height": 792}}]}
+```
+
+```sh
+aspose-foss pdf render redacted.pdf --to png --dpi 200 --out-dir redacted-pages
+aspose-foss pdf create --ops erased.json --out erased.pdf
+```
+
+Replace text on a page: search for it, redact the `rect` of the hit in white, stamp the new text there, and check the output as above. The old text can stay in the file. Here the same batch also protects the file. The variable `PDF_PASSWORD` holds the password.
+
+```json
+{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "72 700 145.38 713.2", "color": "#FFFFFF"}},
   {"do": "stamp_text", "args": {"page": "page/1", "text": "Account 5822", "x": 72, "y": 700, "fontSize": 12}},
-  {"do": "encrypt", "args": {"passwordEnv": "PDF_PASSWORD"}}
-]}
+  {"do": "encrypt", "args": {"passwordEnv": "PDF_PASSWORD"}}]}
 ```
 
 ```sh
@@ -136,12 +138,10 @@ aspose-foss pdf read signed.pdf --kind signature
 
 ## Limits
 
-- **Deleting is not erasing.** The text of a deleted annotation or bookmark stays in the file, and so does a deleted page that a bookmark or link leads to. Redact first, then delete; `"-20000 -20000 20000 20000"` is a whole page with everything outside its edges. Before you delete a bookmark, set its `title` to something else. A part from `split` can still hold images of other pages.
+- **Deleting is not erasing either.** A deleted annotation, bookmark or page can stay in the file, and a part from `split` can hold images of other pages. When that matters, make a new file from pictures, as for a redaction.
 - **Only `sign` keeps signatures valid.** `edit`, `merge`, `split` and `convert --to pdf` write the file anew, and its signatures do not hold in the output (warning `SIGNATURES_INVALIDATED`). Ask the user before you change a signed file. Fill, redact and convert first, sign last. A signed file cannot be converted to PDF/A.
-- The `log` of a conversion to PDF/A lists what was wrong before it. Whether the output conforms, `validate` says.
 - `valid` on a signature says that the signed content is unchanged. It does not say that the signer can be trusted.
 - **Text the system has no font for is lost, with exit code 0.** This happens to Chinese, Japanese or Korean text on a Linux system without such a font. `add_text` and a converted `.txt` store `?`: read the page's `text`. A stamp or a filled field reads back correctly but is drawn blank: `render` the page and look. If text is missing, ask the user to install a font.
-- Use `stamp_text` rather than `add_text`, which has no font size or color. Text already on a page cannot be edited, only redacted and stamped again.
 - A drop-down or list takes only Western European (Latin-1) text. For another option, such as a Chinese one, `flatten_field` the empty field and stamp the text where its `rect` was. The field is then gone: ask the user first. Fields cannot be added or deleted. For a field inside another field, use `flatten_form`, not `flatten_field`.
 - A form that lists no fields can be an XFA form: `extract --what form-json` gives its data, but it cannot be filled.
 - Links are the only annotations that can be added. Put `delete` and `redact_area` before the operations that add or change annotations of the same page: a batch that removes an annotation ahead of one it has already touched is refused.

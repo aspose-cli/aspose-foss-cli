@@ -49,10 +49,14 @@ After each boundary come the tests that check it: a project under `tests/`, with
 
 - **Deleting is not erasing.** The text of a deleted annotation or bookmark stays in the PDF's bytes;
   the picture of a deleted picture frame stays in the presentation, and `slides extract` still writes
-  it. To remove what a PDF page shows, use `redact_area`; a document with a form is refused until
-  `flatten_form` has run. It clears the rectangle on that page, not a copy of the same text in a
-  bookmark, the title or an attachment. Tests, for text, form values, annotations, images and drawn
-  paths, not for a gradient painted by the `sh` operator, which is only covered: `Pdf.Tests/RedactTests`.
+  it.
+- **Redacting is not erasing.** `redact_area` takes what lies under a rectangle off one page, so that
+  the page neither shows it nor gives it to a search (`Pdf.Tests/RedactTests`). The saved file can
+  still hold it, and somebody with a PDF tool can get it out: the engine leaves a picture, a flattened
+  field or an annotation in the file while anything else still refers to it, such as the resources of
+  another page or the structure of a tagged document. Copies in a bookmark, the title or an attachment
+  stay as well. **To erase, render the redacted pages and create a new PDF from the pictures**; it holds
+  those pixels and nothing else of the old file. Test: `Pdf.Tests/ErasedFileTests`.
 - **`pdf split` does not remove content.** A part can still hold images of pages it does not show.
 - **Encryption is not kept everywhere.** `pdf edit`, `sign`, `split` and `convert --to pdf` keep it.
   Rendered pages, extracted files and other conversions of an encrypted PDF are not encrypted, nor are

@@ -4,14 +4,14 @@ using Aspose.Pdf.Annotations;
 
 namespace Aspose.Foss.Cli.Pdf;
 
-/// <summary>Removing what a page shows in an area, for good.</summary>
+/// <summary>Taking what a page shows in an area off the page. The engine can leave it elsewhere in the file.</summary>
 internal static class Redaction
 {
     public static IEnumerable<TableAction<Document>> All => [RedactArea()];
 
     private static TableAction<Document> RedactArea() => new(
         "redact_area",
-        "Removes the text, images, drawings and annotations of a page under a rectangle and paints the area over. A letter goes when its middle is under the rectangle, whatever it belongs to: the page's text in the result shows what is left. A gradient is only painted over and stays in the file. Refused while the document has a form (fields, controls, or any XFA form, even an empty one): flatten the form first.",
+        "Takes the text, images, drawings and annotations under a rectangle off a page and paints the area over. A letter goes when its middle is under the rectangle, whatever it belongs to: the page's text in the result shows what is left. The saved file can still hold what was taken off; only a new PDF made from the rendered pages cannot. Refused while the document has a form (fields, controls, or any XFA form, even an empty one): flatten the form first.",
         [
             Argument.Address("page", "The page.", "page"),
             Argument.Value("rect", "The area, \"left bottom right top\" in points on the page as displayed, such as a search hit's rect.", PdfValues.Rectangle),
