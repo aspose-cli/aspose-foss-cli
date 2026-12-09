@@ -7,7 +7,7 @@ public static class SlidesProduct
 {
     public static ProductDefinition Definition { get; } = new(
         "slides",
-        "Read, search, create and edit PowerPoint presentations (.pptx, .ppsx, .potx): text, shapes, tables, pictures, notes and comments.",
+        "Read, search, create and edit PowerPoint presentations (.pptx, .ppsx, .potx): text, shapes, tables, pictures and notes.",
         "Aspose.Slides.FOSS",
         SlidesDocuments.EngineVersion,
         [

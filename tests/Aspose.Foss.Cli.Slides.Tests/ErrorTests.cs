@@ -42,16 +42,16 @@ public class ErrorTests
         Assert.False(File.Exists(output));
     }
 
-    private static readonly string[] Adds = ["author", "autoShape", "column", "comment", "notes", "paragraph", "pictureFrame", "row", "section", "shape", "table", "textBox"];
-    private static readonly string[] Roots = ["author", "image", "presentation", "section", "slide"];
+    private static readonly string[] Adds = ["autoShape", "column", "notes", "paragraph", "pictureFrame", "row", "section", "shape", "table", "textBox"];
+    private static readonly string[] Roots = ["image", "presentation", "section", "slide"];
 
     // What is not offered is refused as undeclared: no add slide, no add run, no layout or master kind.
     [Theory]
     [InlineData("""{"ops": [{"set": "slide/1", "props": {"color": "red"}}]}""", "color", new[] { "hidden", "name" })]
     [InlineData("""{"ops": [{"add": "slide", "in": "presentation"}]}""", "slide", null)]
     [InlineData("""{"ops": [{"add": "run", "in": "slide/1/shape/2/paragraph/1", "args": {"text": "x"}}]}""", "run", null)]
-    [InlineData("""{"ops": [{"set": "layout/1", "props": {"name": "x"}}]}""", "layout", new[] { "author", "image", "presentation", "section", "slide" })]
-    [InlineData("""{"ops": [{"set": "master/1", "props": {"name": "x"}}]}""", "master", new[] { "author", "image", "presentation", "section", "slide" })]
+    [InlineData("""{"ops": [{"set": "layout/1", "props": {"name": "x"}}]}""", "layout", new[] { "image", "presentation", "section", "slide" })]
+    [InlineData("""{"ops": [{"set": "master/1", "props": {"name": "x"}}]}""", "master", new[] { "image", "presentation", "section", "slide" })]
     [InlineData("""{"ops": [{"do": "clone", "args": {}}]}""", "clone", new[] { "merge_cells" })]
     public void What_is_not_declared_is_refused_with_what_is_available(string ops, string requested, string[]? available)
     {

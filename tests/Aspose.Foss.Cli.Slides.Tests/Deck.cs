@@ -68,7 +68,6 @@ internal static class Deck
     /// <item>Data: Grid, a 3 by 3 table, each cell "r&lt;row&gt;c&lt;column&gt;", its first two cells of row 1 merged;
     /// Oval, an ellipse "Round" filled blue and outlined green 2 points wide; Photo, a picture of <see cref="PhotoBytes"/>.</item>
     /// <item>End: Closing, a rectangle "Thanks".</item>
-    /// <item>Authors Ann (A) and Bob (B); comments "Check this" by Ann on Intro, "Numbers?" by Bob and "Agreed" by Ann on Data.</item>
     /// <item>Sections Opening (from Intro) and Body (from Data); title "Rich deck".</item>
     /// </list>
     /// </summary>
@@ -119,12 +118,6 @@ internal static class Deck
         IAutoShape closing = end.Shapes!.AddAutoShape(ShapeType.Rectangle, 36, 36, 200, 50);
         closing.Name = "Closing";
         closing.AddTextFrame("Thanks");
-
-        ICommentAuthor ann = presentation.CommentAuthors.AddAuthor("Ann", "A");
-        ICommentAuthor bob = presentation.CommentAuthors.AddAuthor("Bob", "B");
-        ann.Comments.AddComment("Check this", intro, new PointF(10, 10), new DateTime(2026, 1, 2, 3, 4, 5));
-        bob.Comments.AddComment("Numbers?", data, new PointF(20, 20), new DateTime(2026, 2, 3, 4, 5, 6));
-        ann.Comments.AddComment("Agreed", data, new PointF(30, 30), new DateTime(2026, 3, 4, 5, 6, 7));
 
         presentation.Sections.AddSection("Opening", intro);
         presentation.Sections.AddSection("Body", data);

@@ -64,16 +64,16 @@ public class SearchTests
     }
 
     [Fact]
-    public void Search_looks_in_the_text_of_cells_notes_and_comments_too()
+    public void Search_looks_in_the_text_of_cells_and_notes_too()
     {
         using var workspace = new Workspace();
         string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
         string grid = Deck.At(deck, 1, "Grid");
 
-        JsonObject result = Expect.Success(Slides.Run("slides", "search", deck, "--pattern", "note|Agreed|r3c3", "--regex"));
+        JsonObject result = Expect.Success(Slides.Run("slides", "search", deck, "--pattern", "note|r3c3", "--regex"));
 
         Assert.Equal(
-            [("slide/1/notes", "text", "note", 8), ($"{grid}/cell/3/3", "text", "r3c3", 0), ("slide/2/comment/1", "text", "Agreed", 0)],
+            [("slide/1/notes", "text", "note", 8), ($"{grid}/cell/3/3", "text", "r3c3", 0)],
             Hits(result));
     }
 

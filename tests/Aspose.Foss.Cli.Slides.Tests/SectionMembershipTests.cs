@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Aspose.Foss.Cli.TestKit;
 using Aspose.Slides.Foss;
-using Aspose.Slides.Foss.Drawing;
 
 namespace Aspose.Foss.Cli.Slides.Tests;
 
@@ -131,7 +130,6 @@ public class SectionMembershipTests
     [InlineData(0, """{"set": "slide/1/shape/2", "props": {"text": "Changed"}}""")]
     [InlineData(1, """{"set": "presentation", "props": {"title": "Changed"}}""")]
     [InlineData(0, """{"set": "slide/1/notes", "props": {"text": "Changed"}}""")]
-    [InlineData(1, """{"set": "slide/2/comment/1", "props": {"text": "Changed"}}""")]
     public void With_an_empty_section_an_edit_that_leaves_slides_and_sections_alone_keeps_the_section_list(int empty, string op)
     {
         using var workspace = new Workspace();
@@ -154,7 +152,7 @@ public class SectionMembershipTests
     });
 
     /// <summary>
-    /// Slides S1 to S4, each with a box, S1 with notes and S2 with a comment, in sections A (S1, S2) and
+    /// Slides S1 to S4, each with a box, S1 with notes, in sections A (S1, S2) and
     /// B (S3, S4), and an empty section E first or between them. The engine cannot make an empty
     /// section, so it is written into the package.
     /// </summary>
@@ -169,7 +167,6 @@ public class SectionMembershipTests
             }
 
             slides[0].NotesSlideManager.AddNotesSlide().NotesTextFrame.Text = "Notes";
-            presentation.CommentAuthors.AddAuthor("Ann", "A").Comments.AddComment("Note", slides[1], new PointF(1, 1), new DateTime(2026, 1, 1));
             presentation.Sections.AddSection("A", slides[0]);
             presentation.Sections.AddSection("B", slides[2]);
         });

@@ -20,9 +20,7 @@ public class OrdinalTests
         ("Grid/column/N", """{"width": 50}"""),
         ("Grid/cell/N/1", """{"text": "x"}"""),
         ("Grid/cell/1/N", """{"text": "x"}"""),
-        ("slide/1/comment/N", """{"text": "x"}"""),
         ("section/N", """{"name": "x"}"""),
-        ("author/N", """{"name": "x"}"""),
     ];
 
     public static TheoryData<string> ReadForms => [.. Settable.Select(each => each.Form).Append("image/N").SelectMany(form => Huge.Select(number => form.Replace("N", number)))];

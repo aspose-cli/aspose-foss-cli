@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
 using Aspose.Slides.Foss;
@@ -8,7 +7,7 @@ namespace Aspose.Foss.Cli.Slides.Tests;
 public class ReadTests
 {
     [Fact]
-    public void Reading_lists_the_presentation_then_each_slide_with_what_it_holds_then_sections_authors_and_images()
+    public void Reading_lists_the_presentation_then_each_slide_with_what_it_holds_then_sections_and_images()
     {
         using var workspace = new Workspace();
         string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
@@ -22,11 +21,11 @@ public class ReadTests
         string[] addresses = Slides.Addresses(result);
         Assert.Equal(
             ["presentation", "slide/1", title, $"{title}/paragraph/1", $"{title}/paragraph/1/run/1", $"{title}/paragraph/2", $"{title}/paragraph/2/run/1",
-             Deck.At(deck, 0, "Link"), Deck.At(deck, 0, "Logo"), "slide/1/notes", "slide/1/notes/paragraph/1", "slide/1/notes/paragraph/1/run/1", "slide/1/comment/1",
+             Deck.At(deck, 0, "Link"), Deck.At(deck, 0, "Logo"), "slide/1/notes", "slide/1/notes/paragraph/1", "slide/1/notes/paragraph/1/run/1",
              "slide/2", grid, $"{grid}/row/1", $"{grid}/row/2", $"{grid}/row/3", $"{grid}/column/1", $"{grid}/column/2", $"{grid}/column/3",
              $"{grid}/cell/1/1", $"{grid}/cell/1/1/paragraph/1", $"{grid}/cell/1/1/paragraph/1/run/1", $"{grid}/cell/1/3"],
-            addresses.Take(25));
-        Assert.Equal(["section/1", "section/2", "author/1", "author/2", "image/1", "image/2"], addresses[^6..]);
+            addresses.Take(24));
+        Assert.Equal(["section/1", "section/2", "image/1", "image/2"], addresses[^4..]);
     }
 
     // The read-only rows against what the engine reads from the same file.
@@ -67,10 +66,6 @@ public class ReadTests
         Assert.Equal((1, 2), (merged.RowSpan, merged.ColSpan));
         Assert.Equal(("#0000FF", "#008000", 2.0), ((string?)Row(Deck.At(deck, 1, "Oval"))["fill.color"], (string?)Row(Deck.At(deck, 1, "Oval"))["line.color"], (double)Row(Deck.At(deck, 1, "Oval"))["line.width"]!));
 
-        Assert.Equal(("Check this", "author/1", "2026-01-02T03:04:05"),
-            ((string?)Row("slide/1/comment/1")["text"], (string?)Row("slide/1/comment/1")["author"], (string?)Row("slide/1/comment/1")["createdTime"]));
-        Assert.Equal(presentation.CommentAuthors[0].Comments[0].CreatedTime,
-            DateTime.Parse((string)Row("slide/1/comment/1")["createdTime"]!, CultureInfo.InvariantCulture));
         Assert.Equal([("Opening", "slide/1", 1), ("Body", "slide/2", 2)], new[] { "section/1", "section/2" }
             .Select(at => ((string)Row(at)["name"]!, (string)Row(at)["firstSlide"]!, (int)Row(at)["slideCount"]!)));
         Assert.Equal(presentation.Images.AsIEnumerable.Select(image => (image.ContentType, image.Width, image.Height, image.BinaryData.Length)),

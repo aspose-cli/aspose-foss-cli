@@ -10,8 +10,6 @@ public class PersistenceTests
     private const string AddShape = """{"add": "shape", "in": "slide/1", "args": {"x": 10, "y": 20, "width": 200, "height": 100, "text": "Draft"}}""";
     private const string AddTable = """{"add": "table", "in": "slide/1", "args": {"x": 10, "y": 20, "columnWidths": [100, 120], "rowHeights": [30, 40]}}""";
     private const string AddNotes = """{"add": "notes", "in": "slide/1"}""";
-    private const string AddAuthor = """{"add": "author", "in": "presentation", "args": {"name": "Ann", "initials": "A"}}""";
-    private const string AddComment = """{"add": "comment", "in": "slide/1", "args": {"author": "author/1", "text": "Draft"}}""";
     private const string AddSection = """{"add": "section", "in": "presentation", "args": {"name": "Draft", "slide": "slide/1"}}""";
 
     // The first shape added to the new presentation's slide gets the engine's id 2.
@@ -75,10 +73,7 @@ public class PersistenceTests
         new("cell.border.bottom.color", "#AABBCC") { Prepare = [AddTable], At = Cell },
         new("cell.border.bottom.width", 4) { Prepare = [AddTable], At = Cell },
         new("notes.text", "Say hello\nThen the numbers") { Prepare = [AddNotes] },
-        new("comment.text", "Looks good") { Prepare = [AddAuthor, AddComment] },
         new("section.name", "Opening") { Prepare = [AddSection] },
-        new("author.name", "Ann Smith") { Prepare = [AddAuthor] },
-        new("author.initials", "AS") { Prepare = [AddAuthor] },
     ];
 
     public static TheoryData<string> Settable => [.. Table.Settable];

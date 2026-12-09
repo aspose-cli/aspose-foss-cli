@@ -14,7 +14,6 @@ public class IsolationTests
     [InlineData(1, "Grid", "/cell/2/2", """{"text": "Changed"}""")]
     [InlineData(0, "Title", "/paragraph/2/run/1", """{"fontItalic": true}""")]
     [InlineData(0, null, "slide/1/notes", """{"text": "New note"}""")]
-    [InlineData(0, null, "slide/2/comment/2", """{"text": "Changed"}""")]
     [InlineData(0, null, "section/2", """{"name": "Main"}""")]
     [InlineData(0, null, "presentation", """{"subject": "Isolation"}""")]
     public void Changing_one_object_leaves_every_other_object_as_it_was(int slide, string? shape, string suffix, string props)
