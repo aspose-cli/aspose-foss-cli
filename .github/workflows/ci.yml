@@ -29,5 +29,9 @@ jobs:
           global-json-file: global.json
       - run: dotnet build --configuration Release
       - run: dotnet test --configuration Release --no-build
-      # Loads all four engines in one process on this platform.
-      - run: dotnet run --project src/Aspose.Foss.Cli --configuration Release --no-build -- schema
+      # The package, installed as a user installs it, runs every example of the Skill.
+      - run: dotnet run eng/pack.cs
+      - run: dotnet tool install --tool-path installed --add-source artifacts Aspose.Foss.Cli
+      - run: dotnet test tests/Aspose.Foss.Cli.Tests --configuration Release --no-build
+        env:
+          ASPOSE_FOSS_CLI: ${{ github.workspace }}/installed/aspose-foss${{ runner.os == 'Windows' && '.exe' || '' }}

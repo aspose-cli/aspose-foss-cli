@@ -6,7 +6,8 @@ namespace Aspose.Foss.Cli.TestKit;
 /// <summary>
 /// Runs the real executable in its own process, as <c>dotnet aspose-foss.dll</c>, which works the same
 /// on Windows and on Linux. The test project references <c>src/Aspose.Foss.Cli</c>, so the build puts
-/// the executable of the same configuration next to the test assembly.
+/// the executable of the same configuration next to the test assembly. The environment variable
+/// <c>ASPOSE_FOSS_CLI</c> names an installed executable to run instead, such as the one of a package.
 /// </summary>
 public static class RealCli
 {
@@ -18,13 +19,14 @@ public static class RealCli
     /// <summary><see cref="Run"/> in this directory, with these environment variables added to the test's own.</summary>
     public static CliRun RunIn(string directory, IReadOnlyDictionary<string, string> variables, params string[] args)
     {
-        string executable = Path.Combine(AppContext.BaseDirectory, "aspose-foss.dll");
-        if (!File.Exists(executable))
+        string? installed = Environment.GetEnvironmentVariable("ASPOSE_FOSS_CLI");
+        string built = Path.Combine(AppContext.BaseDirectory, "aspose-foss.dll");
+        if (installed is null && !File.Exists(built))
         {
-            throw new FileNotFoundException("reference src/Aspose.Foss.Cli from the test project, so that the build copies the executable next to it", executable);
+            throw new FileNotFoundException("reference src/Aspose.Foss.Cli from the test project, so that the build copies the executable next to it", built);
         }
 
-        var start = new ProcessStartInfo("dotnet")
+        var start = new ProcessStartInfo(installed ?? "dotnet", installed is null ? [built, .. args] : args)
         {
             WorkingDirectory = directory,
             RedirectStandardInput = true,
@@ -33,8 +35,6 @@ public static class RealCli
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        start.ArgumentList.Add(executable);
-        args.ToList().ForEach(start.ArgumentList.Add);
         foreach ((string name, string value) in variables)
         {
             start.Environment[name] = value;

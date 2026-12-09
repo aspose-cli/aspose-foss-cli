@@ -20,24 +20,32 @@ tables and macros, when it saves one.
 `aspose-foss schema` lists every command; `aspose-foss schema pdf/ops` (`slides/ops`, `cells/ops`)
 lists every object, what can be set on it and every operation. `--help` works at every level.
 
-## Quick start
+## Install
 
-There is no published package yet. Build from source with the .NET 10 SDK (10.0.300 or later), in a
+There is no published package yet. Make the packages with the .NET 10 SDK (10.0.300 or later), in a
 clone of this repository:
 
 ```sh
-dotnet build -c Release
+dotnet run eng/pack.cs
 ```
 
-Put the build output on the `PATH`, in bash or in PowerShell:
+They are in `artifacts`:
 
-```sh
-export PATH="$PWD/src/Aspose.Foss.Cli/bin/Release/net10.0:$PATH"
-```
+- **An archive that needs no .NET**, for Windows (`aspose-foss-<version>-win-x64.zip`) and for Linux
+  (`aspose-foss-<version>-linux-x64.tar.gz`). Unpack it and put its folder on the `PATH`.
+- **A .NET tool**, for a machine with the .NET 10 SDK:
 
-```powershell
-$env:PATH = "$PWD/src/Aspose.Foss.Cli/bin/Release/net10.0$([IO.Path]::PathSeparator)$env:PATH"
-```
+  ```sh
+  dotnet tool install --global --add-source artifacts Aspose.Foss.Cli
+  ```
+
+A desktop Linux has what the CLI needs from the system. A server or a container can lack it:
+
+- ICU (on Debian and Ubuntu `libicu` with a number, such as `libicu74`). Without it nothing runs.
+- At least one font, such as `fonts-dejavu-core`. Without any, pages are drawn without their text.
+- fontconfig and freetype (`libfontconfig1` brings both), for `cells convert`.
+
+## Quick start
 
 In an empty directory, save this as `create.json`:
 
@@ -118,7 +126,7 @@ does not expand `~`; if your shell does not either, write the home directory out
 
 ## Limits that come from the engines and the system
 
-- **Platforms.** Windows and Linux are tested; macOS is not.
+- **Platforms.** Windows and Linux on x64 are tested; macOS and ARM are not.
 - **Fonts.** The CLI brings none. Text without an embedded font is drawn with the system's fonts, so
   pixels and, in `cells convert`, page breaks can differ between Windows and Linux.
 - **Chinese, Japanese and Korean** need an installed font with the characters. Without one they are
@@ -127,8 +135,6 @@ does not expand `~`; if your shell does not either, write the home directory out
 - **Two rare PDF page settings** are ignored, in reading, rendering and placing alike: a rotation the
   page inherits from the page tree, and `UserUnit`. Other viewers show such a page, and what was placed
   on it, turned or larger.
-- **Linux libraries.** `cells convert` draws with SkiaSharp, which needs fontconfig and freetype from
-  the system (on Debian and Ubuntu, the package `libfontconfig1` brings both).
 
 ## Build and test
 

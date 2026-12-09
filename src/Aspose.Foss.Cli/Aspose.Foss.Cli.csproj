@@ -3,8 +3,27 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>aspose-foss</AssemblyName>
-    <Description>The executable: the list of products and nothing else.</Description>
+    <!-- Every command runs in English, so the translations of System.CommandLine are never read. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
+
+  <!-- The package is a .NET tool; eng/pack.cs also makes the archives that need no .NET. It is one package for every
+       system: a package for each would be smaller, but on Windows it is started through a .cmd file, where the shell
+       takes an & or | in an argument, such as the text of a document, for a command. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <PackageId>Aspose.Foss.Cli</PackageId>
+    <Description>A command line that lets an AI agent read, create, edit and convert PDF, PowerPoint and Excel files on this machine, with the open-source Aspose engines. Install its Skill with: aspose-foss skill install.</Description>
+    <PackageTags>pdf pptx xlsx cli agent skill aspose</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\LICENSE" Link="LICENSE" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Aspose.Foss.Cli.Host\Aspose.Foss.Cli.Host.csproj" />
@@ -12,5 +31,22 @@
     <ProjectReference Include="..\Aspose.Foss.Cli.Pdf\Aspose.Foss.Cli.Pdf.csproj" />
     <ProjectReference Include="..\Aspose.Foss.Cli.Slides\Aspose.Foss.Cli.Slides.csproj" />
   </ItemGroup>
+
+  <!-- What ships with the executable keeps its license: the texts and the manifest of each package, from the package's own folder, <id>/<version>. -->
+  <Target Name="PublishLicenses" BeforeTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="ResolvePackageAssets;ResolveFrameworkReferences">
+    <ItemGroup>
+      <ShippedAsset Include="@(RuntimeCopyLocalItems);@(NativeCopyLocalItems);@(RuntimeTargetsCopyLocalItems)" />
+      <ShippedPackage Include="@(ShippedAsset->'%(NuGetPackageId)/%(NuGetPackageVersion)'->Distinct())" />
+      <PackageFolder Include="$(NuGetPackageRoot)$([System.String]::Copy('%(ShippedPackage.Identity)').ToLowerInvariant())" />
+      <PackageFolder Include="%(ResolvedRuntimePack.PackageDirectory)" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+    </ItemGroup>
+    <ItemGroup>
+      <LicenseFile Include="%(PackageFolder.FullPath)/LICENSE*;%(PackageFolder.FullPath)/license/*;%(PackageFolder.FullPath)/THIRD-PARTY*" Package="$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('%(PackageFolder.FullPath)'))))" />
+      <ResolvedFileToPublish Include="@(LicenseFile)" RelativePath="licenses/%(LicenseFile.Package)/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+      <!-- Not under its own name, which a NuGet package does not take. -->
+      <Manifest Include="%(PackageFolder.FullPath)/*.nuspec" />
+      <ResolvedFileToPublish Include="@(Manifest)" RelativePath="licenses/%(Manifest.Filename)/package.xml" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
 </Project>
