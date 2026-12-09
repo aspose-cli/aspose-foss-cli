@@ -25,7 +25,7 @@ public class TextTests
         using Presentation saved = Deck.Open(output);
         Assert.Equal(["One", "Two", "Three"], FrameOf(saved, holder).Paragraphs.AsIEnumerable.Select(paragraph => paragraph.Text));
         Assert.Equal(["One", "Two", "Three"],
-            Slides.Objects(Slides.Success(Slides.Run("slides", "read", output, "--at", at, "--kind", "paragraph")))
+            Slides.Objects(Expect.Success(Slides.Run("slides", "read", output, "--at", at, "--kind", "paragraph")))
                 .Select(paragraph => (string?)paragraph["props"]!["text"]));
     }
 
@@ -168,7 +168,9 @@ public class TextTests
 
     [Theory]
     [MemberData(nameof(TextHolders))]
-    [Covers("add paragraph")]
+    [Covers("add paragraph in shape")]
+    [Covers("add paragraph in cell")]
+    [Covers("add paragraph in notes")]
     public void Adding_a_paragraph_appends_one_with_one_run_of_that_text(string holder)
     {
         using var workspace = new Workspace();
@@ -192,7 +194,7 @@ public class TextTests
     }
 
     [Fact]
-    [Covers("add notes")]
+    [Covers("add notes in slide")]
     public void Adding_notes_gives_a_slide_empty_notes_and_a_slide_that_has_notes_keeps_them()
     {
         using var workspace = new Workspace();
@@ -254,7 +256,7 @@ public class TextTests
         {
             JsonNode details = Slides.Refused(deck, output, $$$"""{"ops": [{"set": "{{{at}}}", "props": {"{{{row}}}": "#FF0000"}}]}""", "OPS_INVALID", 4)["details"]!;
             Assert.Equal((0, at, row), ((int)details["index"]!, (string?)details["at"], (string?)details["requested"]));
-            Assert.Equal(has.Order(StringComparer.Ordinal), Slides.Strings(details["available"]).Order(StringComparer.Ordinal));
+            Assert.Equal(has.Order(StringComparer.Ordinal), Expect.Strings(details["available"]).Order(StringComparer.Ordinal));
         }
     }
 
@@ -271,9 +273,9 @@ public class TextTests
         JsonNode rectangle = Slides.Refused(deck, output, $$$"""{"ops": [{"add": "row", "in": "{{{title}}}"}]}""", "OPS_INVALID", 4)["details"]!;
 
         Assert.Equal((1, logo, "paragraph"), ((int)picture["index"]!, (string?)picture["at"], (string?)picture["requested"]));
-        Assert.Empty(Slides.Strings(picture["available"]));
+        Assert.Empty(Expect.Strings(picture["available"]));
         Assert.Equal((0, title, "row"), ((int)rectangle["index"]!, (string?)rectangle["at"], (string?)rectangle["requested"]));
-        Assert.Equal(["paragraph"], Slides.Strings(rectangle["available"]));
+        Assert.Equal(["paragraph"], Expect.Strings(rectangle["available"]));
     }
 
     /// <summary>The rows every shape has.</summary>

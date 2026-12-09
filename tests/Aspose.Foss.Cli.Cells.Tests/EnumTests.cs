@@ -17,7 +17,7 @@ public sealed class EnumTests : IDisposable
 
     public void Dispose() => workspace.Dispose();
 
-    private static string[] Members(JsonNode declared) => declared["value"]?["enum"] is JsonArray members ? Cli.Strings(members) : [];
+    private static string[] Members(JsonNode declared) => declared["value"]?["enum"] is JsonArray members ? Expect.Strings(members) : [];
 
     /// <summary>Every settable enumeration row with each of its members, as <c>kind.row</c> and member.</summary>
     public static TheoryData<string, string> RowMembers => [.. Ops.Value["kinds"]!.AsArray()

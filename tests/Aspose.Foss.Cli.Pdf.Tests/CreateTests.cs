@@ -12,7 +12,7 @@ public class CreateTests
         using var workspace = new Workspace();
         string target = workspace.PathOf("new.pdf");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "create", "--out", target));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "create", "--out", target));
 
         Assert.Equal("pdf", (string?)result["format"]);
         Assert.False((bool)result["encrypted"]!);
@@ -33,7 +33,7 @@ public class CreateTests
             ]}
             """;
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "create", "--ops", ops, "--out", target));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "create", "--ops", ops, "--out", target));
 
         using Document saved = Engine.Open(target);
         Assert.Equal("Made here", saved.Info.Title);
@@ -52,9 +52,9 @@ public class CreateTests
     {
         using var workspace = new Workspace();
 
-        JsonObject error = Cli.Failure(Cli.Run("pdf", "create", "--out", workspace.PathOf("new.docx")), "FORMAT_UNSUPPORTED", 6);
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "create", "--out", workspace.PathOf("new.docx")), "FORMAT_UNSUPPORTED", 6);
 
-        Assert.Equal([".pdf"], Cli.Strings(error["details"]!["available"]));
+        Assert.Equal([".pdf"], Expect.Strings(error["details"]!["available"]));
         Assert.False(File.Exists(workspace.PathOf("new.docx")));
     }
 }

@@ -16,7 +16,7 @@ public class PasswordTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("locked.pdf"), [new PageSpec("Alpha")], Secret);
 
-        Cli.Failure(Cli.Run(Arguments(command, file, workspace)), "PASSWORD_REQUIRED", 3);
+        Expect.Failure(Cli.Run(Arguments(command, file, workspace)), "PASSWORD_REQUIRED", 3);
     }
 
     [Theory]
@@ -28,7 +28,7 @@ public class PasswordTests
         using var wrong = new PasswordVariable("not-the-password");
         string file = Engine.Make(workspace.PathOf("locked.pdf"), [new PageSpec("Alpha")], Secret);
 
-        Cli.Failure(Cli.Run([.. Arguments(command, file, workspace), "--password-env", wrong.Name]), "PASSWORD_INVALID", 3);
+        Expect.Failure(Cli.Run([.. Arguments(command, file, workspace), "--password-env", wrong.Name]), "PASSWORD_INVALID", 3);
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public class PasswordTests
         using var password = new PasswordVariable(Secret);
         string file = Engine.Make(workspace.PathOf("locked.pdf"), [new PageSpec("Alpha")], Secret);
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "read", file, "--at", "page/1", "--password-env", password.Name));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "read", file, "--at", "page/1", "--password-env", password.Name));
 
         Assert.True((bool)result["encrypted"]!);
         Assert.Contains("Alpha", (string?)Assert.Single(Cli.Objects(result["objects"]))["props"]!["text"]);
@@ -52,7 +52,7 @@ public class PasswordTests
         string file = Engine.Make(workspace.PathOf("locked.pdf"), [new PageSpec("Alpha")], Secret);
         string pages = workspace.PathOf("pages");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "render", file, "--to", "png", "--password-env", password.Name, "--out-dir", pages));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "render", file, "--to", "png", "--password-env", password.Name, "--out-dir", pages));
 
         Assert.Equal([1], result["pages"]!.AsArray().Select(page => (int)page!));
         Engine.PngSize(Path.Combine(pages, "page-1.png"));
@@ -66,7 +66,7 @@ public class PasswordTests
         string input = Engine.Make(workspace.PathOf("locked.pdf"), [new PageSpec("Alpha")], Secret);
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject result = Cli.Success(Cli.Run(
+        JsonObject result = Expect.Success(Cli.Run(
             "pdf", "edit", input, "--password-env", password.Name, "--ops", """{"ops": [{"set": "document", "props": {"title": "Still locked"}}]}""", "--out", output));
 
         Assert.True((bool)result["encrypted"]!);

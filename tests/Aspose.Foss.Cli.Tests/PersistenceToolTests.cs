@@ -10,8 +10,9 @@ public class PersistenceToolTests
     private const string Ops = """
         {"root": "document",
          "kinds": [{"name": "document", "rows": [{"name": "title", "set": true}, {"name": "pageCount"}]},
-                   {"name": "page", "delete": true, "move": true, "rows": [{"name": "rotation", "set": true}]}],
-         "adds": [{"name": "page"}],
+                   {"name": "page", "delete": true, "move": true, "rows": [{"name": "rotation", "set": true}]},
+                   {"name": "bookmark", "rows": []}],
+         "adds": [{"name": "page", "in": "document"}, {"name": "bookmark", "in": "document"}, {"name": "bookmark", "in": "bookmark"}],
          "actions": [{"name": "encrypt"}]}
         """;
 
@@ -19,10 +20,10 @@ public class PersistenceToolTests
 
     private static readonly SetCase[] AllSets = [new("document.title", "T"), new("page.rotation", "on90")];
 
-    private static readonly string[] AllNamed = ["add page", "delete page", "move page", "do encrypt"];
+    private static readonly string[] AllNamed = ["add page in document", "add bookmark in document", "add bookmark in bookmark", "delete page", "move page", "do encrypt"];
 
     [Fact]
-    public void The_declarations_are_the_settable_rows_and_the_ops_that_use_adds_deletes_moves_and_actions()
+    public void The_declarations_are_the_settable_rows_and_the_ops_that_use_adds_in_their_parents_deletes_moves_and_actions()
     {
         Assert.Equal(["document.title", "page.rotation"], Toy.Settable);
         Assert.Equal(AllNamed, Toy.Named);
@@ -36,7 +37,16 @@ public class PersistenceToolTests
     {
         var failure = Assert.Throws<TrueException>(() => Toy.AssertCovered(AllSets[..1], AllNamed[1..]));
 
-        Assert.Contains("declared without a case: [set page.rotation, add page]", failure.Message);
+        Assert.Contains("declared without a case: [set page.rotation, add page in document]", failure.Message);
+    }
+
+    // The same name below another parent is another engine call, so a case for one parent leaves the other missing.
+    [Fact]
+    public void An_add_with_a_case_below_one_parent_is_missing_below_another()
+    {
+        var failure = Assert.Throws<TrueException>(() => Toy.AssertCovered(AllSets, AllNamed.Where(name => name != "add bookmark in bookmark")));
+
+        Assert.Contains("declared without a case: [add bookmark in bookmark]", failure.Message);
     }
 
     [Fact]

@@ -20,7 +20,7 @@ public class CreateTests
         using var workspace = new Workspace();
         string target = workspace.PathOf("new." + format);
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "create", "--out", target));
+        JsonObject result = Expect.Success(Slides.Run("slides", "create", "--out", target));
 
         Assert.Equal(format, (string?)result["format"]);
         Assert.False((bool)result["encrypted"]!);
@@ -37,7 +37,7 @@ public class CreateTests
         string target = workspace.PathOf("new." + format);
 
         // The engine's new presentation holds one slide; the contract does not say how many create makes.
-        JsonObject result = Slides.Success(Slides.Run("slides", "create", "--out", target,
+        JsonObject result = Expect.Success(Slides.Run("slides", "create", "--out", target,
             "--ops", """{"ops": [{"set": "slide/1", "props": {"name": "Named"}}]}"""));
 
         Assert.Equal(format, (string?)result["format"]);

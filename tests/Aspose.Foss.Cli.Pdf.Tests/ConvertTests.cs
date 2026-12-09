@@ -29,10 +29,10 @@ public partial class ConvertTests
         bool fileSet = target is "md" or "svg";
         string output = workspace.PathOf(fileSet ? "out" : "out" + Extension(target));
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "convert", file, "--to", target, fileSet ? "--out-dir" : "--out", output));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "convert", file, "--to", target, fileSet ? "--out-dir" : "--out", output));
 
         Assert.Equal(target, (string?)result["format"]);
-        Cli.AssertSatisfiesItsSchema(result, "convert");
+        PublishedSchema.AssertResultSatisfies(Cli.Run, "pdf/convert", result);
         switch (target)
         {
             case "pdf":
@@ -63,7 +63,7 @@ public partial class ConvertTests
                 break;
             default:
                 Assert.Equal(pages, Engine.PageTexts(output).Length);
-                JsonObject validation = Cli.Success(Cli.Run("pdf", "validate", output, "--profile", target));
+                JsonObject validation = Expect.Success(Cli.Run("pdf", "validate", output, "--profile", target));
                 Assert.True((bool)validation["valid"]!, validation.ToJsonString());
                 break;
         }
@@ -83,13 +83,13 @@ public partial class ConvertTests
         string certificate = workspace.Write("signer.pfx", Certificates.Pfx(password.Value));
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
         string signed = workspace.PathOf("signed.pdf");
-        Cli.Success(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--certificate-password-env", password.Name, "--out", signed));
+        Expect.Success(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--certificate-password-env", password.Name, "--out", signed));
         string output = workspace.PathOf("out.pdf");
 
-        Cli.Failure(Cli.Run("pdf", "convert", signed, "--to", target, "--out", output), "ENGINE_ERROR", 6);
+        Expect.Failure(Cli.Run("pdf", "convert", signed, "--to", target, "--out", output), "ENGINE_ERROR", 6);
 
         Assert.False(File.Exists(output));
-        Assert.Empty(Cli.Stages(workspace.Root));
+        Assert.Empty(Expect.Stages(workspace.Root));
     }
 
     [Fact]
@@ -102,9 +102,9 @@ public partial class ConvertTests
         string pdfa = workspace.PathOf("out-a.pdf");
         string txt = workspace.PathOf("out.txt");
 
-        Cli.Success(Cli.Run("pdf", "convert", input, "--to", "pdf", "--password-env", password.Name, "--out", pdf));
-        Cli.Success(Cli.Run("pdf", "convert", input, "--to", "pdfa-2b", "--password-env", password.Name, "--out", pdfa));
-        Cli.Success(Cli.Run("pdf", "convert", input, "--to", "txt", "--password-env", password.Name, "--out", txt));
+        Expect.Success(Cli.Run("pdf", "convert", input, "--to", "pdf", "--password-env", password.Name, "--out", pdf));
+        Expect.Success(Cli.Run("pdf", "convert", input, "--to", "pdfa-2b", "--password-env", password.Name, "--out", pdfa));
+        Expect.Success(Cli.Run("pdf", "convert", input, "--to", "txt", "--password-env", password.Name, "--out", txt));
 
         Assert.False(Engine.OpensWithoutPassword(pdf));
         Assert.Equal([FirstLine], Engine.PageTexts(pdf, password.Value));
@@ -125,7 +125,7 @@ public partial class ConvertTests
         string input = workspace.Write("in.txt", FirstLine);
         string output = workspace.PathOf("out.pdf");
 
-        Cli.Success(Cli.Run("pdf", "convert", input, "--to", "pdf", "--password-env", password.Name, "--out", output));
+        Expect.Success(Cli.Run("pdf", "convert", input, "--to", "pdf", "--password-env", password.Name, "--out", output));
 
         Assert.True(Engine.OpensWithoutPassword(output));
     }
@@ -139,7 +139,7 @@ public partial class ConvertTests
         using var workspace = new Workspace();
         string input = Engine.Make(workspace.PathOf("in.pdf"), FirstLine);
 
-        Cli.Failure(Cli.Run("pdf", "convert", input, "--to", target, option, workspace.PathOf(name)), "OPTION_INVALID", 2);
+        Expect.Failure(Cli.Run("pdf", "convert", input, "--to", target, option, workspace.PathOf(name)), "OPTION_INVALID", 2);
 
         Assert.False(Path.Exists(workspace.PathOf(name)));
     }

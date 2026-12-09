@@ -31,7 +31,7 @@ public class FormatTests
 
         CliRun run = Slides.Run("slides", "edit", deck, "--ops", """{"ops": [{"set": "slide/1", "props": {"name": "Edited"}}]}""", "--out", output);
 
-        Slides.Failure(run, "FORMAT_UNSUPPORTED", 6);
+        Expect.Failure(run, "FORMAT_UNSUPPORTED", 6);
         Assert.False(File.Exists(output));
     }
 
@@ -58,7 +58,7 @@ public class FormatTests
                 _ => ["slides", "extract", file, "--what", "images", "--out-dir", output],
             };
 
-            Slides.Failure(Slides.Run(args), "FILE_CORRUPT", 3);
+            Expect.Failure(Slides.Run(args), "FILE_CORRUPT", 3);
             Assert.False(Path.Exists(output), $"{command} published {output}");
         }
     }
@@ -69,10 +69,10 @@ public class FormatTests
         using var workspace = new Workspace();
         string deck = Deck.Build(workspace.PathOf("empty.pptx"), _ => { });
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "read", deck));
+        JsonObject result = Expect.Success(Slides.Run("slides", "read", deck));
 
         Assert.Equal(0, (int)Slides.Objects(result)[0]["props"]!["slideCount"]!);
-        Slides.Success(Slides.Run("slides", "convert", deck, "--to", "potx", "--out", workspace.PathOf("empty.potx")));
+        Expect.Success(Slides.Run("slides", "convert", deck, "--to", "potx", "--out", workspace.PathOf("empty.potx")));
     }
 
     /// <summary>The smallest spreadsheet package: content types, a root relationship and a workbook with one sheet.</summary>

@@ -25,7 +25,11 @@ public sealed record SetCase(string Row, JsonNode Value)
     public override string ToString() => Row;
 }
 
-/// <summary>Marks a test that proves an add, a delete, a move or an action: <c>add page</c>, <c>delete page</c>, <c>move shape</c>, <c>do encrypt</c>.</summary>
+/// <summary>
+/// Marks a test that proves an add, a delete, a move or an action on the real engine: <c>add page in document</c>,
+/// <c>delete page</c>, <c>move shape</c>, <c>do encrypt</c>. An add is named with its parent, as one name can be
+/// declared below several parents, each with its own engine call; a test marks only the parents it runs.
+/// </summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public sealed class CoversAttribute(string name) : Attribute
 {
@@ -44,8 +48,8 @@ public sealed class CoversAttribute(string name) : Attribute
 /// </summary>
 public sealed class Persistence(string product, string extension, Func<string[], CliRun> cli)
 {
-    private readonly Lazy<JsonObject> ops = new(() => Success(cli(["schema", $"{product}/ops"])));
-    private readonly Lazy<bool> edits = new(() => Success(cli(["schema"]))["products"]!.AsArray()
+    private readonly Lazy<JsonObject> ops = new(() => Expect.Success(cli(["schema", $"{product}/ops"])));
+    private readonly Lazy<bool> edits = new(() => Expect.Success(cli(["schema"]))["products"]!.AsArray()
         .Single(item => (string?)item!["id"] == product)!["commands"]!.AsArray()
         .Any(command => (string?)command!["name"] == "edit"));
 
@@ -54,9 +58,9 @@ public sealed class Persistence(string product, string extension, Func<string[],
         .Where(row => row!["set"] is not null)
         .Select(row => $"{kind["name"]}.{row!["name"]}"))];
 
-    /// <summary>Every add, every kind's delete and move, and every action, as the op that uses it: <c>add page</c>, <c>do encrypt</c>.</summary>
+    /// <summary>Every add with its parent, every kind's delete and move, and every action: <c>add page in document</c>, <c>do encrypt</c>.</summary>
     public IReadOnlyList<string> Named => [
-        .. ops.Value["adds"]!.AsArray().Select(add => $"add {add!["name"]}"),
+        .. ops.Value["adds"]!.AsArray().Select(add => $"add {add!["name"]} in {add["in"]}"),
         .. Kinds.Where(kind => kind["delete"] is not null).Select(kind => $"delete {kind["name"]}"),
         .. Kinds.Where(kind => kind["move"] is not null).Select(kind => $"move {kind["name"]}"),
         .. ops.Value["actions"]!.AsArray().Select(action => $"do {action!["name"]}")];
@@ -88,7 +92,7 @@ public sealed class Persistence(string product, string extension, Func<string[],
 
         string changed = workspace.PathOf("changed" + extension);
         var set = new JsonObject { ["set"] = at, ["props"] = new JsonObject { [name[1]] = item.Value.DeepClone() } };
-        JsonObject result = Success(edits.Value
+        JsonObject result = Expect.Success(edits.Value
             ? cli([product, "edit", prepared, "--ops", Ops([set]), "--out", changed])
             : cli([product, "create", "--ops", Ops([.. item.Prepare.Select(op => JsonNode.Parse(op)!), set]), "--out", changed]));
 
@@ -109,7 +113,7 @@ public sealed class Persistence(string product, string extension, Func<string[],
         string[] prepare = item.Prepare.Length == 0 ? [] : ["--ops", Ops([.. item.Prepare.Select(op => JsonNode.Parse(op)!)])];
         if (item.Start is null)
         {
-            return (prepared, LastAt(Success(cli([product, "create", .. prepare, "--out", prepared]))));
+            return (prepared, LastAt(Expect.Success(cli([product, "create", .. prepare, "--out", prepared]))));
         }
 
         if (!edits.Value)
@@ -118,12 +122,12 @@ public sealed class Persistence(string product, string extension, Func<string[],
         }
 
         string start = item.Start(workspace.PathOf("start" + extension));
-        return prepare.Length == 0 ? (start, null) : (prepared, LastAt(Success(cli([product, "edit", start, .. prepare, "--out", prepared]))));
+        return prepare.Length == 0 ? (start, null) : (prepared, LastAt(Expect.Success(cli([product, "edit", start, .. prepare, "--out", prepared]))));
     }
 
     private JsonObject Props(string file, string at, string kind)
     {
-        JsonNode found = Success(cli([product, "read", file, "--at", at]))["objects"]!.AsArray()[0]!;
+        JsonNode found = Expect.Success(cli([product, "read", file, "--at", at]))["objects"]!.AsArray()[0]!;
         Assert.True((string?)found["kind"] == kind, $"{at} is a {found["kind"]}, not a {kind}");
         return found["props"]!.AsObject();
     }
@@ -133,10 +137,4 @@ public sealed class Persistence(string product, string extension, Func<string[],
     private static string Ops(JsonNode[] ops) => new JsonObject { ["ops"] = new JsonArray(ops) }.ToJsonString();
 
     private static string Text(JsonNode? node) => node?.ToJsonString() ?? "nothing";
-
-    private static JsonObject Success(CliRun run)
-    {
-        Assert.True(run.ExitCode == 0, $"expected success; {run}");
-        return run.Result;
-    }
 }

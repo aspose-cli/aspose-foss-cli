@@ -8,14 +8,14 @@ namespace Aspose.Foss.Cli.Pdf.Tests;
 public class AnnotationTests
 {
     [Fact]
-    [Covers("add link")]
+    [Covers("add link in page")]
     public void Add_link_puts_a_link_to_the_address_on_the_page_after_its_annotations()
     {
         using var workspace = new Workspace();
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject report = Assert.Single(Cli.Objects(Edit(input, output, """
+        JsonObject report = Assert.Single(Cli.Objects(Cli.Edit(input, output, """
             {"ops": [{"add": "link", "in": "page/2", "args": {"rect": "100 100 250 130", "uri": "https://example.invalid/new"}}]}
             """)["ops"]));
 
@@ -39,7 +39,7 @@ public class AnnotationTests
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject report = Assert.Single(Cli.Objects(Edit(input, output, """{"ops": [{"delete": "page/1/annotation/1"}]}""")["ops"]));
+        JsonObject report = Assert.Single(Cli.Objects(Cli.Edit(input, output, """{"ops": [{"delete": "page/1/annotation/1"}]}""")["ops"]));
 
         using Document saved = Engine.Open(output);
         Assert.IsType<LinkAnnotation>(Assert.Single(Listed(saved.Pages[1])));
@@ -56,7 +56,7 @@ public class AnnotationTests
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject[] reports = Cli.Objects(Edit(input, output, """
+        JsonObject[] reports = Cli.Objects(Cli.Edit(input, output, """
             {"ops": [
               {"add": "link", "in": "page/1", "args": {"rect": "10 100 50 120", "uri": "https://example.invalid/a"}},
               {"add": "link", "in": "page/1", "args": {"rect": "10 200 50 220", "uri": "https://example.invalid/b"}},
@@ -88,7 +88,7 @@ public class AnnotationTests
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject[] reports = Cli.Objects(Edit(input, output, $$$"""{"ops": [{"set": "page/1/annotation/1", "props": {"contents": "Changed"}}, {{{next}}}]}""")["ops"]);
+        JsonObject[] reports = Cli.Objects(Cli.Edit(input, output, $$$"""{"ops": [{"set": "page/1/annotation/1", "props": {"contents": "Changed"}}, {{{next}}}]}""")["ops"]);
 
         using Document saved = Engine.Open(output);
         Assert.Equal("Changed", Assert.IsType<TextAnnotation>(Listed(saved.Pages[1])[0]).Contents);
@@ -107,7 +107,7 @@ public class AnnotationTests
         string input = Samples.NotesAndLinks(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject error = Cli.Failure(
+        JsonObject error = Expect.Failure(
             Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{"set": "page/1/annotation/2", "props": {"contents": "Changed"}}, {{{removal}}}]}""", "--out", output),
             "OPS_INVALID",
             4);
@@ -115,7 +115,7 @@ public class AnnotationTests
         Assert.Equal(0, (int)error["details"]!["index"]!);
         Assert.Contains("annotation", (string?)error["message"]);
         Assert.False(File.Exists(output));
-        Assert.Empty(Cli.Stages(workspace.Root));
+        Assert.Empty(Expect.Stages(workspace.Root));
     }
 
     [Theory]
@@ -127,7 +127,7 @@ public class AnnotationTests
         string input = Samples.NotesAndLinks(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject[] reports = Cli.Objects(Edit(input, output, $$$"""{"ops": [{"set": "page/1/annotation/1", "props": {"contents": "Changed"}}, {{{removal}}}]}""")["ops"]);
+        JsonObject[] reports = Cli.Objects(Cli.Edit(input, output, $$$"""{"ops": [{"set": "page/1/annotation/1", "props": {"contents": "Changed"}}, {{{removal}}}]}""")["ops"]);
 
         Assert.Equal("""{"at":"page/1/annotation/1"}""", reports[0].ToJsonString());
         using Document saved = Engine.Open(output);
@@ -143,7 +143,7 @@ public class AnnotationTests
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject[] reports = Cli.Objects(Edit(input, output, $$$"""{"ops": [{{{rebuild}}}, {"set": "page/1/annotation/1", "props": {"contents": "Changed"}}]}""")["ops"]);
+        JsonObject[] reports = Cli.Objects(Cli.Edit(input, output, $$$"""{"ops": [{{{rebuild}}}, {"set": "page/1/annotation/1", "props": {"contents": "Changed"}}]}""")["ops"]);
 
         using Document saved = Engine.Open(output);
         var note = Assert.IsType<TextAnnotation>(Listed(saved.Pages[1])[0]);
@@ -160,7 +160,7 @@ public class AnnotationTests
         string input = Samples.NoteWithPopup(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        Edit(input, output, """{"ops": [{"delete": "page/1/annotation/1"}]}""");
+        Cli.Edit(input, output, """{"ops": [{"delete": "page/1/annotation/1"}]}""");
 
         using Document saved = Engine.Open(output);
         Assert.IsType<LinkAnnotation>(Assert.Single(saved.Pages[1].Annotations));
@@ -173,7 +173,7 @@ public class AnnotationTests
         string input = Samples.NotesAndLinks(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        Edit(input, output, """{"ops": [{"set": "page/2/annotation/2", "props": {"contents": "Marked"}}, {"delete": "page/1/annotation/1"}]}""");
+        Cli.Edit(input, output, """{"ops": [{"set": "page/2/annotation/2", "props": {"contents": "Marked"}}, {"delete": "page/1/annotation/1"}]}""");
 
         using Document saved = Engine.Open(output);
         Assert.Equal("Marked", Listed(saved.Pages[2])[1].Contents);
@@ -187,21 +187,18 @@ public class AnnotationTests
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject error = Cli.Failure(
+        JsonObject error = Expect.Failure(
             Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "page/1/annotation/2", "props": {"author": "x"}}]}""", "--out", output),
             "OPS_INVALID",
             4);
 
         JsonNode details = error["details"]!;
         Assert.Equal(("page/1/annotation/2", "author"), ((string?)details["at"], (string?)details["requested"]));
-        Assert.Contains("uri", Cli.Strings(details["available"]));
-        Assert.DoesNotContain("author", Cli.Strings(details["available"]));
+        Assert.Contains("uri", Expect.Strings(details["available"]));
+        Assert.DoesNotContain("author", Expect.Strings(details["available"]));
         Assert.False(File.Exists(output));
     }
 
     /// <summary>The annotations the table lists on a page: form widgets and pop-ups are not among them.</summary>
     private static Annotation[] Listed(Page page) => [.. page.Annotations.Where(annotation => annotation is not WidgetAnnotation and not PopupAnnotation)];
-
-    private static JsonObject Edit(string input, string output, string ops) =>
-        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output));
 }

@@ -92,7 +92,7 @@ public sealed class RichReadTests : IDisposable
         Assert.Equal("note", (string?)error["details"]!["requested"]);
         Assert.Equal(
             Cli.Success("schema", "cells/ops")["kinds"]!.AsArray().Select(kind => (string)kind!["name"]!).Order(StringComparer.Ordinal),
-            Cli.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+            Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
     }
 
     [Fact]

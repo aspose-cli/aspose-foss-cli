@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Aspose.Foss.Cli.TestKit;
 
 namespace Aspose.Foss.Cli.Pdf.Tests;
 
@@ -7,19 +8,19 @@ public class SchemaTests
     [Fact]
     public void The_listing_shows_the_eleven_commands_and_a_document_for_each_plus_ops()
     {
-        JsonObject listing = Cli.Success(Cli.Run("schema"));
+        JsonObject listing = Expect.Success(Cli.Run("schema"));
 
         JsonNode product = Assert.Single(listing["products"]!.AsArray(), item => (string?)item!["id"] == "pdf")!;
         Assert.Equal("Aspose.PDF.FOSS", (string?)product["engine"]);
         string[] commands = ["convert", "create", "edit", "extract", "merge", "read", "render", "search", "sign", "split", "validate"];
         Assert.Equal(commands, Cli.Names(product["commands"]).Order(StringComparer.Ordinal));
-        Assert.Equal([.. commands.Append("ops").Order(StringComparer.Ordinal).Select(name => "pdf/" + name)], Cli.Strings(product["documents"]));
+        Assert.Equal([.. commands.Append("ops").Order(StringComparer.Ordinal).Select(name => "pdf/" + name)], Expect.Strings(product["documents"]));
     }
 
     [Fact]
     public void Render_takes_a_pdf_a_png_or_jpeg_format_a_dpi_from_72_to_600_pages_and_a_password_and_writes_a_directory()
     {
-        JsonObject render = Cli.Success(Cli.Run("schema", "pdf/render"));
+        JsonObject render = Expect.Success(Cli.Run("schema", "pdf/render"));
 
         Assert.Equal("directory", (string?)render["output"]);
         Assert.Equal(["dpi", "file", "pages", "password", "to"], Cli.Names(render["parameters"]).Order(StringComparer.Ordinal));
@@ -38,7 +39,7 @@ public class SchemaTests
     [Fact]
     public void Merge_takes_one_repeatable_positional_pdf_input_named_file_and_writes_a_file()
     {
-        JsonObject merge = Cli.Success(Cli.Run("schema", "pdf/merge"));
+        JsonObject merge = Expect.Success(Cli.Run("schema", "pdf/merge"));
 
         Assert.Equal("file", (string?)merge["output"]);
         JsonObject input = Assert.Single(Cli.Objects(merge["parameters"]));
@@ -54,7 +55,7 @@ public class SchemaTests
     [InlineData("create", false)]
     public void The_table_commands_that_open_a_file_take_a_password_variable(string command, bool takesPassword)
     {
-        JsonObject document = Cli.Success(Cli.Run("schema", "pdf/" + command));
+        JsonObject document = Expect.Success(Cli.Run("schema", "pdf/" + command));
 
         JsonObject? password = Cli.Objects(document["parameters"]).SingleOrDefault(parameter => (string?)parameter["name"] == "password");
         Assert.Equal(takesPassword, password is not null);
@@ -72,7 +73,7 @@ public class SchemaTests
     [InlineData("convert", "file", "--password-env,--to,<file>")]
     public void Each_command_of_the_second_milestone_takes_the_options_the_contract_names(string command, string output, string options)
     {
-        JsonObject document = Cli.Success(Cli.Run("schema", "pdf/" + command));
+        JsonObject document = Expect.Success(Cli.Run("schema", "pdf/" + command));
 
         Assert.Equal(output, (string?)document["output"]);
         Assert.Equal(options.Split(','), Cli.Objects(document["parameters"]).Select(parameter => (string)parameter["option"]!).Order(StringComparer.Ordinal));
@@ -83,15 +84,15 @@ public class SchemaTests
     [InlineData("validate", "profile", "pdfa-1b,pdfa-2b,pdfa-3b")]
     public void A_choice_offers_exactly_the_values_the_contract_names(string command, string parameter, string choices)
     {
-        JsonObject document = Cli.Success(Cli.Run("schema", "pdf/" + command));
+        JsonObject document = Expect.Success(Cli.Run("schema", "pdf/" + command));
 
-        Assert.Equal(choices.Split(','), Cli.Strings(Parameter(document, parameter)["choices"]).Order(StringComparer.Ordinal));
+        Assert.Equal(choices.Split(','), Expect.Strings(Parameter(document, parameter)["choices"]).Order(StringComparer.Ordinal));
     }
 
     [Fact]
     public void Convert_reads_pdf_and_txt_and_writes_md_and_svg_as_file_sets()
     {
-        JsonObject convert = Cli.Success(Cli.Run("schema", "pdf/convert"));
+        JsonObject convert = Expect.Success(Cli.Run("schema", "pdf/convert"));
 
         Assert.Equal(["pdf", "txt"], Cli.Objects(Parameter(convert, "file")["formats"]).Select(format => (string)format["id"]!));
         JsonObject[] targets = Cli.Objects(Parameter(convert, "to")["formats"]);
@@ -104,11 +105,11 @@ public class SchemaTests
     [Fact]
     public void Sign_takes_a_pfx_or_p12_certificate_and_a_page_from_1_defaulting_to_1()
     {
-        JsonObject sign = Cli.Success(Cli.Run("schema", "pdf/sign"));
+        JsonObject sign = Expect.Success(Cli.Run("schema", "pdf/sign"));
 
         JsonObject certificate = Parameter(sign, "certificate");
         Assert.Equal(("inputFile", true), ((string?)certificate["kind"], Flag(certificate, "required")));
-        Assert.Equal([".p12", ".pfx"], Cli.Objects(certificate["formats"]).SelectMany(format => Cli.Strings(format["extensions"])).Order(StringComparer.Ordinal));
+        Assert.Equal([".p12", ".pfx"], Cli.Objects(certificate["formats"]).SelectMany(format => Expect.Strings(format["extensions"])).Order(StringComparer.Ordinal));
         JsonObject page = Parameter(sign, "page");
         Assert.Equal(("integer", 1, 1), ((string?)page["kind"], (int)page["min"]!, (int)page["default"]!));
     }
@@ -116,7 +117,7 @@ public class SchemaTests
     [Fact]
     public void Split_takes_a_required_repeatable_page_list()
     {
-        JsonObject pages = Parameter(Cli.Success(Cli.Run("schema", "pdf/split")), "pages");
+        JsonObject pages = Parameter(Expect.Success(Cli.Run("schema", "pdf/split")), "pages");
 
         Assert.Equal(("text", true, true), ((string?)pages["kind"], Flag(pages, "required"), Flag(pages, "repeatable")));
     }

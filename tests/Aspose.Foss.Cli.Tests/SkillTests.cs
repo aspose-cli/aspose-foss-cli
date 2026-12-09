@@ -99,8 +99,7 @@ public class SkillTests
     private static Dictionary<string, string> Install()
     {
         using var workspace = new Workspace();
-        CliRun run = RealCli.Run("skill", "install", "--dir", workspace.Root);
-        Assert.True(run.ExitCode == 0, run.ToString());
+        Expect.Success(RealCli.Run("skill", "install", "--dir", workspace.Root));
         return Directory.GetFiles(workspace.PathOf("aspose-foss")).ToDictionary(path => Path.GetFileName(path), File.ReadAllText);
     }
 
@@ -117,7 +116,7 @@ public class SkillTests
 
     /// <summary>Every option a command takes, as the refusal of an unknown one lists them.</summary>
     private static IEnumerable<string> Options(string[] command) =>
-        RealCli.Run([.. command, "--no-such-option"]).Error["details"]!["available"]!.AsArray().Select(option => (string)option!);
+        Expect.Strings(RealCli.Run([.. command, "--no-such-option"]).Error["details"]!["available"]);
 
     /// <summary>A line of a sh block: its number in the page, and the nearest json block above it.</summary>
     private sealed record Example(int Line, string Command, string? Ops);

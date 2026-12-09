@@ -64,7 +64,7 @@ public class SectionMembershipTests
 
         if (run.ExitCode != 0)
         {
-            Slides.Failure(run, "FEATURE_UNSUPPORTED", 6);
+            Expect.Failure(run, "FEATURE_UNSUPPORTED", 6);
             Assert.Contains("section", (string?)run.Error["message"], StringComparison.Ordinal);
             Assert.False(File.Exists(output));
             return;
@@ -76,7 +76,7 @@ public class SectionMembershipTests
         string[] names = [.. saved.Slides.Select(slide => slide.Name)];
         Assert.Equal(
             saved.Sections.Select(section => ($"slide/{Array.IndexOf(names, section.GetSlidesListOfSection()[0].Name) + 1}", section.GetSlidesListOfSection().Count)),
-            Slides.Objects(Slides.Success(Slides.Run("slides", "read", output, "--kind", "section")))
+            Slides.Objects(Expect.Success(Slides.Run("slides", "read", output, "--kind", "section")))
                 .Select(item => ((string)item["props"]!["firstSlide"]!, (int)item["props"]!["slideCount"]!)));
     }
 
@@ -121,7 +121,7 @@ public class SectionMembershipTests
         using var workspace = new Workspace();
         string deck = MakeWithEmptySection(workspace.PathOf("deck.pptx"), empty);
 
-        JsonObject[] sections = Slides.Objects(Slides.Success(Slides.Run("slides", "read", deck, "--kind", "section")));
+        JsonObject[] sections = Slides.Objects(Expect.Success(Slides.Run("slides", "read", deck, "--kind", "section")));
 
         Assert.Equal(3, sections.Length);
         Assert.All(sections, section => Assert.Equal(["name"], section["props"]!.AsObject().Select(row => row.Key)));

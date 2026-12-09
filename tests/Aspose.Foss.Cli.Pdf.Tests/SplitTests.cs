@@ -14,7 +14,7 @@ public class SplitTests
         string input = Engine.Make(workspace.PathOf("in.pdf"), "One", "Two", "Three", "Four");
         string parts = workspace.PathOf("parts");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "split", input, "--pages", "2-3", "--pages", "4,1", "--pages", "2", "--out-dir", parts));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "split", input, "--pages", "2-3", "--pages", "4,1", "--pages", "2", "--out-dir", parts));
 
         Assert.Equal(
             [("part-1.pdf", new[] { 2, 3 }), ("part-2.pdf", [1, 4]), ("part-3.pdf", [2])],
@@ -35,7 +35,7 @@ public class SplitTests
         string input = Samples.Noise(workspace.PathOf("in.pdf"));
         string parts = workspace.PathOf("parts");
 
-        Cli.Success(Cli.Run("pdf", "split", input, "--pages", "2", "--pages", "1", "--out-dir", parts));
+        Expect.Success(Cli.Run("pdf", "split", input, "--pages", "2", "--pages", "1", "--out-dir", parts));
 
         string textOnly = Path.Combine(parts, "part-1.pdf");
         string withPicture = Path.Combine(parts, "part-2.pdf");
@@ -57,7 +57,7 @@ public class SplitTests
         string input = Samples.BlankBesideNoise(workspace.PathOf("in.pdf"));
         string parts = workspace.PathOf("parts");
 
-        Cli.Success(Cli.Run("pdf", "split", input, "--pages", "2", "--out-dir", parts));
+        Expect.Success(Cli.Run("pdf", "split", input, "--pages", "2", "--out-dir", parts));
 
         string part = Path.Combine(parts, "part-1.pdf");
         Assert.Equal([""], Engine.PageTexts(part));
@@ -78,7 +78,7 @@ public class SplitTests
             restrictions = original.Permissions;
         }
 
-        Cli.Success(Cli.Run("pdf", "split", input, "--password-env", password.Name, "--pages", "2", "--out-dir", parts));
+        Expect.Success(Cli.Run("pdf", "split", input, "--password-env", password.Name, "--pages", "2", "--out-dir", parts));
 
         string part = Path.Combine(parts, "part-1.pdf");
         Assert.False(Engine.OpensWithoutPassword(part));
@@ -102,7 +102,7 @@ public class SplitTests
             restrictions = original.Permissions;
         }
 
-        Cli.Success(Cli.Run("pdf", "split", input, "--pages", "1", "--out-dir", parts));
+        Expect.Success(Cli.Run("pdf", "split", input, "--pages", "1", "--out-dir", parts));
 
         string part = Path.Combine(parts, "part-1.pdf");
         Assert.Equal(["One"], Engine.PageTexts(part));
@@ -118,11 +118,11 @@ public class SplitTests
         string input = Engine.Make(workspace.PathOf("in.pdf"), "One", "Two");
         string parts = workspace.PathOf("parts");
 
-        JsonObject error = Cli.Failure(Cli.Run("pdf", "split", input, "--pages", "1", "--pages", "2-3", "--out-dir", parts), "PAGE_NOT_FOUND", 4);
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "split", input, "--pages", "1", "--pages", "2-3", "--out-dir", parts), "PAGE_NOT_FOUND", 4);
 
         Assert.Equal(("3", "1-2"), ((string?)error["details"]!["requested"], (string?)error["details"]!["available"]));
         Assert.False(Directory.Exists(parts));
-        Assert.Empty(Cli.Stages(workspace.Root));
+        Assert.Empty(Expect.Stages(workspace.Root));
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public class SplitTests
         string input = Engine.Make(workspace.PathOf("in.pdf"), "One", "Two");
         string parts = workspace.PathOf("parts");
 
-        Cli.Failure(Cli.Run("pdf", "split", input, "--pages", "1", "--pages", "2-1", "--out-dir", parts), "OPTION_INVALID", 2);
+        Expect.Failure(Cli.Run("pdf", "split", input, "--pages", "1", "--pages", "2-1", "--out-dir", parts), "OPTION_INVALID", 2);
 
         Assert.False(Directory.Exists(parts));
     }

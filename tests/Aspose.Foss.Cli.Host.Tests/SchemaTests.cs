@@ -202,9 +202,8 @@ public class SchemaTests
             "convert --to pages" => ["toy", "convert", input, "--to", "pages", "--out-dir", workspace.PathOf("pages")],
             _ => ["toy", run],
         };
-        JsonObject schema = Expect.Success(Toy.Run("schema", "toy/" + args[1]))["result"]!.AsObject();
 
-        AssertSatisfies(schema, Expect.Success(Toy.Run(args)));
+        PublishedSchema.AssertResultSatisfies(Toy.Run, "toy/" + args[1], Expect.Success(Toy.Run(args)));
     }
 
     // A schema that states no type, such as true, accepts null as much as one that lists it.
@@ -225,7 +224,7 @@ public class SchemaTests
     private static string[] Required(JsonNode schema) => schema["required"] is JsonArray required ? Expect.Strings(required) : [];
 
     private static string[] Types(JsonNode schema) =>
-        schema["type"] is JsonArray types ? [.. types.Select(item => (string)item!)] : [(string)schema["type"]!];
+        schema["type"] is JsonArray types ? Expect.Strings(types) : [(string)schema["type"]!];
 
     private static void AssertFields(JsonNode schema, params (string Name, string Type)[] fields)
     {
@@ -254,26 +253,6 @@ public class SchemaTests
         string[] available = Expect.Strings(error["details"]!["available"]);
         Assert.Contains("toy/bind", available);
         Assert.Contains("toy/guide", available);
-    }
-
-    // Every key of the result is declared and every required name is present, at every depth.
-    private static void AssertSatisfies(JsonObject schema, JsonObject value)
-    {
-        JsonObject properties = schema["properties"]?.AsObject() ?? [];
-        Assert.All(value, property => Assert.True(properties.ContainsKey(property.Key), $"{property.Key} is not declared in {schema.ToJsonString()}"));
-        Assert.All(Expect.Strings(schema["required"] ?? new JsonArray()), name => Assert.True(value.ContainsKey(name), $"{name} is required but absent from {value.ToJsonString()}"));
-        foreach ((string name, JsonNode? nested) in value)
-        {
-            if (nested is JsonObject inner && properties[name] is JsonObject innerSchema && innerSchema.ContainsKey("properties"))
-            {
-                AssertSatisfies(innerSchema, inner);
-            }
-
-            if (nested is JsonArray items && properties[name]?["items"] is JsonObject itemSchema && itemSchema.ContainsKey("properties"))
-            {
-                Assert.All(items, item => AssertSatisfies(itemSchema, item!.AsObject()));
-            }
-        }
     }
 
     private static JsonNode Parameter(JsonObject document, string name) =>

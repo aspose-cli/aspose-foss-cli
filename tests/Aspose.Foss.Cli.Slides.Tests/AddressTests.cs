@@ -15,7 +15,7 @@ public class AddressTests
         string output = workspace.PathOf("out.pptx");
         Slides.Edit(deck, output, """{"ops": [{"delete": "slide/1"}]}""");
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "read", output, "--kind", "slide"));
+        JsonObject result = Expect.Success(Slides.Run("slides", "read", output, "--kind", "slide"));
 
         Assert.Equal(
             [("slide/1", "Second"), ("slide/2", "Third")],

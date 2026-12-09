@@ -13,7 +13,7 @@ public class EditTests
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject result = Edit(input, output, """{"ops": [{"set": "document", "props": {"title": "Report", "author": "Bo Chen"}}]}""");
+        JsonObject result = Cli.Edit(input, output, """{"ops": [{"set": "document", "props": {"title": "Report", "author": "Bo Chen"}}]}""");
 
         using Document saved = Engine.Open(output);
         Assert.Equal(("Report", "Bo Chen"), (saved.Info.Title, saved.Info.Author));
@@ -34,10 +34,10 @@ public class EditTests
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        Edit(input, output, $$$"""{"ops": [{"set": "{{{at}}}", "props": {"{{{row}}}": {{{value}}}}}]}""");
+        Cli.Edit(input, output, $$$"""{"ops": [{"set": "{{{at}}}", "props": {"{{{row}}}": {{{value}}}}}]}""");
 
-        JsonObject[] before = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", input))["objects"]);
-        JsonObject[] after = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", output))["objects"]);
+        JsonObject[] before = Cli.Objects(Expect.Success(Cli.Run("pdf", "read", input))["objects"]);
+        JsonObject[] after = Cli.Objects(Expect.Success(Cli.Run("pdf", "read", output))["objects"]);
         JsonObject expected = before.Single(item => (string?)item["at"] == at);
         expected["props"]![row] = JsonNode.Parse(value);
         Assert.Equal(before.Select(item => (string)item["at"]!), after.Select(item => (string)item["at"]!));
@@ -54,12 +54,12 @@ public class EditTests
         string output = workspace.PathOf("out.pdf");
         const string title = "𠮷野家 🍜 menu";
 
-        Edit(input, output, $$$"""{"ops": [{"set": "document", "props": {"title": {{{Cli.Json(title)}}}}}]}""");
+        Cli.Edit(input, output, $$$"""{"ops": [{"set": "document", "props": {"title": {{{Cli.Json(title)}}}}}]}""");
         CliRun read = Cli.Run("pdf", "read", output, "--at", "document");
 
         using Document saved = Engine.Open(output);
         Assert.Equal(title, saved.Info.Title);
-        Cli.Success(read);
+        Expect.Success(read);
         Assert.Contains(title, read.Stdout);
         Assert.DoesNotContain("\\u", read.Stdout);
     }
@@ -71,7 +71,7 @@ public class EditTests
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject result = Edit(input, output, """{"ops": [{"set": "page/2", "props": {"rotation": "on180"}}]}""");
+        JsonObject result = Cli.Edit(input, output, """{"ops": [{"set": "page/2", "props": {"rotation": "on180"}}]}""");
 
         using Document saved = Engine.Open(output);
         Assert.Equal((Rotation.None, Rotation.on180), (saved.Pages[1].Rotate, saved.Pages[2].Rotate));
@@ -92,7 +92,7 @@ public class EditTests
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject error = Cli.Failure(
+        JsonObject error = Expect.Failure(
             Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{"set": "{{{at}}}", "props": {"{{{row}}}": {{{value}}}}}]}""", "--out", output),
             "OPS_INVALID",
             4);
@@ -102,28 +102,28 @@ public class EditTests
     }
 
     [Fact]
-    [Covers("add page")]
+    [Covers("add page in document")]
     public void Add_page_without_a_size_appends_a_blank_page()
     {
         using var workspace = new Workspace();
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject result = Edit(input, output, """{"ops": [{"add": "page", "in": "document"}]}""");
+        JsonObject result = Cli.Edit(input, output, """{"ops": [{"add": "page", "in": "document"}]}""");
 
         Assert.Equal(["Alpha", "Beta", ""], Engine.PageTexts(output));
         Assert.Equal("page/3", (string?)Assert.Single(Cli.Objects(result["ops"]))["at"]);
     }
 
     [Fact]
-    [Covers("add page")]
+    [Covers("add page in document")]
     public void Add_page_with_a_size_appends_a_page_of_that_size()
     {
         using var workspace = new Workspace();
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject result = Edit(input, output, """{"ops": [{"add": "page", "in": "document", "args": {"width": 250.5, "height": 500}}]}""");
+        JsonObject result = Cli.Edit(input, output, """{"ops": [{"add": "page", "in": "document", "args": {"width": 250.5, "height": 500}}]}""");
 
         using Document saved = Engine.Open(output);
         Assert.Equal(2, saved.Pages.Count);
@@ -142,7 +142,7 @@ public class EditTests
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject result = Edit(input, output, """{"ops": [{"delete": "page/1"}]}""");
+        JsonObject result = Cli.Edit(input, output, """{"ops": [{"delete": "page/1"}]}""");
 
         Assert.Equal(["Beta"], Engine.PageTexts(output));
         JsonObject report = Assert.Single(Cli.Objects(result["ops"]));
@@ -158,7 +158,7 @@ public class EditTests
         string output = workspace.PathOf("out.pdf");
 
         // The added page is page/3 when it is added and page/2 once page/1 is gone.
-        JsonObject result = Edit(input, output, """
+        JsonObject result = Cli.Edit(input, output, """
             {"ops": [{"add": "page", "in": "document", "args": {"width": 200, "height": 200}}, {"delete": "page/1"}]}
             """);
 
@@ -179,7 +179,7 @@ public class EditTests
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject result = Edit(input, output, """
+        JsonObject result = Cli.Edit(input, output, """
             {"ops": [{"do": "add_text", "args": {"page": "page/2", "text": "Zebra crossing", "x": 100, "y": 300}}]}
             """);
 
@@ -204,7 +204,7 @@ public class EditTests
         args.Remove(missing);
         var ops = new JsonObject { ["ops"] = new JsonArray(new JsonObject { ["do"] = "add_text", ["args"] = args }) };
 
-        JsonObject error = Cli.Failure(Cli.Run("pdf", "edit", input, "--ops", ops.ToJsonString(), "--out", output), "OPS_INVALID", 4);
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "edit", input, "--ops", ops.ToJsonString(), "--out", output), "OPS_INVALID", 4);
 
         Assert.Equal(0, (int)error["details"]!["index"]!);
         Assert.False(File.Exists(output));
@@ -219,7 +219,7 @@ public class EditTests
         string source = Engine.Make(workspace.PathOf("source.pdf"), "Second one", "Second two");
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject result = Edit(input, output, $$$"""{"ops": [{"do": "insert_pages", "args": {"source": {{{Cli.Json(source)}}}}}]}""");
+        JsonObject result = Cli.Edit(input, output, $$$"""{"ops": [{"do": "insert_pages", "args": {"source": {{{Cli.Json(source)}}}}}]}""");
 
         Assert.Equal(["Alpha", "Second one", "Second two"], Engine.PageTexts(output));
         Assert.Equal(2, (int)Assert.Single(Cli.Objects(result["ops"]))["returned"]!);
@@ -234,7 +234,7 @@ public class EditTests
         string source = Engine.Make(workspace.PathOf("source.pdf"), [new PageSpec("Locked page")], password.Value);
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject result = Edit(input, output, $$$"""
+        JsonObject result = Cli.Edit(input, output, $$$"""
             {"ops": [{"do": "insert_pages", "args": {"source": {{{Cli.Json(source)}}}, "sourcePasswordEnv": "{{{password.Name}}}"}}]}
             """);
 
@@ -250,7 +250,7 @@ public class EditTests
         string source = Engine.Make(workspace.PathOf("source.pdf"), [new PageSpec("Locked page")], "source-secret");
         string output = workspace.PathOf("out.pdf");
 
-        Cli.Failure(
+        Expect.Failure(
             Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{"do": "insert_pages", "args": {"source": {{{Cli.Json(source)}}}}}]}""", "--out", output),
             "PASSWORD_REQUIRED",
             3);
@@ -266,7 +266,7 @@ public class EditTests
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject result = Edit(input, output, $$$"""{"ops": [{"do": "encrypt", "args": {"passwordEnv": "{{{password.Name}}}"}}]}""");
+        JsonObject result = Cli.Edit(input, output, $$$"""{"ops": [{"do": "encrypt", "args": {"passwordEnv": "{{{password.Name}}}"}}]}""");
 
         Assert.True((bool)result["encrypted"]!);
         Assert.False(Engine.OpensWithoutPassword(output));
@@ -282,7 +282,7 @@ public class EditTests
         string input = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Alpha")], password.Value);
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject result = Cli.Success(Cli.Run(
+        JsonObject result = Expect.Success(Cli.Run(
             "pdf", "edit", input, "--password-env", password.Name, "--ops", """{"ops": [{"do": "decrypt"}]}""", "--out", output));
 
         Assert.False((bool)result["encrypted"]!);
@@ -303,12 +303,12 @@ public class EditTests
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject error = Cli.Failure(Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{{{op}}}]}""", "--out", output), "OPS_INVALID", 4);
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{{{op}}}]}""", "--out", output), "OPS_INVALID", 4);
 
         JsonNode details = error["details"]!;
         Assert.Equal(0, (int)details["index"]!);
         Assert.Equal(requested, (string?)details["requested"]);
-        Assert.Equal(available.Split(','), Cli.Strings(details["available"]).Distinct().Order(StringComparer.Ordinal));
+        Assert.Equal(available.Split(','), Expect.Strings(details["available"]).Distinct().Order(StringComparer.Ordinal));
         Assert.False(File.Exists(output));
     }
 
@@ -320,7 +320,7 @@ public class EditTests
         string target = Engine.Make(workspace.PathOf("target.pdf"), "Old content");
         byte[] before = File.ReadAllBytes(target);
 
-        JsonObject error = Cli.Failure(
+        JsonObject error = Expect.Failure(
             Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "document", "props": {"title": "New"}}, {"delete": "page/9"}]}""", "--out", target, "--overwrite"),
             "ADDRESS_NOT_FOUND",
             4);
@@ -328,9 +328,6 @@ public class EditTests
         Assert.Equal(1, (int)error["details"]!["index"]!);
         Assert.Equal("page/9", (string?)error["details"]!["at"]);
         Assert.Equal(before, File.ReadAllBytes(target));
-        Assert.Empty(Cli.Stages(workspace.Root));
+        Assert.Empty(Expect.Stages(workspace.Root));
     }
-
-    private static JsonObject Edit(string input, string output, string ops) =>
-        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output));
 }

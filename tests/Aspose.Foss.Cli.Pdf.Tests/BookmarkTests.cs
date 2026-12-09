@@ -7,14 +7,14 @@ namespace Aspose.Foss.Cli.Pdf.Tests;
 public class BookmarkTests
 {
     [Fact]
-    [Covers("add bookmark")]
+    [Covers("add bookmark in document")]
     public void Add_bookmark_in_the_document_appends_a_top_level_bookmark_to_the_page()
     {
         using var workspace = new Workspace();
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject report = Assert.Single(Cli.Objects(Edit(input, output, """
+        JsonObject report = Assert.Single(Cli.Objects(Cli.Edit(input, output, """
             {"ops": [{"add": "bookmark", "in": "document", "args": {"title": "Appendix", "page": "page/2"}}]}
             """)["ops"]));
 
@@ -24,14 +24,14 @@ public class BookmarkTests
     }
 
     [Fact]
-    [Covers("add bookmark")]
+    [Covers("add bookmark in bookmark")]
     public void Add_bookmark_in_a_bookmark_appends_a_child_after_its_children()
     {
         using var workspace = new Workspace();
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject report = Assert.Single(Cli.Objects(Edit(input, output, """
+        JsonObject report = Assert.Single(Cli.Objects(Cli.Edit(input, output, """
             {"ops": [{"add": "bookmark", "in": "bookmark/1", "args": {"title": "Section 1.2", "page": "page/1"}}]}
             """)["ops"]));
 
@@ -47,7 +47,7 @@ public class BookmarkTests
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject report = Assert.Single(Cli.Objects(Edit(input, output, """{"ops": [{"delete": "bookmark/1"}]}""")["ops"]));
+        JsonObject report = Assert.Single(Cli.Objects(Cli.Edit(input, output, """{"ops": [{"delete": "bookmark/1"}]}""")["ops"]));
 
         Assert.Equal(["Chapter 2 -> 2"], Outline(output));
         Assert.Equal(2, Engine.PageTexts(output).Length);
@@ -64,7 +64,4 @@ public class BookmarkTests
 
     private static string Describe(OutlineItemCollection item) =>
         $"{item.Title} -> {item.DestinationPageNumber}" + (item.Count == 0 ? "" : $" [{string.Join(", ", Enumerable.Select<OutlineItemCollection, string>(item, Describe))}]");
-
-    private static JsonObject Edit(string input, string output, string ops) =>
-        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output));
 }

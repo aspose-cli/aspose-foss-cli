@@ -100,7 +100,7 @@ public sealed class OpsTests : IDisposable
 
         Assert.False(props.ContainsKey(row), props.ToJsonString());
         Assert.Equal((1, row), ((int)error["details"]!["index"]!, (string?)error["details"]!["requested"]));
-        string[] available = Cli.Strings(error["details"]!["available"]);
+        string[] available = Expect.Strings(error["details"]!["available"]);
         Assert.DoesNotContain(row, available);
         Assert.Contains(available, props.ContainsKey);
     }
@@ -132,7 +132,7 @@ public sealed class OpsTests : IDisposable
         JsonObject error = Cli.CreateFails("OPS_INVALID", book, """{"add": "merge", "in": "workbook", "args": {"area": "A1:B1"}}""");
 
         Assert.Equal("merge", (string?)error["details"]!["requested"]);
-        Assert.Equal(["name", "sheet"], Cli.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+        Assert.Equal(["name", "sheet"], Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
     }
 
     [Fact]

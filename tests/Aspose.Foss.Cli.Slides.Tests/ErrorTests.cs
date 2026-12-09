@@ -16,7 +16,7 @@ public class ErrorTests
             """{"ops": [{"set": "slide/1", "props": {"name": "Fine"}}, {"set": "slide/1/shape/999", "props": {"name": "Lost"}}]}""",
             "--out", output);
 
-        JsonObject error = Slides.Failure(run, "ADDRESS_NOT_FOUND", 4);
+        JsonObject error = Expect.Failure(run, "ADDRESS_NOT_FOUND", 4);
         Assert.Equal(1, (int)error["details"]!["index"]!);
         Assert.Equal("slide/1/shape/999", (string?)error["details"]!["at"]);
         Assert.False(File.Exists(output));
@@ -34,11 +34,11 @@ public class ErrorTests
 
         CliRun run = Slides.Run("slides", "edit", deck, "--ops", $$$"""{"ops": [{"set": "slide/1/shape/{{{id}}}", "props": {"text": "Label"}}]}""", "--out", output);
 
-        JsonNode details = Slides.Failure(run, "OPS_INVALID", 4)["details"]!;
+        JsonNode details = Expect.Failure(run, "OPS_INVALID", 4)["details"]!;
         Assert.Equal(0, (int)details["index"]!);
         Assert.Equal($"slide/1/shape/{id}", (string?)details["at"]);
         Assert.Equal("text", (string?)details["requested"]);
-        Assert.Equal(TextTests.Geometry.Order(StringComparer.Ordinal), Slides.Strings(details["available"]).Order(StringComparer.Ordinal));
+        Assert.Equal(TextTests.Geometry.Order(StringComparer.Ordinal), Expect.Strings(details["available"]).Order(StringComparer.Ordinal));
         Assert.False(File.Exists(output));
     }
 
@@ -62,7 +62,7 @@ public class ErrorTests
 
         Assert.Equal(0, (int)details["index"]!);
         Assert.Equal(requested, (string?)details["requested"]);
-        Assert.Equal(available ?? Adds, Slides.Strings(details["available"]).Order(StringComparer.Ordinal));
+        Assert.Equal(available ?? Adds, Expect.Strings(details["available"]).Order(StringComparer.Ordinal));
     }
 
     [Theory]
@@ -75,13 +75,13 @@ public class ErrorTests
         using var workspace = new Workspace();
         string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
 
-        JsonNode details = Slides.Failure(Slides.Run("slides", "read", deck, option, value), "OPTION_INVALID", 2)["details"]!;
+        JsonNode details = Expect.Failure(Slides.Run("slides", "read", deck, option, value), "OPTION_INVALID", 2)["details"]!;
 
         Assert.Equal(value.Split('/')[0], (string?)details["requested"]);
-        Assert.DoesNotContain(value.Split('/')[0], Slides.Strings(details["available"]));
+        Assert.DoesNotContain(value.Split('/')[0], Expect.Strings(details["available"]));
         if (option == "--at")
         {
-            Assert.Equal(Roots, Slides.Strings(details["available"]).Order(StringComparer.Ordinal));
+            Assert.Equal(Roots, Expect.Strings(details["available"]).Order(StringComparer.Ordinal));
         }
     }
 
@@ -97,7 +97,7 @@ public class ErrorTests
             """{"ops": [{"delete": "slide/1"}, {"set": "slide/9", "props": {"name": "Lost"}}]}""",
             "--out", target, "--overwrite");
 
-        Slides.Failure(run, "ADDRESS_NOT_FOUND", 4);
+        Expect.Failure(run, "ADDRESS_NOT_FOUND", 4);
         Assert.Equal(before, File.ReadAllBytes(target));
     }
 }

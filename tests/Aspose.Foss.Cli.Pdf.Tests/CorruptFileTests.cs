@@ -25,7 +25,7 @@ public class CorruptFileTests
             _ => ["pdf", "merge", good, broken, "--out", workspace.PathOf("out.pdf")],
         };
 
-        Cli.Failure(Cli.Run(args), "FILE_CORRUPT", 3);
+        Expect.Failure(Cli.Run(args), "FILE_CORRUPT", 3);
         Assert.False(File.Exists(workspace.PathOf("out.pdf")));
         Assert.False(Directory.Exists(workspace.PathOf("pages")));
     }

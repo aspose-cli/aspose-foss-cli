@@ -29,7 +29,7 @@ public class ConvertTests
         string deck = Deck.MakeRich(workspace.PathOf("deck." + from));
         string output = workspace.PathOf("out." + to);
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "convert", deck, "--to", to, "--out", output));
+        JsonObject result = Expect.Success(Slides.Run("slides", "convert", deck, "--to", to, "--out", output));
 
         Assert.Equal(to, (string?)result["format"]);
         Assert.Equal(output, (string?)result["output"]!["path"]);
@@ -45,10 +45,10 @@ public class ConvertTests
         using var workspace = new Workspace();
         string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
 
-        JsonObject error = Slides.Failure(Slides.Run("slides", "convert", deck, "--to", "pdf", "--out", workspace.PathOf("out.pdf")), "FORMAT_UNSUPPORTED", 6);
+        JsonObject error = Expect.Failure(Slides.Run("slides", "convert", deck, "--to", "pdf", "--out", workspace.PathOf("out.pdf")), "FORMAT_UNSUPPORTED", 6);
 
         Assert.Equal("pdf", (string?)error["details"]!["requested"]);
-        Assert.Equal(["potx", "ppsx", "pptx"], Slides.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+        Assert.Equal(["potx", "ppsx", "pptx"], Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
         Assert.False(File.Exists(workspace.PathOf("out.pdf")));
     }
 
@@ -58,10 +58,10 @@ public class ConvertTests
         using var workspace = new Workspace();
         string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
 
-        JsonObject error = Slides.Failure(Slides.Run("slides", "convert", deck, "--to", "potx", "--out", workspace.PathOf("out.pptx")), "FORMAT_UNSUPPORTED", 6);
+        JsonObject error = Expect.Failure(Slides.Run("slides", "convert", deck, "--to", "potx", "--out", workspace.PathOf("out.pptx")), "FORMAT_UNSUPPORTED", 6);
 
         Assert.Equal(".pptx", (string?)error["details"]!["requested"]);
-        Assert.Equal([".potx"], Slides.Strings(error["details"]!["available"]));
+        Assert.Equal([".potx"], Expect.Strings(error["details"]!["available"]));
         Assert.False(File.Exists(workspace.PathOf("out.pptx")));
     }
 

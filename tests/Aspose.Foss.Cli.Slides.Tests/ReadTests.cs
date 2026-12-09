@@ -13,7 +13,7 @@ public class ReadTests
         using var workspace = new Workspace();
         string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "read", deck, "--limit", "500"));
+        JsonObject result = Expect.Success(Slides.Run("slides", "read", deck, "--limit", "500"));
 
         Assert.Equal(("pptx", false), ((string?)result["format"], (bool)result["encrypted"]!));
         Assert.False(result.ContainsKey("next"));
@@ -83,7 +83,7 @@ public class ReadTests
     {
         using var workspace = new Workspace();
         string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
-        Dictionary<string, Dictionary<string, JsonNode>> declared = Slides.Success(Slides.Run("schema", "slides/ops"))["kinds"]!.AsArray()
+        Dictionary<string, Dictionary<string, JsonNode>> declared = Expect.Success(Slides.Run("schema", "slides/ops"))["kinds"]!.AsArray()
             .ToDictionary(kind => (string)kind!["name"]!, kind => kind!["rows"]!.AsArray().ToDictionary(row => (string)row!["name"]!, row => row!["value"]!));
 
         foreach (JsonObject item in Slides.ReadAll(deck).Values)
@@ -92,7 +92,7 @@ public class ReadTests
             foreach ((string name, JsonNode? value) in item["props"]!.AsObject())
             {
                 Assert.True(rows.ContainsKey(name), $"{item["at"]} reads {name}, which its kind does not declare");
-                Assert.Empty(ResultSchemaTests.Violations(rows[name], value, $"{item["at"]}.{name}"));
+                PublishedSchema.AssertSatisfies(rows[name], value, $"{item["at"]}.{name}");
             }
         }
     }
@@ -104,7 +104,7 @@ public class ReadTests
         string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
         string oval = Deck.At(deck, 1, "Oval");
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "read", deck, "--at", oval));
+        JsonObject result = Expect.Success(Slides.Run("slides", "read", deck, "--at", oval));
 
         Assert.Equal([oval, $"{oval}/paragraph/1", $"{oval}/paragraph/1/run/1"], Slides.Addresses(result));
     }
@@ -115,7 +115,7 @@ public class ReadTests
         using var workspace = new Workspace();
         string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "read", deck, "--kind", "slide", "--kind", "notes"));
+        JsonObject result = Expect.Success(Slides.Run("slides", "read", deck, "--kind", "slide", "--kind", "notes"));
 
         Assert.Equal(["slide/1", "slide/1/notes", "slide/2", "slide/3"], Slides.Addresses(result));
     }
@@ -125,10 +125,10 @@ public class ReadTests
     {
         using var workspace = new Workspace();
         string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
-        string[] all = Slides.Addresses(Slides.Success(Slides.Run("slides", "read", deck)));
+        string[] all = Slides.Addresses(Expect.Success(Slides.Run("slides", "read", deck)));
 
-        JsonObject first = Slides.Success(Slides.Run("slides", "read", deck, "--limit", "3"));
-        JsonObject rest = Slides.Success(Slides.Run("slides", "read", deck, "--from", (string)first["next"]!));
+        JsonObject first = Expect.Success(Slides.Run("slides", "read", deck, "--limit", "3"));
+        JsonObject rest = Expect.Success(Slides.Run("slides", "read", deck, "--from", (string)first["next"]!));
 
         Assert.Equal(all[..3], Slides.Addresses(first));
         Assert.Equal(all[3], (string?)first["next"]);

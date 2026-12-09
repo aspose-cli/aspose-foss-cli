@@ -57,7 +57,7 @@ public sealed class DisplayedPageTests : IDisposable
     {
         string input = Samples.TurnedSecrets(workspace.PathOf("in.pdf"), rotate, $"/MediaBox [0 0 612 792] /Rotate {rotate}");
 
-        Cli.Success(RedactSecrets(input));
+        Expect.Success(RedactSecrets(input));
 
         AssertOnlySecretsAreGone();
     }
@@ -68,7 +68,7 @@ public sealed class DisplayedPageTests : IDisposable
     {
         string input = Samples.TurnedSecrets(workspace.PathOf("in.pdf"), rotate, $"/MediaBox [100 50 712 842] /CropBox [110 60 600 780] /Rotate {rotate}");
 
-        Cli.Success(RedactSecrets(input));
+        Expect.Success(RedactSecrets(input));
 
         AssertOnlySecretsAreGone();
     }
@@ -92,7 +92,7 @@ public sealed class DisplayedPageTests : IDisposable
         }
         else
         {
-            Cli.Failure(run, "FEATURE_UNSUPPORTED", 6);
+            Expect.Failure(run, "FEATURE_UNSUPPORTED", 6);
             Assert.False(File.Exists(output));
         }
     }
@@ -104,7 +104,7 @@ public sealed class DisplayedPageTests : IDisposable
         string input = Samples.OneFormConstruct(workspace.PathOf("in.pdf"), "under", rotate);
         string rect = (string)Props(input, "field/field")["rect"]!;
 
-        Cli.Success(Edit(input, """{"do": "flatten_form"}""", Redaction(rect)));
+        Expect.Success(Edit(input, """{"do": "flatten_form"}""", Redaction(rect)));
 
         Assert.Empty(Hits(output, "Value"));
         Assert.False(RawPdf.Holds(output, "Value"), "a stream of the saved file still holds the redacted value");
@@ -119,7 +119,7 @@ public sealed class DisplayedPageTests : IDisposable
         string input = Samples.NotesAndLinks(workspace.PathOf("in.pdf"), rotate);
         string rect = (string)Props(input, "page/1/annotation/1")["rect"]!;
 
-        Cli.Success(Edit(input, Redaction(rect)));
+        Expect.Success(Edit(input, Redaction(rect)));
 
         using Document saved = Engine.Open(output);
         Assert.IsType<LinkAnnotation>(Assert.Single(saved.Pages[1].Annotations));
@@ -132,7 +132,7 @@ public sealed class DisplayedPageTests : IDisposable
     {
         const string Rect = "100 110 250 130";
 
-        JsonObject result = Cli.Success(Edit(
+        JsonObject result = Expect.Success(Edit(
             Samples.TurnedBlank(workspace.PathOf("in.pdf"), rotate),
             $$$"""{"add": "link", "in": "page/1", "args": {"rect": "{{{Rect}}}", "uri": "https://example.invalid/"}}"""));
 
@@ -149,9 +149,9 @@ public sealed class DisplayedPageTests : IDisposable
         string input = Samples.TurnedBlank(workspace.PathOf("in.pdf"), rotate);
         string certificate = workspace.Write("signer.pfx", Certificates.Pfx(null));
 
-        Cli.Success(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--rect", Rect, "--out", output));
+        Expect.Success(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--rect", Rect, "--out", output));
 
-        JsonObject field = Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]));
+        JsonObject field = Assert.Single(Cli.Objects(Expect.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]));
         Assert.Equal(Rect, (string?)field["props"]!["rect"]);
         Assert.Equal(Numbers(Rect), DisplayedAnnotation("Widget", Plain));
     }
@@ -161,7 +161,7 @@ public sealed class DisplayedPageTests : IDisposable
     public void Text_written_at_20_20_stands_upright_in_the_lower_left_corner_of_the_displayed_page(string action, int rotate)
     {
         // An L has its bar at the foot, so a line of them upside down has most of its ink at the top.
-        Cli.Success(Edit(
+        Expect.Success(Edit(
             Samples.TurnedBlank(workspace.PathOf("in.pdf"), rotate),
             $$$"""{"do": "{{{action}}}", "args": {"page": "page/1", "text": "LLLLL", "x": 20, "y": 20}}"""));
 
@@ -186,7 +186,7 @@ public sealed class DisplayedPageTests : IDisposable
         using SKData png = picture.Encode(SKEncodedImageFormat.Png, 100);
         string image = workspace.Write("flag.png", png.ToArray());
 
-        Cli.Success(Edit(
+        Expect.Success(Edit(
             Samples.TurnedBlank(workspace.PathOf("in.pdf"), rotate),
             $$$"""{"do": "stamp_image", "args": {"page": "page/1", "image": {{{Cli.Json(image)}}}, "x": 20, "y": 30, "width": 80, "height": 40}}"""));
 
@@ -202,7 +202,7 @@ public sealed class DisplayedPageTests : IDisposable
         double[] box = Inside(PageRect(input));
         string image = workspace.Write("mark.png", Png.Red(40, 20));
 
-        Cli.Success(Edit(input, action == "redact_area"
+        Expect.Success(Edit(input, action == "redact_area"
             ? Redaction(Rect(box))
             : $$$"""{"do": "stamp_image", "args": {"page": "page/1", "image": {{{Cli.Json(image)}}}, "x": {{{box[0]}}}, "y": {{{box[1]}}}, "width": {{{box[2] - box[0]}}}, "height": {{{box[3] - box[1]}}}}}"""));
 
@@ -216,7 +216,7 @@ public sealed class DisplayedPageTests : IDisposable
         string input = UnusualPage(page);
         double[] box = Inside(PageRect(input));
 
-        Cli.Success(Edit(input, $$$"""{"do": "{{{action}}}", "args": {"page": "page/1", "text": "LLLLL", "x": {{{box[0]}}}, "y": {{{box[1]}}}}}"""));
+        Expect.Success(Edit(input, $$$"""{"do": "{{{action}}}", "args": {"page": "page/1", "text": "LLLLL", "x": {{{box[0]}}}, "y": {{{box[1]}}}}}"""));
 
         // At 10 to 12 points the five capitals are 28 to 34 points wide and 7 to 9 high. The action may count y from
         // the baseline or from the bottom of the line, which is up to 4 points lower.
@@ -251,7 +251,7 @@ public sealed class DisplayedPageTests : IDisposable
         string input = UnusualPage(page);
         string rect = Rect(Inside(PageRect(input)));
 
-        Cli.Success(Edit(input, $$$"""{"add": "link", "in": "page/1", "args": {"rect": "{{{rect}}}", "uri": "https://example.invalid/"}}"""));
+        Expect.Success(Edit(input, $$$"""{"add": "link", "in": "page/1", "args": {"rect": "{{{rect}}}", "uri": "https://example.invalid/"}}"""));
 
         Assert.Equal(Inside(Picture(page)), DisplayedAnnotation("Link", Unusual[page].Shown));
         Assert.Equal(rect, (string?)Props(output, "page/1/annotation/1")["rect"]);
@@ -265,10 +265,10 @@ public sealed class DisplayedPageTests : IDisposable
         string rect = Rect(Inside(PageRect(input)));
         string certificate = workspace.Write("signer.pfx", Certificates.Pfx(null));
 
-        Cli.Success(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--rect", rect, "--out", output));
+        Expect.Success(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--rect", rect, "--out", output));
 
         Assert.Equal(Inside(Picture(page)), DisplayedAnnotation("Widget", Unusual[page].Shown));
-        Assert.Equal(rect, (string?)Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]))["props"]!["rect"]);
+        Assert.Equal(rect, (string?)Assert.Single(Cli.Objects(Expect.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]))["props"]!["rect"]);
     }
 
     private string UnusualPage(string page, string content = "") =>
@@ -309,7 +309,7 @@ public sealed class DisplayedPageTests : IDisposable
     private (double X, double Y)[] Pixels(Func<SKColor, bool> wanted)
     {
         string pages = workspace.PathOf(Guid.NewGuid().ToString("N"));
-        Cli.Success(Cli.Run("pdf", "render", output, "--to", "png", "--dpi", "144", "--out-dir", pages));
+        Expect.Success(Cli.Run("pdf", "render", output, "--to", "png", "--dpi", "144", "--out-dir", pages));
         using SKBitmap page = SKBitmap.Decode(Path.Combine(pages, "page-1.png"));
         (double X, double Y)[] found = [.. page.Pixels.Index().Where(pixel => wanted(pixel.Item)).Select(pixel =>
             (((pixel.Index % page.Width) + 0.5) / 2, (page.Height - (pixel.Index / page.Width) - 0.5) / 2))];
@@ -343,10 +343,10 @@ public sealed class DisplayedPageTests : IDisposable
     private static string Redaction(string rect) => $$$"""{"do": "redact_area", "args": {"page": "page/1", "rect": "{{{rect}}}"}}""";
 
     private static string[] Hits(string file, string text) =>
-        [.. Cli.Objects(Cli.Success(Cli.Run("pdf", "search", file, "--pattern", text, "--at", "page/1"))["hits"]).Select(hit => (string)hit["rect"]!)];
+        [.. Cli.Objects(Expect.Success(Cli.Run("pdf", "search", file, "--pattern", text, "--at", "page/1"))["hits"]).Select(hit => (string)hit["rect"]!)];
 
     private static JsonObject Props(string file, string at) =>
-        Cli.Success(Cli.Run("pdf", "read", file, "--at", at))["objects"]![0]!["props"]!.AsObject();
+        Expect.Success(Cli.Run("pdf", "read", file, "--at", at))["objects"]![0]!["props"]!.AsObject();
 
     private CliRun Edit(string input, params string[] ops) =>
         Cli.Run("pdf", "edit", input, "--ops", $$"""{"ops": [{{string.Join(", ", ops)}}]}""", "--out", output);

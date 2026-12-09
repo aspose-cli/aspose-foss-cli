@@ -26,14 +26,14 @@ public class ErasedFileTests
             "a tagged link on a turned and cropped page" => (Samples.TaggedLink(input), [Redaction(1, "690 300 720 450")]),
             _ => (Samples.SecretBesideThePage(input), [Redaction(1, "60 690 300 720")]),
         };
-        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", $$"""{"ops": [{{string.Join(", ", ops)}}]}""", "--out", redacted));
+        Expect.Success(Cli.Run("pdf", "edit", input, "--ops", $$"""{"ops": [{{string.Join(", ", ops)}}]}""", "--out", redacted));
         Assert.DoesNotContain("TOPSECRET", string.Concat(Engine.PageTexts(redacted)));
         // Why a redacted file is not enough. When the engine stops leaving the content in it, this line goes.
         Assert.True(Holds(redacted), "the redacted file does not hold the content any more");
 
         string[] pictures = Render(redacted, workspace.PathOf("pages"));
         (double Width, double Height)[] sizes = [.. Rects(redacted).Select(rect => (rect[2] - rect[0], rect[3] - rect[1]))];
-        Cli.Success(Cli.Run("pdf", "create", "--ops", JsonSerializer.Serialize(new
+        Expect.Success(Cli.Run("pdf", "create", "--ops", JsonSerializer.Serialize(new
         {
             ops = sizes.Index().SelectMany(page => new object[]
             {
@@ -52,9 +52,9 @@ public class ErasedFileTests
     private static bool Holds(string file) => RawPdf.Holds(file, "TOPSECRET") || Samples.HoldsNoise(file, 150, 50);
 
     private static string[] Render(string file, string pictures) =>
-        [.. Cli.Objects(Cli.Success(Cli.Run("pdf", "render", file, "--to", "png", "--dpi", "200", "--out-dir", pictures))["outputs"]).Select(picture => (string)picture["path"]!)];
+        [.. Cli.Objects(Expect.Success(Cli.Run("pdf", "render", file, "--to", "png", "--dpi", "200", "--out-dir", pictures))["outputs"]).Select(picture => (string)picture["path"]!)];
 
-    private static JsonObject[] Read(string file) => Cli.Objects(Cli.Success(Cli.Run("pdf", "read", file))["objects"]);
+    private static JsonObject[] Read(string file) => Cli.Objects(Expect.Success(Cli.Run("pdf", "read", file))["objects"]);
 
     /// <summary>The <c>rect</c> of each page: left, bottom, right, top.</summary>
     private static double[][] Rects(string file) =>

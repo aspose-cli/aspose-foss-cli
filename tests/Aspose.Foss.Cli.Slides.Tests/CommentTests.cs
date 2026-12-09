@@ -9,8 +9,8 @@ namespace Aspose.Foss.Cli.Slides.Tests;
 public class CommentTests
 {
     [Fact]
-    [Covers("add author")]
-    [Covers("add comment")]
+    [Covers("add author in presentation")]
+    [Covers("add comment in slide")]
     public void An_author_and_a_comment_by_that_author_can_be_added_in_one_batch()
     {
         using var workspace = new Workspace();
@@ -41,7 +41,7 @@ public class CommentTests
         using var workspace = new Workspace();
         string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
 
-        JsonObject[] comments = Slides.Objects(Slides.Success(Slides.Run("slides", "read", deck, "--kind", "comment")));
+        JsonObject[] comments = Slides.Objects(Expect.Success(Slides.Run("slides", "read", deck, "--kind", "comment")));
 
         Assert.Equal(
             [("slide/1/comment/1", "Check this", "author/1"), ("slide/2/comment/1", "Agreed", "author/1"), ("slide/2/comment/2", "Numbers?", "author/2")],

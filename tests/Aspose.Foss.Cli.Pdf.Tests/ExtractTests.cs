@@ -45,7 +45,7 @@ public class ExtractTests
         string target = Path.Combine(workspace.PathOf("deep"), "attachments");
         Assert.Equal(
             attached.Select(item => item.Name),
-            Cli.Objects(Cli.Success(Cli.Run("pdf", "read", input, "--kind", "attachment"))["objects"]).Select(item => (string)item["props"]!["name"]!));
+            Cli.Objects(Expect.Success(Cli.Run("pdf", "read", input, "--kind", "attachment"))["objects"]).Select(item => (string)item["props"]!["name"]!));
 
         JsonObject result = Extract(input, "attachments", target);
 
@@ -63,7 +63,7 @@ public class ExtractTests
         string input = Samples.Attachments(workspace.PathOf("in.pdf"), [("archive.BIN", "", "zipped\n"u8.ToArray())]);
         string target = workspace.PathOf("out");
 
-        string name = (string)Cli.Success(Cli.Run("pdf", "read", input, "--at", "attachment/1"))["objects"]![0]!["props"]!["name"]!;
+        string name = (string)Expect.Success(Cli.Run("pdf", "read", input, "--at", "attachment/1"))["objects"]![0]!["props"]!["name"]!;
         JsonObject result = Extract(input, "attachments", target);
 
         Assert.Equal("archive.BIN", name);
@@ -146,14 +146,14 @@ public class ExtractTests
             document.EmbeddedFiles.Add(new FileSpecification(new MemoryStream(Engine.AttachmentBytes), "notes.txt")));
         string target = workspace.PathOf("out");
 
-        Cli.Failure(Cli.Run("pdf", "extract", input, "--what", "attachments", "--out-dir", target), "PASSWORD_REQUIRED", 3);
-        Cli.Success(Cli.Run("pdf", "extract", input, "--what", "attachments", "--password-env", password.Name, "--out-dir", target));
+        Expect.Failure(Cli.Run("pdf", "extract", input, "--what", "attachments", "--out-dir", target), "PASSWORD_REQUIRED", 3);
+        Expect.Success(Cli.Run("pdf", "extract", input, "--what", "attachments", "--password-env", password.Name, "--out-dir", target));
 
         Assert.Equal(Engine.AttachmentBytes, File.ReadAllBytes(Path.Combine(target, "attachment-1.txt")));
     }
 
     private static JsonObject Extract(string input, string what, string target) =>
-        Cli.Success(Cli.Run("pdf", "extract", input, "--what", what, "--out-dir", target));
+        Expect.Success(Cli.Run("pdf", "extract", input, "--what", what, "--out-dir", target));
 
     private static (string File, string At)[] Items(JsonObject result) =>
         [.. Cli.Objects(result["items"]).Select(item => ((string)item["file"]!, (string)item["at"]!))];

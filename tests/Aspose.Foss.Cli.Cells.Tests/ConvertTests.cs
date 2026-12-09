@@ -22,12 +22,8 @@ public sealed class ConvertTests : IDisposable
     private JsonObject Convert() => Cli.Success("cells", "convert", book, "--to", "pdf", "--out", pdf);
 
     /// <summary>The text of each page of the PDF, in page order.</summary>
-    private string[] Pages()
-    {
-        CliRun run = RealCli.Run("pdf", "read", pdf, "--kind", "page");
-        Assert.True(run.ExitCode == 0, run.ToString());
-        return [.. Cli.Objects(run.Result).Select(page => (string)page!["props"]!["text"]!)];
-    }
+    private string[] Pages() =>
+        [.. Cli.Objects(Expect.Success(RealCli.Run("pdf", "read", pdf, "--kind", "page"))).Select(page => (string)page!["props"]!["text"]!)];
 
     private static string Words(string text) => string.Join(' ', text.Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
@@ -92,7 +88,7 @@ public sealed class ConvertTests : IDisposable
         JsonObject error = Cli.Failure("FORMAT_UNSUPPORTED", 6, "cells", "convert", book, "--to", format, "--out", workspace.PathOf("out." + format));
 
         Assert.Equal(format, (string?)error["details"]!["requested"]);
-        Assert.Equal(["pdf"], Cli.Strings(error["details"]!["available"]));
+        Assert.Equal(["pdf"], Expect.Strings(error["details"]!["available"]));
     }
 
     [Fact]
@@ -104,7 +100,7 @@ public sealed class ConvertTests : IDisposable
         JsonObject error = Cli.Failure("FORMAT_UNSUPPORTED", 6, "cells", "convert", book, "--to", "pdf", "--out", xlsx);
 
         Assert.Equal(".xlsx", (string?)error["details"]!["requested"]);
-        Assert.Equal([".pdf"], Cli.Strings(error["details"]!["available"]));
+        Assert.Equal([".pdf"], Expect.Strings(error["details"]!["available"]));
         Assert.False(File.Exists(xlsx));
     }
 

@@ -12,7 +12,7 @@ public class ReadTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "read", file));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "read", file));
 
         Assert.Equal("pdf", (string?)result["format"]);
         Assert.False((bool)result["encrypted"]!);
@@ -28,7 +28,7 @@ public class ReadTests
         using var workspace = new Workspace();
         string file = Engine.Rich(workspace.PathOf("rich.pdf"));
 
-        JsonObject[] objects = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", file))["objects"]);
+        JsonObject[] objects = Cli.Objects(Expect.Success(Cli.Run("pdf", "read", file))["objects"]);
 
         JsonObject[] expected = Cli.Objects(JsonNode.Parse("""
             [
@@ -56,9 +56,9 @@ public class ReadTests
     {
         using var workspace = new Workspace();
         string file = workspace.PathOf("new.pdf");
-        Cli.Success(Cli.Run("pdf", "create", "--out", file));
+        Expect.Success(Cli.Run("pdf", "create", "--out", file));
 
-        JsonObject props = Props(Cli.Success(Cli.Run("pdf", "read", file, "--at", "document")), "document");
+        JsonObject props = Props(Expect.Success(Cli.Run("pdf", "read", file, "--at", "document")), "document");
 
         Assert.Equal("", (string?)props["title"]);
         Assert.Equal("", (string?)props["author"]);
@@ -71,7 +71,7 @@ public class ReadTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Alpha", 595, 842), new PageSpec("Beta")], also: document =>
             document.Pages[2].Rotate = Rotation.on90);
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "read", file, "--kind", "page"));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "read", file, "--kind", "page"));
 
         JsonObject first = Props(result, "page/1");
         Assert.Equal(["width", "height", "rect", "rotation", "text"], first.Select(pair => pair.Key));
@@ -90,7 +90,7 @@ public class ReadTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta", "Gamma");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "read", file, "--at", "page/2"));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "read", file, "--at", "page/2"));
 
         JsonObject only = Assert.Single(Cli.Objects(result["objects"]));
         Assert.Equal("page/2", (string?)only["at"]);
@@ -103,7 +103,7 @@ public class ReadTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "read", file, "--kind", "document"));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "read", file, "--kind", "document"));
 
         Assert.Equal(["document"], Cli.Objects(result["objects"]).Select(item => (string)item["at"]!));
     }
@@ -114,12 +114,12 @@ public class ReadTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
 
-        JsonObject error = Cli.Failure(Cli.Run("pdf", "read", file, "--kind", "image"), "OPTION_INVALID", 2);
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "read", file, "--kind", "image"), "OPTION_INVALID", 2);
 
         Assert.Equal("image", (string?)error["details"]!["requested"]);
         Assert.Equal(
             ["annotation", "attachment", "bookmark", "document", "field", "page", "signature"],
-            Cli.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+            Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -128,8 +128,8 @@ public class ReadTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta", "Gamma");
 
-        JsonObject first = Cli.Success(Cli.Run("pdf", "read", file, "--limit", "2"));
-        JsonObject second = Cli.Success(Cli.Run("pdf", "read", file, "--limit", "2", "--from", (string)first["next"]!));
+        JsonObject first = Expect.Success(Cli.Run("pdf", "read", file, "--limit", "2"));
+        JsonObject second = Expect.Success(Cli.Run("pdf", "read", file, "--limit", "2", "--from", (string)first["next"]!));
 
         Assert.Equal(["document", "page/1"], Cli.Objects(first["objects"]).Select(item => (string)item["at"]!));
         Assert.Equal("page/2", (string?)first["next"]);
@@ -143,7 +143,7 @@ public class ReadTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
 
-        Cli.Failure(Cli.Run("pdf", "read", file, "--at", "page/3"), "ADDRESS_NOT_FOUND", 4);
+        Expect.Failure(Cli.Run("pdf", "read", file, "--at", "page/3"), "ADDRESS_NOT_FOUND", 4);
     }
 
     private static JsonObject Props(JsonObject result, string at) =>

@@ -7,7 +7,7 @@ namespace Aspose.Foss.Cli.Slides.Tests;
 public class SectionTests
 {
     [Fact]
-    [Covers("add section")]
+    [Covers("add section in presentation")]
     public void Sections_added_in_order_hold_the_slides_from_their_start_to_the_next_section()
     {
         using var workspace = new Workspace();

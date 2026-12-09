@@ -7,7 +7,7 @@ namespace Aspose.Foss.Cli.Slides.Tests;
 public class TableTests
 {
     [Fact]
-    [Covers("add row")]
+    [Covers("add row in shape")]
     public void Adding_a_row_appends_one_shaped_like_the_last_with_empty_cells()
     {
         using var workspace = new Workspace();
@@ -26,7 +26,7 @@ public class TableTests
     }
 
     [Fact]
-    [Covers("add column")]
+    [Covers("add column in shape")]
     public void Adding_a_column_appends_one_shaped_like_the_last_with_empty_cells()
     {
         using var workspace = new Workspace();
@@ -106,7 +106,7 @@ public class TableTests
         // A merged cell is one object, at its first row and column.
         Assert.Equal(
             ["cell/1/1", "cell/1/2", "cell/1/3", "cell/2/1", "cell/2/2", "cell/3/1"],
-            Slides.Addresses(Slides.Success(Slides.Run("slides", "read", output, "--at", "slide/1/shape/2", "--kind", "cell")))
+            Slides.Addresses(Expect.Success(Slides.Run("slides", "read", output, "--at", "slide/1/shape/2", "--kind", "cell")))
                 .Select(at => at["slide/1/shape/2/".Length..]));
     }
 
@@ -158,7 +158,7 @@ public class TableTests
             Assert.Equal((rows, columns), (table.Rows.Count, table.Columns.Count));
         }
 
-        Assert.Equal(texts, Slides.Objects(Slides.Success(Slides.Run("slides", "read", output, "--at", "slide/1/shape/2", "--kind", "cell")))
+        Assert.Equal(texts, Slides.Objects(Expect.Success(Slides.Run("slides", "read", output, "--at", "slide/1/shape/2", "--kind", "cell")))
             .Select(cell => (string?)cell["props"]!["text"]));
     }
 
@@ -261,7 +261,7 @@ public class TableTests
 
         Assert.Equal(
             ["cell/1/1", "cell/1/3", "cell/2/1", "cell/2/3", "cell/3/1", "cell/3/2"],
-            Slides.Addresses(Slides.Success(Slides.Run("slides", "read", output, "--at", "slide/1/shape/2", "--kind", "cell")))
+            Slides.Addresses(Expect.Success(Slides.Run("slides", "read", output, "--at", "slide/1/shape/2", "--kind", "cell")))
                 .Select(at => at["slide/1/shape/2/".Length..]));
     }
 
@@ -286,7 +286,7 @@ public class TableTests
 
         Assert.Equal(
             ["cell/1/1", "cell/1/3", "cell/2/1", "cell/2/2", "cell/2/3", "cell/3/1", "cell/3/3"],
-            Slides.Addresses(Slides.Success(Slides.Run("slides", "read", output, "--at", "slide/1/shape/2", "--kind", "cell")))
+            Slides.Addresses(Expect.Success(Slides.Run("slides", "read", output, "--at", "slide/1/shape/2", "--kind", "cell")))
                 .Select(at => at["slide/1/shape/2/".Length..]));
     }
 

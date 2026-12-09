@@ -7,7 +7,7 @@ namespace Aspose.Foss.Cli.Slides.Tests;
 public class ShapeTests
 {
     [Fact]
-    [Covers("add shape")]
+    [Covers("add shape in slide")]
     public void Adding_a_shape_makes_a_rectangle_there_with_the_text_given()
     {
         using var workspace = new Workspace();
@@ -32,7 +32,7 @@ public class ShapeTests
     }
 
     [Fact]
-    [Covers("add autoShape")]
+    [Covers("add autoShape in slide")]
     public void Adding_an_auto_shape_makes_that_geometry_there()
     {
         using var workspace = new Workspace();
@@ -52,7 +52,7 @@ public class ShapeTests
     }
 
     /// <summary>The geometries <c>add autoShape</c> declares.</summary>
-    private static string[] Geometries => Slides.Strings(Slides.Success(Slides.Run("schema", "slides/ops"))["adds"]!.AsArray()
+    private static string[] Geometries => Expect.Strings(Expect.Success(Slides.Run("schema", "slides/ops"))["adds"]!.AsArray()
         .Single(add => (string?)add!["name"] == "autoShape")!["args"]!.AsArray()
         .Single(arg => (string?)arg!["name"] == "shapeType")!["value"]!["enum"]);
 
@@ -88,7 +88,7 @@ public class ShapeTests
     }
 
     [Fact]
-    [Covers("add textBox")]
+    [Covers("add textBox in slide")]
     public void Adding_a_text_box_makes_an_unfilled_unlined_box_with_the_text_centred()
     {
         using var workspace = new Workspace();
@@ -113,7 +113,7 @@ public class ShapeTests
     }
 
     [Fact]
-    [Covers("add table")]
+    [Covers("add table in slide")]
     public void Adding_a_table_makes_one_column_per_width_and_one_row_per_height_with_empty_cells()
     {
         using var workspace = new Workspace();

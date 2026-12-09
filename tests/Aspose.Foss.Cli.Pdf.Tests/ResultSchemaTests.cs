@@ -41,9 +41,9 @@ public class ResultSchemaTests
             _ => ["pdf", "convert", rich, "--to", "svg", "--out-dir", output],
         };
 
-        JsonObject result = Cli.Success(Cli.Run(args));
+        JsonObject result = Expect.Success(Cli.Run(args));
 
-        Cli.AssertSatisfiesItsSchema(result, args[1]);
+        PublishedSchema.AssertResultSatisfies(Cli.Run, "pdf/" + args[1], result);
         Assert.Equal(run.EndsWith("with next", StringComparison.Ordinal), result.ContainsKey("next"));
         Assert.Equal(run == "edit with a warning", result.ContainsKey("warnings"));
     }
@@ -51,7 +51,7 @@ public class ResultSchemaTests
     private static string SignedCopy(string[] sign, Workspace workspace)
     {
         string signed = workspace.PathOf("signed.pdf");
-        Cli.Success(Cli.Run([.. sign, "--out", signed]));
+        Expect.Success(Cli.Run([.. sign, "--out", signed]));
         return signed;
     }
 }

@@ -12,7 +12,7 @@ public class RenderTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta", "Gamma");
         string pages = workspace.PathOf("pages");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "render", file, "--to", "png", "--out-dir", pages));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "render", file, "--to", "png", "--out-dir", pages));
 
         Assert.Equal("png", (string?)result["format"]);
         Assert.Equal([1, 2, 3], result["pages"]!.AsArray().Select(page => (int)page!));
@@ -31,7 +31,7 @@ public class RenderTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Alpha", 300, 400)]);
         string pages = workspace.PathOf("pages");
 
-        Cli.Success(Cli.Run("pdf", "render", file, "--to", "png", "--dpi", dpi.ToString(System.Globalization.CultureInfo.InvariantCulture), "--out-dir", pages));
+        Expect.Success(Cli.Run("pdf", "render", file, "--to", "png", "--dpi", dpi.ToString(System.Globalization.CultureInfo.InvariantCulture), "--out-dir", pages));
 
         (int width, int height) = Engine.PngSize(Path.Combine(pages, "page-1.png"));
         Assert.InRange(width, (300 * dpi / 72) - 1, (300 * dpi / 72) + 1);
@@ -45,7 +45,7 @@ public class RenderTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Alpha", 288, 432)]);
         string pages = workspace.PathOf("pages");
 
-        Cli.Success(Cli.Run("pdf", "render", file, "--to", "png", "--out-dir", pages));
+        Expect.Success(Cli.Run("pdf", "render", file, "--to", "png", "--out-dir", pages));
 
         (int width, int height) = Engine.PngSize(Path.Combine(pages, "page-1.png"));
         Assert.InRange(width, 599, 601);
@@ -59,7 +59,7 @@ public class RenderTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("Alpha", 300, 400), new PageSpec("Beta", 300, 400)]);
         string pages = workspace.PathOf("pages");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "render", file, "--to", "jpeg", "--dpi", "72", "--out-dir", pages));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "render", file, "--to", "jpeg", "--dpi", "72", "--out-dir", pages));
 
         Assert.Equal("jpeg", (string?)result["format"]);
         string[] expected = [Path.Combine(pages, "page-1.jpg"), Path.Combine(pages, "page-2.jpg")];
@@ -79,7 +79,7 @@ public class RenderTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), "One", "Two", "Three", "Four", "Five");
         string pages = workspace.PathOf("pages");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "render", file, "--to", "png", "--pages", "1-2,4", "--out-dir", pages));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "render", file, "--to", "png", "--pages", "1-2,4", "--out-dir", pages));
 
         Assert.Equal([1, 2, 4], result["pages"]!.AsArray().Select(page => (int)page!));
         Assert.Equal(
@@ -94,7 +94,7 @@ public class RenderTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), "One", "Two", "Three", "Four");
         string pages = workspace.PathOf("pages");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "render", file, "--to", "png", "--pages", "4,1-2,2", "--out-dir", pages));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "render", file, "--to", "png", "--pages", "4,1-2,2", "--out-dir", pages));
 
         Assert.Equal([1, 2, 4], result["pages"]!.AsArray().Select(page => (int)page!));
         Assert.Equal(3, Directory.GetFiles(pages).Length);
@@ -107,12 +107,12 @@ public class RenderTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), "One", "Two", "Three");
         string pages = workspace.PathOf("pages");
 
-        JsonObject error = Cli.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", "2-5", "--out-dir", pages), "PAGE_NOT_FOUND", 4);
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", "2-5", "--out-dir", pages), "PAGE_NOT_FOUND", 4);
 
         Assert.Equal("4", (string?)error["details"]!["requested"]);
         Assert.Equal("1-3", (string?)error["details"]!["available"]);
         Assert.False(Directory.Exists(pages));
-        Assert.Empty(Cli.Stages(workspace.Root));
+        Assert.Empty(Expect.Stages(workspace.Root));
     }
 
     [Theory]
@@ -130,7 +130,7 @@ public class RenderTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), "One", "Two");
         string pages = workspace.PathOf("pages");
 
-        Cli.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", value, "--out-dir", pages), "OPTION_INVALID", 2);
+        Expect.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", value, "--out-dir", pages), "OPTION_INVALID", 2);
         Assert.False(Directory.Exists(pages));
     }
 
@@ -143,7 +143,7 @@ public class RenderTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), "One", "Two", "Three");
         string pages = workspace.PathOf("pages");
 
-        JsonObject error = Cli.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", value, "--out-dir", pages), "PAGE_NOT_FOUND", 4);
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", value, "--out-dir", pages), "PAGE_NOT_FOUND", 4);
 
         Assert.Equal("1-3", (string?)error["details"]!["available"]);
         if (requested is not null)
@@ -161,7 +161,7 @@ public class RenderTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), "One", "Two", "Three");
         string pages = workspace.PathOf("pages");
 
-        Cli.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", "99999999999999999999-1", "--out-dir", pages), "OPTION_INVALID", 2);
+        Expect.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", "99999999999999999999-1", "--out-dir", pages), "OPTION_INVALID", 2);
         Assert.False(Directory.Exists(pages));
     }
 
@@ -174,9 +174,9 @@ public class RenderTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), "One", "Two", "Three");
         string pages = workspace.PathOf("pages");
 
-        Cli.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", value, "--out-dir", pages), "OPTION_INVALID", 2);
+        Expect.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", value, "--out-dir", pages), "OPTION_INVALID", 2);
         Assert.False(Directory.Exists(pages));
-        Assert.Empty(Cli.Stages(workspace.Root));
+        Assert.Empty(Expect.Stages(workspace.Root));
     }
 
     [Theory]
@@ -187,7 +187,7 @@ public class RenderTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "One");
 
-        Cli.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--dpi", dpi, "--out-dir", workspace.PathOf("pages")), "OPTION_INVALID", 2);
+        Expect.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--dpi", dpi, "--out-dir", workspace.PathOf("pages")), "OPTION_INVALID", 2);
     }
 
     [Fact]
@@ -196,9 +196,9 @@ public class RenderTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "One");
 
-        JsonObject error = Cli.Failure(Cli.Run("pdf", "render", file, "--to", "gif", "--out-dir", workspace.PathOf("pages")), "FORMAT_UNSUPPORTED", 6);
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "render", file, "--to", "gif", "--out-dir", workspace.PathOf("pages")), "FORMAT_UNSUPPORTED", 6);
 
-        Assert.Equal(["jpeg", "png"], Cli.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+        Assert.Equal(["jpeg", "png"], Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public class RenderTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), "One");
         string pages = Directory.CreateDirectory(workspace.PathOf("pages")).FullName;
 
-        Cli.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--out-dir", pages), "OUTPUT_EXISTS", 5);
+        Expect.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--out-dir", pages), "OUTPUT_EXISTS", 5);
         Assert.Empty(Directory.GetFileSystemEntries(pages));
     }
 }

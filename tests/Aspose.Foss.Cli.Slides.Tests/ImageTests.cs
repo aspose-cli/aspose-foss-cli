@@ -16,7 +16,7 @@ public class ImageTests
     ];
 
     [Fact]
-    [Covers("add pictureFrame")]
+    [Covers("add pictureFrame in slide")]
     public void Adding_picture_frames_stores_each_picture_s_bytes_once_however_often_it_is_added()
     {
         using var workspace = new Workspace();
@@ -44,8 +44,8 @@ public class ImageTests
         string deck = MakeGallery(workspace.PathOf("deck.pptx"));
         string directory = workspace.PathOf("images");
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "extract", deck, "--what", "images", "--out-dir", directory));
-        JsonObject[] images = Slides.Objects(Slides.Success(Slides.Run("slides", "read", deck, "--kind", "image")));
+        JsonObject result = Expect.Success(Slides.Run("slides", "extract", deck, "--what", "images", "--out-dir", directory));
+        JsonObject[] images = Slides.Objects(Expect.Success(Slides.Run("slides", "read", deck, "--kind", "image")));
 
         string[] names = [.. Sources.Select((source, i) => $"image-{i + 1}{source.Extension}")];
         string[] ats = [.. Sources.Select((_, i) => $"image/{i + 1}")];
@@ -66,7 +66,7 @@ public class ImageTests
         using var workspace = new Workspace();
         string deck = MakeGallery(workspace.PathOf("deck.pptx"));
 
-        JsonObject[] shapes = Slides.Objects(Slides.Success(Slides.Run("slides", "read", deck, "--kind", "shape")));
+        JsonObject[] shapes = Slides.Objects(Expect.Success(Slides.Run("slides", "read", deck, "--kind", "shape")));
 
         Assert.Equal(["image/4", "image/3", "image/2", "image/1"], shapes.Select(shape => (string?)shape["props"]!["image"]));
     }
@@ -78,7 +78,7 @@ public class ImageTests
         string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
         string directory = workspace.PathOf("images");
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "extract", deck, "--what", "images", "--out-dir", directory));
+        JsonObject result = Expect.Success(Slides.Run("slides", "extract", deck, "--what", "images", "--out-dir", directory));
 
         Assert.Empty(result["items"]!.AsArray());
         Assert.Empty(result["outputs"]!.AsArray());
@@ -96,7 +96,7 @@ public class ImageTests
             ? ["slides", "extract", deck, "--what", value, "--out-dir", workspace.PathOf("images")]
             : ["slides", "extract", deck, "--what", "images", "--out", workspace.PathOf(value)];
 
-        JsonObject error = Slides.Failure(Slides.Run(args), code, exitCode);
+        JsonObject error = Expect.Failure(Slides.Run(args), code, exitCode);
 
         Assert.Equal(option == "--what" ? value : "--out", (string?)error["details"]!["requested"]);
         Assert.False(Directory.Exists(workspace.PathOf("images")));

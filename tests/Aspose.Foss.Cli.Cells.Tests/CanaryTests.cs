@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Aspose.Cells_FOSS;
 using Aspose.Foss.Cli.TestKit;
@@ -191,10 +192,9 @@ public sealed class CanaryTests : IDisposable
     [Fact]
     public void Convert_follows_no_reference()
     {
-        CliRun run = RealCli.Run("cells", "convert", book, "--to", "pdf", "--out", workspace.PathOf("refers.pdf"));
+        JsonObject result = Expect.Success(RealCli.Run("cells", "convert", book, "--to", "pdf", "--out", workspace.PathOf("refers.pdf")));
 
-        Assert.True(run.ExitCode == 0, run.ToString());
-        Assert.Null(run.Result["warnings"]);
+        Assert.Null(result["warnings"]);
         AssertUntouched();
     }
 }

@@ -16,13 +16,13 @@ public class RedactTests
         using var workspace = new Workspace();
         string input = Samples.Secret(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
-        string rect = (string)Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "search", input, "--pattern", Samples.SecretText))["hits"]))["rect"]!;
+        string rect = (string)Assert.Single(Cli.Objects(Expect.Success(Cli.Run("pdf", "search", input, "--pattern", Samples.SecretText))["hits"]))["rect"]!;
         Assert.True(RawPdf.Holds(input, Samples.SecretText), "the fixture must hold the secret where this test looks");
 
-        JsonObject report = Assert.Single(Cli.Objects(Cli.Success(Cli.Run(
+        JsonObject report = Assert.Single(Cli.Objects(Expect.Success(Cli.Run(
             "pdf", "edit", input, "--ops", $$$"""{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "{{{rect}}}"}}]}""", "--out", output))["ops"]));
 
-        Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "search", output, "--pattern", "TOPSECRET"))["hits"]));
+        Assert.Empty(Cli.Objects(Expect.Success(Cli.Run("pdf", "search", output, "--pattern", "TOPSECRET"))["hits"]));
         Assert.False(RawPdf.Holds(output, "TOPSECRET"), "a stream of the saved file still holds the redacted text");
         Assert.Contains("Public line", Engine.PageTexts(output)[0]);
         Assert.DoesNotContain("TOPSECRET", Engine.PageTexts(output)[0]);
@@ -38,7 +38,7 @@ public class RedactTests
         string input = Samples.Secret(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        Cli.Failure(
+        Expect.Failure(
             Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "{{{rect}}}"}}]}""", "--out", output),
             "OPS_INVALID",
             4);
@@ -62,7 +62,7 @@ public class RedactTests
         string input = form.StartsWith("xfa ", StringComparison.Ordinal) ? Samples.XfaOnly(workspace.PathOf("in.pdf"), form[4..]) : Samples.OneFormConstruct(workspace.PathOf("in.pdf"), form);
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject error = Cli.Failure(
+        JsonObject error = Expect.Failure(
             Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "60 690 300 730"}}]}""", "--out", output),
             "FEATURE_UNSUPPORTED",
             6);
@@ -77,16 +77,16 @@ public class RedactTests
         using var workspace = new Workspace();
         string input = Samples.XfaOnly(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
-        Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "extract", input, "--what", "form-json", "--out-dir", workspace.PathOf("before")))["items"]));
+        Assert.Single(Cli.Objects(Expect.Success(Cli.Run("pdf", "extract", input, "--what", "form-json", "--out-dir", workspace.PathOf("before")))["items"]));
 
-        JsonObject[] fields = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", input, "--kind", "field"))["objects"]);
-        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", """
+        JsonObject[] fields = Cli.Objects(Expect.Success(Cli.Run("pdf", "read", input, "--kind", "field"))["objects"]);
+        Expect.Success(Cli.Run("pdf", "edit", input, "--ops", """
             {"ops": [{"do": "flatten_form"}, {"do": "redact_area", "args": {"page": "page/1", "rect": "60 690 300 730"}}]}
             """, "--out", output));
 
         // The table lists no XFA field while the export has its data: pinned as the product is.
         Assert.Empty(fields);
-        Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "extract", output, "--what", "form-json", "--out-dir", workspace.PathOf("after")))["items"]));
+        Assert.Empty(Cli.Objects(Expect.Success(Cli.Run("pdf", "extract", output, "--what", "form-json", "--out-dir", workspace.PathOf("after")))["items"]));
         Assert.DoesNotContain("XFA page", Engine.PageTexts(output)[0]);
     }
 
@@ -97,7 +97,7 @@ public class RedactTests
         string input = Samples.XfaOnly(workspace.PathOf("in.pdf"), "one stream");
         string output = workspace.PathOf("out.pdf");
 
-        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", """
+        Expect.Success(Cli.Run("pdf", "edit", input, "--ops", """
             {"ops": [{"do": "flatten_form"}, {"do": "redact_area", "args": {"page": "page/1", "rect": "60 690 300 730"}}]}
             """, "--out", output));
 
@@ -112,14 +112,14 @@ public class RedactTests
         string flat = workspace.PathOf("flat.pdf");
         string output = workspace.PathOf("out.pdf");
         const string Fill = """{"set": "field/name", "props": {"value": "Zed Secret"}}, {"do": "flatten_form"}""";
-        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{{{Fill}}}]}""", "--out", flat));
-        Assert.NotEmpty(Cli.Objects(Cli.Success(Cli.Run("pdf", "search", flat, "--pattern", "Zed Secret"))["hits"]));
+        Expect.Success(Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{{{Fill}}}]}""", "--out", flat));
+        Assert.NotEmpty(Cli.Objects(Expect.Success(Cli.Run("pdf", "search", flat, "--pattern", "Zed Secret"))["hits"]));
 
-        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", $$$"""
+        Expect.Success(Cli.Run("pdf", "edit", input, "--ops", $$$"""
             {"ops": [{{{Fill}}}, {"do": "redact_area", "args": {"page": "page/1", "rect": "70 498 274 522"}}]}
             """, "--out", output));
 
-        Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "search", output, "--pattern", "Zed"))["hits"]));
+        Assert.Empty(Cli.Objects(Expect.Success(Cli.Run("pdf", "search", output, "--pattern", "Zed"))["hits"]));
         Assert.False(RawPdf.Holds(output, "Zed Secret"), "a stream of the saved file still holds the redacted value");
         Assert.Contains("Alpha page", Engine.PageTexts(output)[0]);
     }
@@ -131,7 +131,7 @@ public class RedactTests
         string input = Samples.NotesAndLinks(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "70 298 274 322"}}]}""", "--out", output));
+        Expect.Success(Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "70 298 274 322"}}]}""", "--out", output));
 
         using Document saved = Engine.Open(output);
         Assert.DoesNotContain(saved.Pages[1].Annotations, annotation => annotation is TextAnnotation);
@@ -226,7 +226,7 @@ public class RedactTests
 
     /// <summary>The pixels of each page as <c>render</c> shows it, row by row from its top, one pixel a point.</summary>
     private static SKColor[][] Pages(string file, string pictures) =>
-        [.. Cli.Objects(Cli.Success(Cli.Run("pdf", "render", file, "--to", "png", "--dpi", "72", "--out-dir", pictures))["outputs"]).Select(picture =>
+        [.. Cli.Objects(Expect.Success(Cli.Run("pdf", "render", file, "--to", "png", "--dpi", "72", "--out-dir", pictures))["outputs"]).Select(picture =>
         {
             using SKBitmap page = SKBitmap.Decode((string)picture["path"]!);
             return page.Pixels;
@@ -235,7 +235,7 @@ public class RedactTests
     /// <summary>Everything <c>read</c> lists, among it the title, the bookmarks and the links, without the text of the pages.</summary>
     private static string[] AllButPageText(string file)
     {
-        JsonObject[] objects = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", file))["objects"]);
+        JsonObject[] objects = Cli.Objects(Expect.Success(Cli.Run("pdf", "read", file))["objects"]);
         foreach (JsonObject page in objects.Where(item => (string?)item["kind"] == "page"))
         {
             page["props"]!.AsObject().Remove("text");
@@ -244,6 +244,6 @@ public class RedactTests
         return [.. objects.Select(item => item.ToJsonString())];
     }
 
-    private static void Redact(string input, string rect, string output) => Cli.Success(Cli.Run(
+    private static void Redact(string input, string rect, string output) => Expect.Success(Cli.Run(
         "pdf", "edit", input, "--ops", $$$"""{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "{{{rect}}}"}}]}""", "--out", output));
 }

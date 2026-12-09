@@ -14,7 +14,7 @@ public class StampTests
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject report = Assert.Single(Cli.Objects(Edit(input, output, """
+        JsonObject report = Assert.Single(Cli.Objects(Cli.Edit(input, output, """
             {"ops": [{"do": "stamp_text", "args": {"page": "page/2", "text": "DRAFT COPY", "x": 100, "y": 200, "fontSize": 20, "color": "#FF0000"}}]}
             """)["ops"]));
 
@@ -36,7 +36,7 @@ public class StampTests
         string image = workspace.Write("mark.png", Png.Red(40, 20));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject report = Assert.Single(Cli.Objects(Edit(input, output, $$$"""
+        JsonObject report = Assert.Single(Cli.Objects(Cli.Edit(input, output, $$$"""
             {"ops": [{"do": "stamp_image", "args": {"page": "page/1", "image": {{{Cli.Json(image)}}}, "x": 100, "y": 150, "width": 80, "height": 40}}]}
             """)["ops"]));
 
@@ -66,12 +66,9 @@ public class StampTests
             {"ops": [{"set": "document", "props": {"title": "T"}}, {"do": "stamp_image", "args": {"page": "page/1", "image": {{{Cli.Json(workspace.PathOf(name))}}}}}]}
             """;
 
-        JsonObject error = Cli.Failure(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output), code, exitCode);
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output), code, exitCode);
 
         Assert.Equal(1, (int)error["details"]!["index"]!);
         Assert.False(File.Exists(output));
     }
-
-    private static JsonObject Edit(string input, string output, string ops) =>
-        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output));
 }

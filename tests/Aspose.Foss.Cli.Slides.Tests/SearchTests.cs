@@ -13,7 +13,7 @@ public class SearchTests
         int title = Deck.IdOf(deck, 0, "Title");
         int body = Deck.IdOf(deck, 1, "Body");
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "world"));
+        JsonObject result = Expect.Success(Slides.Run("slides", "search", deck, "--pattern", "world"));
 
         Assert.Equal(
             [($"slide/1/shape/{title}", "text", "world", 6), ($"slide/2/shape/{body}", "text", "world", 0)],
@@ -27,7 +27,7 @@ public class SearchTests
         using var workspace = new Workspace();
         string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "absent"));
+        JsonObject result = Expect.Success(Slides.Run("slides", "search", deck, "--pattern", "absent"));
 
         Assert.Empty(result["hits"]!.AsArray());
         Assert.False(result.ContainsKey("next"));
@@ -40,7 +40,7 @@ public class SearchTests
         string deck = Deck.MakeFrameless(workspace.PathOf("deck.pptx"));
         int label = Deck.IdOf(deck, 0, "Label");
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "frame"));
+        JsonObject result = Expect.Success(Slides.Run("slides", "search", deck, "--pattern", "frame"));
 
         Assert.Equal([($"slide/1/shape/{label}", "text", "frame", 6)], Hits(result));
     }
@@ -53,11 +53,11 @@ public class SearchTests
         int title = Deck.IdOf(deck, 0, "Title");
         int body = Deck.IdOf(deck, 1, "Body");
 
-        JsonObject first = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "world", "--limit", "1"));
-        JsonObject rest = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "world", "--from", (string)first["next"]!));
+        JsonObject first = Expect.Success(Slides.Run("slides", "search", deck, "--pattern", "world", "--limit", "1"));
+        JsonObject rest = Expect.Success(Slides.Run("slides", "search", deck, "--pattern", "world", "--from", (string)first["next"]!));
 
         Assert.Equal([($"slide/1/shape/{title}", "text", "world", 6)], Hits(first));
-        string[] order = Slides.Addresses(Slides.Success(Slides.Run("slides", "read", deck)));
+        string[] order = Slides.Addresses(Expect.Success(Slides.Run("slides", "read", deck)));
         Assert.Equal(order[Array.IndexOf(order, $"slide/1/shape/{title}") + 1], (string?)first["next"]);
         Assert.Equal([($"slide/2/shape/{body}", "text", "world", 0)], Hits(rest));
         Assert.False(rest.ContainsKey("next"));
@@ -70,7 +70,7 @@ public class SearchTests
         string deck = Deck.MakeRich(workspace.PathOf("deck.pptx"));
         string grid = Deck.At(deck, 1, "Grid");
 
-        JsonObject result = Slides.Success(Slides.Run("slides", "search", deck, "--pattern", "note|Agreed|r3c3", "--regex"));
+        JsonObject result = Expect.Success(Slides.Run("slides", "search", deck, "--pattern", "note|Agreed|r3c3", "--regex"));
 
         Assert.Equal(
             [("slide/1/notes", "text", "note", 8), ($"{grid}/cell/3/3", "text", "r3c3", 0), ("slide/2/comment/1", "text", "Agreed", 0)],

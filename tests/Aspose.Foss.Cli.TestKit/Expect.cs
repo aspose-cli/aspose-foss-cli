@@ -1,15 +1,10 @@
 using System.Text.Json.Nodes;
-using Aspose.Foss.Cli.TestKit;
+using Xunit;
 
-// The host swaps the process's default proxies and fixes its culture, and some tests set the
-// current directory, an environment variable or the culture before a call. So the tests of this
-// assembly run one at a time, every test that changes process state restores it in a finally,
-// and every listener is a test's own, on its own port, so no test counts another's connections.
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
+namespace Aspose.Foss.Cli.TestKit;
 
-namespace Aspose.Foss.Cli.Host.Tests;
-
-internal static class Expect
+/// <summary>What a caller expects of a run, and the readings of its JSON that every test makes.</summary>
+public static class Expect
 {
     public static JsonObject Success(CliRun run)
     {

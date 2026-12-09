@@ -18,7 +18,7 @@ public class IgnoredSetTests
 
         CliRun run = Slides.Run("slides", "edit", deck, "--ops", Ops(holder, 200), "--out", output);
 
-        JsonNode details = Slides.Failure(run, "ENGINE_ERROR", 6)["details"]!;
+        JsonNode details = Expect.Failure(run, "ENGINE_ERROR", 6)["details"]!;
         Assert.Equal(0, (int)details["index"]!);
         Assert.Equal($"slide/1/shape/{holder}", (string?)details["at"]);
         Assert.Equal("x", (string?)details["requested"]);
@@ -36,7 +36,7 @@ public class IgnoredSetTests
 
         CliRun run = Slides.Run("slides", "edit", deck, "--ops", Ops(holder, 200), "--out", target, "--overwrite");
 
-        Slides.Failure(run, "ENGINE_ERROR", 6);
+        Expect.Failure(run, "ENGINE_ERROR", 6);
         Assert.Equal(before, File.ReadAllBytes(target));
     }
 

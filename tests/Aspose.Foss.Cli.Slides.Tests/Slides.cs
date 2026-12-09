@@ -7,36 +7,22 @@ using Aspose.Foss.Cli.TestKit;
 
 namespace Aspose.Foss.Cli.Slides.Tests;
 
-/// <summary>The CLI over the Slides product only, and what a caller expects of a run.</summary>
+/// <summary>The CLI over the Slides product only, and what a test reads of its results.</summary>
 internal static class Slides
 {
     public static CliRun Run(params string[] args) => InProcessCli.Run([SlidesProduct.Definition], args);
 
     /// <summary>Runs <c>slides edit</c> on a file with an inline ops document and returns the result.</summary>
     public static JsonObject Edit(string file, string output, string ops) =>
-        Success(Run("slides", "edit", file, "--ops", ops, "--out", output));
+        Expect.Success(Run("slides", "edit", file, "--ops", ops, "--out", output));
 
     /// <summary>Runs <c>slides edit</c>, expects this error and that nothing was written.</summary>
     public static JsonObject Refused(string file, string output, string ops, string code, int exitCode)
     {
-        JsonObject error = Failure(Run("slides", "edit", file, "--ops", ops, "--out", output), code, exitCode);
+        JsonObject error = Expect.Failure(Run("slides", "edit", file, "--ops", ops, "--out", output), code, exitCode);
         Assert.False(File.Exists(output), $"{output} was written");
         return error;
     }
-
-    public static JsonObject Success(CliRun run)
-    {
-        Assert.True(run.ExitCode == 0, $"expected success; {run}");
-        return run.Result;
-    }
-
-    public static JsonObject Failure(CliRun run, string code, int exitCode)
-    {
-        Assert.True(run.ExitCode == exitCode && (string?)run.Error["code"] == code, $"expected {code} with exit code {exitCode}; {run}");
-        return run.Error;
-    }
-
-    public static string[] Strings(JsonNode? array) => [.. array!.AsArray().Select(item => (string)item!)];
 
     public static JsonObject[] Objects(JsonObject result) => [.. result["objects"]!.AsArray().Select(item => item!.AsObject())];
 
@@ -49,7 +35,7 @@ internal static class Slides
         string[] window = ["slides", "read", file, "--limit", "500"];
         while (true)
         {
-            JsonObject result = Success(Run(window));
+            JsonObject result = Expect.Success(Run(window));
             foreach (JsonObject item in Objects(result))
             {
                 all.Add((string)item["at"]!, item);
@@ -66,7 +52,7 @@ internal static class Slides
 
     /// <summary>The rows of the object at this address.</summary>
     public static JsonObject Props(string file, string at) =>
-        Objects(Success(Run("slides", "read", file, "--at", at)))[0]["props"]!.AsObject();
+        Objects(Expect.Success(Run("slides", "read", file, "--at", at)))[0]["props"]!.AsObject();
 
     /// <summary>The read-back entry of the operation at this index.</summary>
     public static JsonObject Op(JsonObject result, int index) => result["ops"]!.AsArray()[index]!.AsObject();

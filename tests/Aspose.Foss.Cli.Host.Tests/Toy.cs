@@ -6,6 +6,12 @@ using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.Core;
 using Aspose.Foss.Cli.TestKit;
 
+// The host swaps the process's default proxies and fixes its culture, and some tests set the
+// current directory, an environment variable or the culture before a call. So the tests of this
+// assembly run one at a time, every test that changes process state restores it in a finally,
+// and every listener is a test's own, on its own port, so no test counts another's connections.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace Aspose.Foss.Cli.Host.Tests;
 
 /// <summary>A product that exists only to exercise the host: each command shows the caller one thing the host did.</summary>

@@ -14,7 +14,7 @@ public class SearchTests
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
         Rectangle expected = Assert.Single(Engine.Find(file, "Beta")).Rect;
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "search", file, "--pattern", "Beta"));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "search", file, "--pattern", "Beta"));
 
         Assert.Equal("pdf", (string?)result["format"]);
         JsonObject hit = Assert.Single(Cli.Objects(result["hits"]));
@@ -37,7 +37,7 @@ public class SearchTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "search", file, "--pattern", "bETA"));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "search", file, "--pattern", "bETA"));
 
         JsonObject hit = Assert.Single(Cli.Objects(result["hits"]));
         Assert.Equal("page/2", (string?)hit["at"]);
@@ -50,7 +50,7 @@ public class SearchTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta", "beta");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "search", file, "--pattern", "beta", "--match-case"));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "search", file, "--pattern", "beta", "--match-case"));
 
         Assert.Equal(["page/3"], Cli.Objects(result["hits"]).Select(hit => (string)hit["at"]!));
     }
@@ -61,7 +61,7 @@ public class SearchTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "search", file, "--pattern", "Omega"));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "search", file, "--pattern", "Omega"));
 
         Assert.Empty(result["hits"]!.AsArray());
         Assert.Null(result["next"]);
@@ -73,7 +73,7 @@ public class SearchTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Order 1234 shipped", "No numbers here");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "search", file, "--pattern", "[0-9]{4}", "--regex"));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "search", file, "--pattern", "[0-9]{4}", "--regex"));
 
         JsonObject hit = Assert.Single(Cli.Objects(result["hits"]));
         Assert.Equal("page/1", (string?)hit["at"]);
@@ -93,7 +93,7 @@ public class SearchTests
             BT /F1 12 Tf 72 400 Td (This line ends in LAB) Tj 0 -16 Td (EL starts this one) Tj ET
             """);
 
-        JsonObject[] hits = Cli.Objects(Cli.Success(Cli.Run("pdf", "search", file, "--pattern", @"LAB\s*EL", "--regex"))["hits"]);
+        JsonObject[] hits = Cli.Objects(Expect.Success(Cli.Run("pdf", "search", file, "--pattern", @"LAB\s*EL", "--regex"))["hits"]);
 
         Assert.Equal(2, hits.Length);
         Assert.All(hits, hit => Assert.Matches(@"^LAB\s*EL$", (string?)hit["text"]));
@@ -113,7 +113,7 @@ public class SearchTests
 
         (string? Text, bool HasRect)[] hits = [.. new[] { "89", "Total89", "Total", "due" }.Select(text =>
         {
-            JsonObject hit = Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "search", file, "--pattern", text))["hits"]));
+            JsonObject hit = Assert.Single(Cli.Objects(Expect.Success(Cli.Run("pdf", "search", file, "--pattern", text))["hits"]));
             return ((string?)hit["text"], hit.ContainsKey("rect"));
         })];
 
@@ -126,8 +126,8 @@ public class SearchTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Item one", "Item two", "Item three");
 
-        JsonObject first = Cli.Success(Cli.Run("pdf", "search", file, "--pattern", "Item", "--limit", "2"));
-        JsonObject second = Cli.Success(Cli.Run("pdf", "search", file, "--pattern", "Item", "--limit", "2", "--from", (string)first["next"]!));
+        JsonObject first = Expect.Success(Cli.Run("pdf", "search", file, "--pattern", "Item", "--limit", "2"));
+        JsonObject second = Expect.Success(Cli.Run("pdf", "search", file, "--pattern", "Item", "--limit", "2", "--from", (string)first["next"]!));
 
         Assert.Equal(["page/1", "page/2"], Cli.Objects(first["hits"]).Select(hit => (string)hit["at"]!));
         Assert.Equal("page/3", (string?)first["next"]);
@@ -141,7 +141,7 @@ public class SearchTests
         using var workspace = new Workspace();
         string file = Engine.Make(workspace.PathOf("in.pdf"), "Item one", "Item two", "Item three");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "search", file, "--pattern", "Item", "--at", "page/2"));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "search", file, "--pattern", "Item", "--at", "page/2"));
 
         Assert.Equal(["page/2"], Cli.Objects(result["hits"]).Select(hit => (string)hit["at"]!));
     }

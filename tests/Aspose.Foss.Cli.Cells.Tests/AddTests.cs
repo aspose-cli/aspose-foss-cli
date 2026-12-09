@@ -24,7 +24,7 @@ public sealed class AddTests : IDisposable
     private static (int, int, int, int) Area(CellArea area) => (area.StartRow, area.StartColumn, area.EndRow, area.EndColumn);
 
     [Fact]
-    [Covers("add sheet")]
+    [Covers("add sheet in workbook")]
     public void A_sheet_is_appended_empty_after_the_sheets_there_are()
     {
         using Workbook workbook = Created(
@@ -81,7 +81,8 @@ public sealed class AddTests : IDisposable
     }
 
     [Fact]
-    [Covers("add name")]
+    [Covers("add name in workbook")]
+    [Covers("add name in sheet")]
     public void A_name_is_defined_in_the_workbook_or_in_the_sheet_it_is_added_in()
     {
         JsonArray ops = Cli.Create(
@@ -97,7 +98,7 @@ public sealed class AddTests : IDisposable
     }
 
     [Fact]
-    [Covers("add merge")]
+    [Covers("add merge in sheet")]
     public void A_merge_joins_its_area_and_keeps_the_top_left_value()
     {
         using Workbook workbook = Created(
@@ -109,7 +110,7 @@ public sealed class AddTests : IDisposable
     }
 
     [Fact]
-    [Covers("add comment")]
+    [Covers("add comment in sheet")]
     public void A_comment_is_put_on_its_cell_with_the_rows_given()
     {
         using Workbook workbook = Created(
@@ -121,7 +122,7 @@ public sealed class AddTests : IDisposable
     }
 
     [Fact]
-    [Covers("add hyperlink")]
+    [Covers("add hyperlink in sheet")]
     public void A_hyperlink_is_put_on_its_area_with_its_address()
     {
         using Workbook workbook = Created(
@@ -133,7 +134,7 @@ public sealed class AddTests : IDisposable
     }
 
     [Fact]
-    [Covers("add validation")]
+    [Covers("add validation in sheet")]
     public void A_validation_accepts_any_value_on_its_area_until_its_rows_set_a_rule()
     {
         using Workbook workbook = Created(
@@ -147,7 +148,7 @@ public sealed class AddTests : IDisposable
     }
 
     [Fact]
-    [Covers("add conditionalFormatting")]
+    [Covers("add conditionalFormatting in sheet")]
     public void A_conditional_format_covers_its_area_with_its_first_rule()
     {
         using Workbook workbook = Created(
@@ -161,7 +162,7 @@ public sealed class AddTests : IDisposable
     }
 
     [Fact]
-    [Covers("add rule")]
+    [Covers("add rule in conditionalFormatting")]
     public void A_rule_is_appended_to_its_conditional_format_after_the_rules_there_are()
     {
         JsonArray ops = Cli.Create(
@@ -179,7 +180,7 @@ public sealed class AddTests : IDisposable
     }
 
     [Fact]
-    [Covers("add table")]
+    [Covers("add table in sheet")]
     public void A_table_covers_its_area_with_or_without_a_header_row()
     {
         using Workbook workbook = Created(
@@ -194,7 +195,7 @@ public sealed class AddTests : IDisposable
     }
 
     [Fact]
-    [Covers("add picture")]
+    [Covers("add picture in sheet")]
     public void A_picture_holds_the_bytes_of_its_file_over_its_area()
     {
         byte[] png = Png.Red(4, 2);
@@ -228,11 +229,11 @@ public sealed class AddTests : IDisposable
         }.ToJsonString());
 
         Assert.Equal((0, ".svg"), ((int)error["details"]!["index"]!, (string?)error["details"]!["requested"]));
-        Assert.Equal([".png", ".jpg", ".jpeg", ".gif", ".bmp"], Cli.Strings(error["details"]!["available"]));
+        Assert.Equal([".png", ".jpg", ".jpeg", ".gif", ".bmp"], Expect.Strings(error["details"]!["available"]));
     }
 
     [Fact]
-    [Covers("add shape")]
+    [Covers("add shape in sheet")]
     public void A_shape_of_the_type_given_is_drawn_over_its_area()
     {
         using Workbook workbook = Created("""{"add": "shape", "in": "sheet/Sheet1", "args": {"type": "Diamond", "area": "B2:D8"}}""");
@@ -243,7 +244,7 @@ public sealed class AddTests : IDisposable
     }
 
     [Fact]
-    [Covers("add chart")]
+    [Covers("add chart in sheet")]
     public void A_chart_of_the_type_given_is_drawn_over_its_area()
     {
         using Workbook workbook = Created(

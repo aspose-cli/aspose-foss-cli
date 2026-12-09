@@ -21,7 +21,7 @@ public class CanaryTests
         using var canaries = new Canaries(workspace.Root, "canary.pdf");
         string document = Samples.Referencing(workspace.PathOf("document.pdf"), canaries);
 
-        JsonObject result = Cli.Success(RealCli.Run("pdf", "read", document));
+        JsonObject result = Expect.Success(RealCli.Run("pdf", "read", document));
 
         string text = result.ToJsonString();
         Assert.Contains(Cli.Objects(result["objects"]), item => (string?)item["props"]!["uri"] == canaries.Url);

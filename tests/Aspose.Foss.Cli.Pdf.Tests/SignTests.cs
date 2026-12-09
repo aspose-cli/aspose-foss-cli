@@ -30,7 +30,7 @@ public sealed class SignTests : IDisposable
     {
         string output = workspace.PathOf("signed.pdf");
 
-        JsonObject result = Cli.Success(Sign(input, output, "--reason", "Approval", "--location", "Lab", "--contact", "lab@example.invalid"));
+        JsonObject result = Expect.Success(Sign(input, output, "--reason", "Approval", "--location", "Lab", "--contact", "lab@example.invalid"));
 
         string at = (string)result["at"]!;
         Assert.StartsWith("signature/", at);
@@ -46,7 +46,7 @@ public sealed class SignTests : IDisposable
     public void A_signature_reads_invalid_once_one_byte_it_signs_changes()
     {
         string output = workspace.PathOf("signed.pdf");
-        string at = (string)Cli.Success(Sign(input, output))["at"]!;
+        string at = (string)Expect.Success(Sign(input, output))["at"]!;
         byte[] bytes = File.ReadAllBytes(output);
         int title = RawPdf.IndexOf(bytes, "Signed title"u8);
         Assert.True(title >= 0, "the title must be stored as plain text, so that one of its bytes can be changed");
@@ -63,12 +63,12 @@ public sealed class SignTests : IDisposable
     {
         string once = workspace.PathOf("once.pdf");
         string twice = workspace.PathOf("twice.pdf");
-        string first = (string)Cli.Success(Sign(input, once))["at"]!;
+        string first = (string)Expect.Success(Sign(input, once))["at"]!;
 
-        string second = (string)Cli.Success(Sign(once, twice, "--reason", "Second"))["at"]!;
+        string second = (string)Expect.Success(Sign(once, twice, "--reason", "Second"))["at"]!;
 
         Assert.NotEqual(first, second);
-        JsonObject[] signatures = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", twice, "--kind", "signature"))["objects"]);
+        JsonObject[] signatures = Cli.Objects(Expect.Success(Cli.Run("pdf", "read", twice, "--kind", "signature"))["objects"]);
         Assert.Equal([first, second], signatures.Select(item => (string)item["at"]!).Order(StringComparer.Ordinal));
         Assert.All(signatures, item => Assert.True((bool)item["props"]!["valid"]!, item.ToJsonString()));
         Assert.Equal("Second", (string?)Read(twice, second)["reason"]);
@@ -80,9 +80,9 @@ public sealed class SignTests : IDisposable
     {
         string signed = workspace.PathOf("signed.pdf");
         string edited = workspace.PathOf("edited.pdf");
-        string at = (string)Cli.Success(Sign(input, signed))["at"]!;
+        string at = (string)Expect.Success(Sign(input, signed))["at"]!;
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "edit", signed, "--ops", """{"ops": [{"set": "document", "props": {"author": "Later"}}]}""", "--out", edited));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "edit", signed, "--ops", """{"ops": [{"set": "document", "props": {"author": "Later"}}]}""", "--out", edited));
 
         JsonObject warning = Assert.Single(Cli.Objects(result["warnings"]), item => (string?)item["code"] == "SIGNATURES_INVALIDATED");
         Assert.Contains("1", (string?)warning["message"]);
@@ -95,18 +95,18 @@ public sealed class SignTests : IDisposable
     {
         string signed = workspace.PathOf("signed.pdf");
         string flat = workspace.PathOf("flat.pdf");
-        Cli.Success(Sign(input, signed, "--rect", "100 100 300 150"));
+        Expect.Success(Sign(input, signed, "--rect", "100 100 300 150"));
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "edit", signed, "--ops", """{"ops": [{"do": "flatten_form"}]}""", "--out", flat));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "edit", signed, "--ops", """{"ops": [{"do": "flatten_form"}]}""", "--out", flat));
 
         Assert.Contains(Cli.Objects(result["warnings"]), item => (string?)item["code"] == "SIGNATURES_INVALIDATED");
-        Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", flat, "--kind", "signature"))["objects"]));
+        Assert.Empty(Cli.Objects(Expect.Success(Cli.Run("pdf", "read", flat, "--kind", "signature"))["objects"]));
     }
 
     [Fact]
     public void An_edit_of_an_unsigned_document_has_no_signature_warning()
     {
-        JsonObject result = Cli.Success(Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "document", "props": {"author": "Later"}}]}""", "--out", workspace.PathOf("edited.pdf")));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "document", "props": {"author": "Later"}}]}""", "--out", workspace.PathOf("edited.pdf")));
 
         Assert.False(result.ContainsKey("warnings"), result.ToJsonString());
     }
@@ -124,7 +124,7 @@ public sealed class SignTests : IDisposable
         IEnumerable<string> ops = inSources.Select((times, index) =>
             $$$"""{"do": "insert_pages", "args": {"source": {{{Cli.Json(SignedTimes($"source{index}.pdf", times))}}}}}""");
 
-        JsonObject result = Cli.Success(Cli.Run(
+        JsonObject result = Expect.Success(Cli.Run(
             ["pdf", command, .. file, "--ops", $$"""{"ops": [{{string.Join(", ", ops)}}]}""", "--out", workspace.PathOf("out.pdf")]));
 
         Assert.Equal(signatures == 0 ? 0 : 1, SignatureWarnings(result).Length);
@@ -139,16 +139,16 @@ public sealed class SignTests : IDisposable
     {
         string once = workspace.PathOf("once.pdf");
         string twice = workspace.PathOf("twice.pdf");
-        Cli.Success(Sign(input, once));
-        Cli.Success(Sign(once, twice));
+        Expect.Success(Sign(input, once));
+        Expect.Success(Sign(once, twice));
 
-        JsonObject result = Cli.Success(Rewrite(command, twice, once));
+        JsonObject result = Expect.Success(Rewrite(command, twice, once));
 
         JsonObject warning = Assert.Single(SignatureWarnings(result));
         Assert.Matches($@"\b{signatures}\b", (string?)warning["message"]);
         JsonObject[] outputs = command == "split" ? Cli.Objects(result["outputs"]) : [result["output"]!.AsObject()];
         Assert.All(outputs, output => Assert.DoesNotContain(
-            Cli.Objects(Cli.Success(Cli.Run("pdf", "read", (string)output["path"]!, "--kind", "signature"))["objects"]),
+            Cli.Objects(Expect.Success(Cli.Run("pdf", "read", (string)output["path"]!, "--kind", "signature"))["objects"]),
             signature => (bool)signature["props"]!["valid"]!));
     }
 
@@ -158,7 +158,7 @@ public sealed class SignTests : IDisposable
     [InlineData("convert")]
     public void Writing_a_pdf_anew_from_input_whose_signature_field_is_not_signed_has_no_signature_warning(string command)
     {
-        Assert.Empty(SignatureWarnings(Cli.Success(Rewrite(command, BlankSignatureField(), input))));
+        Assert.Empty(SignatureWarnings(Expect.Success(Rewrite(command, BlankSignatureField(), input))));
     }
 
     [Theory]
@@ -170,18 +170,18 @@ public sealed class SignTests : IDisposable
     public void Converting_a_signed_pdf_to_another_format_has_no_signature_warning(string target, string option, string name)
     {
         string signed = workspace.PathOf("signed.pdf");
-        Cli.Success(Sign(input, signed));
+        Expect.Success(Sign(input, signed));
 
-        Assert.Empty(SignatureWarnings(Cli.Success(Cli.Run("pdf", "convert", signed, "--to", target, option, workspace.PathOf(name)))));
+        Assert.Empty(SignatureWarnings(Expect.Success(Cli.Run("pdf", "convert", signed, "--to", target, option, workspace.PathOf(name)))));
     }
 
     [Fact]
     public void Signing_a_signed_document_has_no_signature_warning()
     {
         string once = workspace.PathOf("once.pdf");
-        Cli.Success(Sign(input, once));
+        Expect.Success(Sign(input, once));
 
-        Assert.Empty(SignatureWarnings(Cli.Success(Sign(once, workspace.PathOf("twice.pdf")))));
+        Assert.Empty(SignatureWarnings(Expect.Success(Sign(once, workspace.PathOf("twice.pdf")))));
     }
 
     [Fact]
@@ -209,8 +209,8 @@ public sealed class SignTests : IDisposable
     {
         string blank = BlankSignatureField();
 
-        Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", blank, "--kind", "signature"))["objects"]));
-        Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", blank, "--kind", "field"))["objects"]));
+        Assert.Empty(Cli.Objects(Expect.Success(Cli.Run("pdf", "read", blank, "--kind", "signature"))["objects"]));
+        Assert.Single(Cli.Objects(Expect.Success(Cli.Run("pdf", "read", blank, "--kind", "field"))["objects"]));
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public sealed class SignTests : IDisposable
         });
         string output = workspace.PathOf("signed.pdf");
 
-        Cli.Failure(Sign(certified, output), "FEATURE_UNSUPPORTED", 6);
+        Expect.Failure(Sign(certified, output), "FEATURE_UNSUPPORTED", 6);
 
         Assert.False(File.Exists(output));
     }
@@ -233,9 +233,9 @@ public sealed class SignTests : IDisposable
     {
         string output = workspace.PathOf("signed.pdf");
 
-        Cli.Success(Sign(input, output, "--page", "2", "--rect", "100 100 300 150"));
+        Expect.Success(Sign(input, output, "--page", "2", "--rect", "100 100 300 150"));
 
-        JsonObject field = Assert.Single(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]));
+        JsonObject field = Assert.Single(Cli.Objects(Expect.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]));
         Assert.Equal((2, "100 100 300 150"), ((int)field["props"]!["page"]!, (string?)field["props"]!["rect"]));
     }
 
@@ -246,11 +246,11 @@ public sealed class SignTests : IDisposable
         string locked = Engine.Make(workspace.PathOf("locked.pdf"), [new PageSpec("Alpha")], password.Value);
         string output = workspace.PathOf("signed.pdf");
 
-        string at = (string)Cli.Success(Sign(locked, output, "--password-env", password.Name))["at"]!;
+        string at = (string)Expect.Success(Sign(locked, output, "--password-env", password.Name))["at"]!;
 
         Assert.False(Engine.OpensWithoutPassword(output));
         Assert.True(Engine.Verifies(output, at["signature/".Length..], password.Value));
-        Assert.True((bool)Cli.Success(Cli.Run("pdf", "read", output, "--at", at, "--password-env", password.Name))["objects"]![0]!["props"]!["valid"]!);
+        Assert.True((bool)Expect.Success(Cli.Run("pdf", "read", output, "--at", at, "--password-env", password.Name))["objects"]![0]!["props"]!["valid"]!);
     }
 
     [Fact]
@@ -259,7 +259,7 @@ public sealed class SignTests : IDisposable
         using var wrong = new PasswordVariable("not-it");
         string output = workspace.PathOf("signed.pdf");
 
-        Cli.Failure(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--certificate-password-env", wrong.Name, "--out", output), "PASSWORD_INVALID", 3);
+        Expect.Failure(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--certificate-password-env", wrong.Name, "--out", output), "PASSWORD_INVALID", 3);
 
         Assert.False(File.Exists(output));
     }
@@ -269,7 +269,7 @@ public sealed class SignTests : IDisposable
     {
         string output = workspace.PathOf("signed.pdf");
 
-        Cli.Failure(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--out", output), "PASSWORD_INVALID", 3);
+        Expect.Failure(Cli.Run("pdf", "sign", input, "--certificate", certificate, "--out", output), "PASSWORD_INVALID", 3);
 
         Assert.False(File.Exists(output));
     }
@@ -280,7 +280,7 @@ public sealed class SignTests : IDisposable
         string open = workspace.Write("open.p12", Certificates.Pfx(null));
         string output = workspace.PathOf("signed.pdf");
 
-        string at = (string)Cli.Success(Cli.Run("pdf", "sign", input, "--certificate", open, "--out", output))["at"]!;
+        string at = (string)Expect.Success(Cli.Run("pdf", "sign", input, "--certificate", open, "--out", output))["at"]!;
 
         Assert.True((bool)Read(output, at)["valid"]!);
     }
@@ -291,7 +291,7 @@ public sealed class SignTests : IDisposable
         string fake = workspace.Write("fake.pfx", "not a certificate");
         string output = workspace.PathOf("signed.pdf");
 
-        Cli.Failure(Cli.Run("pdf", "sign", input, "--certificate", fake, "--certificate-password-env", certificatePassword.Name, "--out", output), "FILE_CORRUPT", 3);
+        Expect.Failure(Cli.Run("pdf", "sign", input, "--certificate", fake, "--certificate-password-env", certificatePassword.Name, "--out", output), "FILE_CORRUPT", 3);
 
         Assert.False(File.Exists(output));
     }
@@ -301,7 +301,7 @@ public sealed class SignTests : IDisposable
     {
         string output = workspace.PathOf("signed.pdf");
 
-        JsonObject error = Cli.Failure(Sign(input, output, "--page", "3", "--rect", "100 100 300 150"), "PAGE_NOT_FOUND", 4);
+        JsonObject error = Expect.Failure(Sign(input, output, "--page", "3", "--rect", "100 100 300 150"), "PAGE_NOT_FOUND", 4);
 
         Assert.Equal("3", (string?)error["details"]!["requested"]);
         Assert.False(File.Exists(output));
@@ -319,7 +319,7 @@ public sealed class SignTests : IDisposable
     {
         string output = workspace.PathOf("signed.pdf");
 
-        Cli.Failure(Sign(input, output, "--rect", rect), "OPTION_INVALID", 2);
+        Expect.Failure(Sign(input, output, "--rect", rect), "OPTION_INVALID", 2);
 
         Assert.False(File.Exists(output));
     }
@@ -334,7 +334,7 @@ public sealed class SignTests : IDisposable
         for (int time = 1; time <= times; time++)
         {
             string signed = workspace.PathOf($"{time}-{name}");
-            Cli.Success(Sign(file, signed));
+            Expect.Success(Sign(file, signed));
             file = signed;
         }
 
@@ -356,5 +356,5 @@ public sealed class SignTests : IDisposable
         result["warnings"] is JsonArray warnings ? [.. Cli.Objects(warnings).Where(item => (string?)item["code"] == "SIGNATURES_INVALIDATED")] : [];
 
     private static JsonObject Read(string file, string at) =>
-        Cli.Success(Cli.Run("pdf", "read", file, "--at", at))["objects"]![0]!["props"]!.AsObject();
+        Expect.Success(Cli.Run("pdf", "read", file, "--at", at))["objects"]![0]!["props"]!.AsObject();
 }

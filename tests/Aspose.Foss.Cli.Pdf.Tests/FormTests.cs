@@ -15,7 +15,7 @@ public class FormTests
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        Edit(input, output, """
+        Cli.Edit(input, output, """
             {"ops": [{"set": "field/name", "props": {"value": "Zed Zulu"}}, {"set": "field/agree", "props": {"checked": true}}]}
             """);
 
@@ -32,7 +32,7 @@ public class FormTests
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject report = Assert.Single(Cli.Objects(Edit(input, output, """{"ops": [{"set": "field/color", "props": {"value": "Blue"}}]}""")["ops"]));
+        JsonObject report = Assert.Single(Cli.Objects(Cli.Edit(input, output, """{"ops": [{"set": "field/color", "props": {"value": "Blue"}}]}""")["ops"]));
 
         Assert.Equal("Blue", (string?)report["now"]!["value"]);
         using Document saved = Engine.Open(output);
@@ -52,13 +52,13 @@ public class FormTests
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject error = Cli.Failure(
+        JsonObject error = Expect.Failure(
             Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "field/color", "props": {"value": "Purple"}}]}""", "--out", output),
             "OPS_INVALID",
             4);
 
         Assert.Equal("Purple", (string?)error["details"]!["requested"]);
-        Assert.Equal(["Red", "Green", "Blue"], Cli.Strings(error["details"]!["available"]));
+        Assert.Equal(["Red", "Green", "Blue"], Expect.Strings(error["details"]!["available"]));
         Assert.False(File.Exists(output));
     }
 
@@ -70,7 +70,7 @@ public class FormTests
             document.Form.Add(DropDown(document.Pages[1], "size", editable: true, "Small", "Large"), 1));
         string output = workspace.PathOf("out.pdf");
 
-        Edit(input, output, """{"ops": [{"set": "field/size", "props": {"value": "Medium"}}]}""");
+        Cli.Edit(input, output, """{"ops": [{"set": "field/size", "props": {"value": "Medium"}}]}""");
 
         using Document saved = Engine.Open(output);
         Assert.Equal("Medium", saved.Form.FindByName("size")!.Value);
@@ -82,10 +82,10 @@ public class FormTests
         using var workspace = new Workspace();
         string input = Samples.CityDropDown(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
-        JsonObject city = Cli.Success(Cli.Run("pdf", "read", input, "--at", "field/city"))["objects"]![0]!["props"]!.AsObject();
-        Assert.Equal(["Paris", "東京"], Cli.Strings(city["options"]));
+        JsonObject city = Expect.Success(Cli.Run("pdf", "read", input, "--at", "field/city"))["objects"]![0]!["props"]!.AsObject();
+        Assert.Equal(["Paris", "東京"], Expect.Strings(city["options"]));
 
-        Cli.Failure(
+        Expect.Failure(
             Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "field/city", "props": {"value": "東京"}}]}""", "--out", output),
             "FEATURE_UNSUPPORTED",
             6);
@@ -105,7 +105,7 @@ public class FormTests
             Assert.Equal(-1, document.Form.FindByName("loose")!.PageIndex);
         }
 
-        JsonObject props = Cli.Success(Cli.Run("pdf", "read", input, "--at", "field/loose"))["objects"]![0]!["props"]!.AsObject();
+        JsonObject props = Expect.Success(Cli.Run("pdf", "read", input, "--at", "field/loose"))["objects"]![0]!["props"]!.AsObject();
 
         Assert.False(props.ContainsKey("page"), props.ToJsonString());
         Assert.Equal("x", (string?)props["value"]);
@@ -117,7 +117,7 @@ public class FormTests
         using var workspace = new Workspace();
         string input = Samples.Controls(workspace.PathOf("in.pdf"));
 
-        Dictionary<string, JsonObject> fields = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", input, "--kind", "field"))["objects"])
+        Dictionary<string, JsonObject> fields = Cli.Objects(Expect.Success(Cli.Run("pdf", "read", input, "--kind", "field"))["objects"])
             .ToDictionary(field => (string)field["at"]!, field => field["props"]!.AsObject());
 
         Assert.Equal("72 700 272 720", (string?)fields["field/once"]["rect"]);
@@ -137,9 +137,9 @@ public class FormTests
         string input = Samples.Fields(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject[] fields = Cli.Objects(Cli.Success(Cli.Run("pdf", "read", input, "--kind", "field"))["objects"]);
-        JsonObject[] hits = Cli.Objects(Cli.Success(Cli.Run("pdf", "search", input, "--pattern", "Ann"))["hits"]);
-        JsonObject[] reports = Cli.Objects(Edit(input, output, """
+        JsonObject[] fields = Cli.Objects(Expect.Success(Cli.Run("pdf", "read", input, "--kind", "field"))["objects"]);
+        JsonObject[] hits = Cli.Objects(Expect.Success(Cli.Run("pdf", "search", input, "--pattern", "Ann"))["hits"]);
+        JsonObject[] reports = Cli.Objects(Cli.Edit(input, output, """
             {"ops": [{"set": "field/name", "props": {"value": "Zed Zulu"}}, {"do": "flatten_form"}]}
             """)["ops"]);
 
@@ -157,14 +157,14 @@ public class FormTests
         string input = Samples.Fields(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject[] reports = Cli.Objects(Edit(input, output, """
+        JsonObject[] reports = Cli.Objects(Cli.Edit(input, output, """
             {"ops": [{"set": "field/parent.child", "props": {"value": "Inner value"}}, {"do": "flatten_form"}]}
             """)["ops"]);
 
         Assert.Equal("field/parent.child", (string?)reports[0]["at"]);
         Assert.False(reports[0].ContainsKey("now"));
         Assert.Contains("Inner value", Engine.PageTexts(output)[0]);
-        Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]));
+        Assert.Empty(Cli.Objects(Expect.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]));
     }
 
     [Fact]
@@ -174,8 +174,8 @@ public class FormTests
         string input = Samples.Fields(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject loose = Cli.Success(Cli.Run("pdf", "read", input, "--at", "field/loose"))["objects"]![0]!["props"]!.AsObject();
-        JsonObject[] reports = Cli.Objects(Edit(input, output, """
+        JsonObject loose = Expect.Success(Cli.Run("pdf", "read", input, "--at", "field/loose"))["objects"]![0]!["props"]!.AsObject();
+        JsonObject[] reports = Cli.Objects(Cli.Edit(input, output, """
             {"ops": [{"set": "field/loose", "props": {"value": "Floating"}}, {"do": "flatten_form"}]}
             """)["ops"]);
 
@@ -191,13 +191,13 @@ public class FormTests
         string input = Samples.Fields(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        Cli.Failure(
+        Expect.Failure(
             Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"do": "flatten_field", "args": {"field": "field/bare"}}]}""", "--out", output),
             "FEATURE_UNSUPPORTED",
             6);
         Assert.False(File.Exists(output));
 
-        Edit(input, output, """{"ops": [{"do": "flatten_form"}]}""");
+        Cli.Edit(input, output, """{"ops": [{"do": "flatten_form"}]}""");
 
         Assert.DoesNotContain("bare", Engine.FieldNames(output));
     }
@@ -209,7 +209,7 @@ public class FormTests
         string input = Samples.Fields(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        Edit(input, output, """{"ops": [{"do": "flatten_field", "args": {"field": "field/loose"}}]}""");
+        Cli.Edit(input, output, """{"ops": [{"do": "flatten_field", "args": {"field": "field/loose"}}]}""");
 
         string[] fields = Engine.FieldNames(output);
         Assert.DoesNotContain("loose", fields);
@@ -223,7 +223,7 @@ public class FormTests
         string input = Samples.Fields(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        Cli.Failure(
+        Expect.Failure(
             Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"do": "flatten_field", "args": {"field": "field/parent.child"}}]}""", "--out", output),
             "FEATURE_UNSUPPORTED",
             6);
@@ -240,12 +240,12 @@ public class FormTests
             document.Form.Add(DropDown(document.Pages[1], "many", editable: false, options), 1));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject error = Cli.Failure(
+        JsonObject error = Expect.Failure(
             Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "field/many", "props": {"value": "Nope"}}]}""", "--out", output),
             "OPS_INVALID",
             4);
 
-        Assert.Equal(options[..50], Cli.Strings(error["details"]!["available"]));
+        Assert.Equal(options[..50], Expect.Strings(error["details"]!["available"]));
         Assert.Equal(60, (int)error["details"]!["availableCount"]!);
         Assert.False(File.Exists(output));
     }
@@ -268,7 +268,7 @@ public class FormTests
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject error = Cli.Failure(
+        JsonObject error = Expect.Failure(
             Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "field/name", "props": {"checked": true}}]}""", "--out", output),
             "OPS_INVALID",
             4);
@@ -285,7 +285,7 @@ public class FormTests
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject[] reports = Cli.Objects(Edit(input, output, """
+        JsonObject[] reports = Cli.Objects(Cli.Edit(input, output, """
             {"ops": [
               {"set": "field/name", "props": {"value": "Zed Zulu"}},
               {"set": "field/agree", "props": {"checked": true}},
@@ -298,7 +298,7 @@ public class FormTests
         Assert.Contains("Green", Engine.PageTexts(output)[0]);
         Assert.Equal(["field/name", "field/agree"], reports[..2].Select(report => (string?)report["at"]));
         Assert.All(reports[..2], report => Assert.False(report.ContainsKey("now"), report.ToJsonString()));
-        Assert.Empty(Cli.Objects(Cli.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]));
+        Assert.Empty(Cli.Objects(Expect.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]));
     }
 
     [Fact]
@@ -309,7 +309,7 @@ public class FormTests
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
         string output = workspace.PathOf("out.pdf");
 
-        JsonObject[] reports = Cli.Objects(Edit(input, output, """
+        JsonObject[] reports = Cli.Objects(Cli.Edit(input, output, """
             {"ops": [
               {"set": "field/name", "props": {"value": "Zed Zulu"}},
               {"set": "field/agree", "props": {"checked": true}},
@@ -329,7 +329,4 @@ public class FormTests
         Assert.Equal("field/agree", (string?)reports[1]["at"]);
         Assert.True((bool)reports[1]["now"]!["checked"]!);
     }
-
-    private static JsonObject Edit(string input, string output, string ops) =>
-        Cli.Success(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output));
 }

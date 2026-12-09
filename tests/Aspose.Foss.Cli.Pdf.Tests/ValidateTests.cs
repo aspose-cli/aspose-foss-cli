@@ -23,7 +23,7 @@ public class ValidateTests
 
         CliRun run = Cli.Run("pdf", "validate", input, "--profile", profile);
 
-        JsonObject result = Cli.Success(run);
+        JsonObject result = Expect.Success(run);
         Assert.False(engine, "the fixture must not conform, as the engine itself judges it");
         Assert.Equal((profile, false), ((string?)result["profile"], (bool)result["valid"]!));
         Assert.False(string.IsNullOrEmpty((string?)result["log"]), result.ToJsonString());
@@ -36,8 +36,8 @@ public class ValidateTests
         using var workspace = new Workspace();
         string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
 
-        JsonObject error = Cli.Failure(Cli.Run("pdf", "validate", input, "--profile", "pdfa-4"), "OPTION_INVALID", 2);
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "validate", input, "--profile", "pdfa-4"), "OPTION_INVALID", 2);
 
-        Assert.Equal(["pdfa-1b", "pdfa-2b", "pdfa-3b"], Cli.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+        Assert.Equal(["pdfa-1b", "pdfa-2b", "pdfa-3b"], Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
     }
 }

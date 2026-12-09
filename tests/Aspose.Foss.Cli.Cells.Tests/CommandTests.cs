@@ -15,7 +15,7 @@ public sealed class CommandTests : IDisposable
         JsonObject error = Cli.Failure("USAGE_ERROR", 2, "cells", "edit");
 
         Assert.Equal("edit", (string?)error["details"]!["requested"]);
-        Assert.Equal(["convert", "create", "read", "search"], Cli.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+        Assert.Equal(["convert", "create", "read", "search"], Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class CommandTests : IDisposable
 
         JsonObject error = Cli.Failure("FORMAT_UNSUPPORTED", 6, "cells", "create", "--out", csv);
 
-        Assert.Equal((".csv", ".xlsx"), ((string?)error["details"]!["requested"], Assert.Single(Cli.Strings(error["details"]!["available"]))));
+        Assert.Equal((".csv", ".xlsx"), ((string?)error["details"]!["requested"], Assert.Single(Expect.Strings(error["details"]!["available"]))));
         Assert.False(File.Exists(csv));
     }
 
@@ -100,6 +100,6 @@ public sealed class CommandTests : IDisposable
         JsonObject error = Cli.Failure("FORMAT_UNSUPPORTED", 6, "cells", "read", path);
 
         Assert.Equal(extension, (string?)error["details"]!["requested"]);
-        Assert.Equal([".xlsx"], Cli.Strings(error["details"]!["available"]));
+        Assert.Equal([".xlsx"], Expect.Strings(error["details"]!["available"]));
     }
 }

@@ -14,7 +14,7 @@ public class MergeTests
         string third = Engine.Make(workspace.PathOf("c.pdf"), "C one");
         string target = workspace.PathOf("merged.pdf");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "merge", third, first, second, "--out", target));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "merge", third, first, second, "--out", target));
 
         Assert.Equal(4, (int)result["pageCount"]!);
         Assert.Equal(target, (string?)result["output"]!["path"]);
@@ -30,7 +30,7 @@ public class MergeTests
         string target = Engine.Make(workspace.PathOf("merged.pdf"), "Old content");
         byte[] before = File.ReadAllBytes(target);
 
-        Cli.Failure(Cli.Run("pdf", "merge", first, second, "--out", target), "OUTPUT_EXISTS", 5);
+        Expect.Failure(Cli.Run("pdf", "merge", first, second, "--out", target), "OUTPUT_EXISTS", 5);
 
         Assert.Equal(before, File.ReadAllBytes(target));
     }
@@ -43,7 +43,7 @@ public class MergeTests
         string second = Engine.Make(workspace.PathOf("b.pdf"), "B one");
         string target = Engine.Make(workspace.PathOf("merged.pdf"), "Old content");
 
-        Cli.Success(Cli.Run("pdf", "merge", first, second, "--out", target, "--overwrite"));
+        Expect.Success(Cli.Run("pdf", "merge", first, second, "--out", target, "--overwrite"));
 
         Assert.Equal(["A one", "B one"], Engine.PageTexts(target));
     }
@@ -55,7 +55,7 @@ public class MergeTests
         string only = Engine.Make(workspace.PathOf("a.pdf"), "A one", "A two");
         string target = workspace.PathOf("merged.pdf");
 
-        JsonObject result = Cli.Success(Cli.Run("pdf", "merge", only, "--out", target));
+        JsonObject result = Expect.Success(Cli.Run("pdf", "merge", only, "--out", target));
 
         Assert.Equal(2, (int)result["pageCount"]!);
         Assert.Equal(["A one", "A two"], Engine.PageTexts(target));
@@ -69,12 +69,12 @@ public class MergeTests
         string second = Engine.Make(workspace.PathOf("b.pdf"), "B one");
         string target = workspace.PathOf("merged.png");
 
-        JsonObject error = Cli.Failure(Cli.Run("pdf", "merge", first, second, "--out", target), "FORMAT_UNSUPPORTED", 6);
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "merge", first, second, "--out", target), "FORMAT_UNSUPPORTED", 6);
 
         Assert.Equal(".png", (string?)error["details"]!["requested"]);
-        Assert.Equal([".pdf"], Cli.Strings(error["details"]!["available"]));
+        Assert.Equal([".pdf"], Expect.Strings(error["details"]!["available"]));
         Assert.False(File.Exists(target));
-        Assert.Empty(Cli.Stages(workspace.Root));
+        Assert.Empty(Expect.Stages(workspace.Root));
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class MergeTests
         string locked = Engine.Make(workspace.PathOf("locked.pdf"), [new PageSpec("Locked")], "secret");
         string target = workspace.PathOf("merged.pdf");
 
-        Cli.Failure(Cli.Run("pdf", "merge", first, locked, "--out", target), "PASSWORD_REQUIRED", 3);
+        Expect.Failure(Cli.Run("pdf", "merge", first, locked, "--out", target), "PASSWORD_REQUIRED", 3);
 
         Assert.False(File.Exists(target));
     }

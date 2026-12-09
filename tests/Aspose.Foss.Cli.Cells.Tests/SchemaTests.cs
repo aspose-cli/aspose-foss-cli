@@ -33,7 +33,7 @@ public sealed class SchemaTests : IDisposable
     [InlineData("search", "500")]
     [InlineData("create", "")]
     [InlineData("convert", "")]
-    public void A_successful_result_has_only_the_properties_of_its_schema_and_every_required_one(string command, string limit)
+    public void A_successful_result_satisfies_the_schema_its_command_publishes(string command, string limit)
     {
         string book = RichBook.Write(workspace.PathOf("rich.xlsx"));
         string[] args = command switch
@@ -48,12 +48,8 @@ public sealed class SchemaTests : IDisposable
         };
 
         JsonObject result = Cli.Success(args);
-        JsonObject schema = Cli.Success("schema", "cells/" + command)["result"]!.AsObject();
 
         Assert.Equal(limit == "1", result.ContainsKey("next"));
-        string[] properties = [.. schema["properties"]!.AsObject().Select(property => property.Key)];
-        Assert.All(result.Select(pair => pair.Key), key => Assert.Contains(key, properties));
-        string[] required = schema["required"] is JsonArray names ? Cli.Strings(names) : [];
-        Assert.All(required, name => Assert.True(result.ContainsKey(name), $"{name} is required; {result.ToJsonString()}"));
+        PublishedSchema.AssertResultSatisfies(Cli.Run, "cells/" + command, result);
     }
 }
