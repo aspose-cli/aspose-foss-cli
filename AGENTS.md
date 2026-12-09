@@ -1,8 +1,9 @@
 # Aspose FOSS CLI repository guide
 
 A local CLI on the Aspose FOSS engines for Cells, PDF and Slides. The executable is `aspose-foss`;
-the caller is an AI agent. This guide holds what the code cannot tell you. The Words project is
-not in the executable's product list until its engine can open a `.docx` on .NET 10.
+the caller is an AI agent. This guide holds what the code cannot tell you. Word documents are left
+out until the Words engine can open a `.docx` on .NET 10; the project that adapted it is in the git
+history, before the commit that removed `src/Aspose.Foss.Cli.Words`.
 
 ## What the tool is
 

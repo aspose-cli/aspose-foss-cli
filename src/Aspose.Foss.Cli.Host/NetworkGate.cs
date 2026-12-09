@@ -29,7 +29,7 @@ internal sealed class NetworkGate : IWebProxy
         }
 
         HttpClient.DefaultProxy = Instance;
-#pragma warning disable SYSLIB0014 // Words requests through WebRequest.
+#pragma warning disable SYSLIB0014 // An engine may still request through the older WebRequest, which has a default proxy of its own.
         WebRequest.DefaultWebProxy = Instance;
 #pragma warning restore SYSLIB0014
     }

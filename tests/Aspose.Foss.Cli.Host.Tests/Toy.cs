@@ -333,7 +333,7 @@ public static class Toy
         return ThenMaybeFail(call);
     }
 
-#pragma warning disable SYSLIB0014 // Words still reaches the network through WebRequest, so the host must stop it too.
+#pragma warning disable SYSLIB0014 // An engine may still reach the network through WebRequest, so the host must stop it too.
     private static Done WebGet(Call call)
     {
         foreach (string url in call.Args.All<string>("url"))

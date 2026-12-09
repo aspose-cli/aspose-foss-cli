@@ -8,7 +8,6 @@
     <Project Path="src/Aspose.Foss.Cli.Cells/Aspose.Foss.Cli.Cells.csproj" />
     <Project Path="src/Aspose.Foss.Cli.Pdf/Aspose.Foss.Cli.Pdf.csproj" />
     <Project Path="src/Aspose.Foss.Cli.Slides/Aspose.Foss.Cli.Slides.csproj" />
-    <Project Path="src/Aspose.Foss.Cli.Words/Aspose.Foss.Cli.Words.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Aspose.Foss.Cli.Cells.Tests/Aspose.Foss.Cli.Cells.Tests.csproj" />

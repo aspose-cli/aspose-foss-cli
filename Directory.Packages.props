@@ -11,12 +11,11 @@
     <PackageVersion Include="Aspose.Cells.FOSS" Version="26.10.0" />
     <PackageVersion Include="Aspose.PDF.FOSS" Version="26.12.0" />
     <PackageVersion Include="Aspose.Slides.FOSS" Version="26.9.0" />
-    <PackageVersion Include="Aspose.Words.FOSS" Version="26.4.0" />
   </ItemGroup>
 
-  <!-- One process holds one SkiaSharp. Cells is built against 2.88.8 and Words against 3.119.0;
-       every project is pinned to the version the executable resolves, so a product's own tests
-       run on what ships. The Linux native library is not a dependency of either engine. -->
+  <!-- Cells is built against SkiaSharp 2.88.8 and runs on 3.119.0, which drew its PDFs the same in M0;
+       every project is pinned to it, so a product's own tests run on what ships. Going back to 2.88.8
+       is to be measured first. The Linux native library is not a dependency of the engine. -->
   <ItemGroup>
     <PackageVersion Include="SkiaSharp" Version="3.119.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="3.119.0" />
