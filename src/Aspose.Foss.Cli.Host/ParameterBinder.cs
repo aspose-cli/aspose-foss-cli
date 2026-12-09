@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.Core;
@@ -80,7 +81,7 @@ internal static class ParameterBinder
 
     private static JsonElement Json(Parameter parameter, string word)
     {
-        string text = word.StartsWith('{') ? word : ReadText(word);
+        string text = word.StartsWith('{') ? word : ReadText(parameter, word);
         try
         {
             return JsonElement.Parse(text);
@@ -91,12 +92,22 @@ internal static class ParameterBinder
         }
     }
 
-    private static string ReadText(string path)
+    // Strict, so a file saved in another code page is refused instead of read as replacement characters
+    // that end up in the document. It has the UTF-8 mark so that StreamReader keeps this encoding, rather
+    // than a lenient one, for a file that begins with that mark.
+    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
+
+    private static string ReadText(Parameter parameter, string path)
     {
         string full = Inputs.FilePath(path);
         try
         {
-            return File.ReadAllText(full);
+            using var reader = new StreamReader(full, Utf8, detectEncodingFromByteOrderMarks: true);
+            return reader.ReadToEnd();
+        }
+        catch (DecoderFallbackException)
+        {
+            throw new CliError(ErrorCode.OPTION_INVALID, $"{CommandTree.Spelling(parameter)} names {full}, which is not UTF-8 text. Save it as UTF-8.");
         }
         catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
         {

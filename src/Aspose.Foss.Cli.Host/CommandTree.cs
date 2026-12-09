@@ -47,18 +47,28 @@ internal static class CommandTree
         string[] options = [.. args.TakeWhile(arg => arg != "--").Where(arg => arg.StartsWith("--", StringComparison.Ordinal))];
         string? stray = StrayOption(parsed, options);
         string? empty = options.FirstOrDefault(option => option.IndexOfAny(Separators) == option.Length - 1);
-        // The parser reads --name= as --name alone and takes the next word, if any, as its value; asked for
-        // help or the version, it would not look at the line at all. Beside an unknown option, that one is named.
-        if (stray is null && empty is not null)
-        {
-            return new CliError(ErrorCode.USAGE_ERROR, $"Option '{empty[..^1]}' has no value after '{empty[^1]}'.");
-        }
-
         bool group = command.Action is null;
         bool runs = parsed.Action == command.Action;
+        // The parser reads --name= as --name alone and takes the next word, if any, as its value; asked for
+        // help or the version, it would not look at the line at all.
         if (empty is null && parsed.Action is not ParseErrorAction && !(runs && (group || stray is not null)))
         {
             return null;
+        }
+
+        IEnumerable<string> available = command.Subcommands.Select(subcommand => subcommand.Name)
+            .Concat(command.Options.Where(option => option is not (HelpOption or VersionOption)).Select(option => option.Name));
+        // Where the parser stops at a group, the options that follow were written for the command it does not
+        // have; naming one of them would send the caller after other option names instead of another command.
+        if (group && parsed.UnmatchedTokens.FirstOrDefault(token => !token.StartsWith('-')) is { } unknown)
+        {
+            return Refusals.Undeclared(ErrorCode.USAGE_ERROR, $"Unrecognized command '{unknown}'.", unknown, available);
+        }
+
+        // Beside an unknown option, that one is named.
+        if (stray is null && empty is not null)
+        {
+            return new CliError(ErrorCode.USAGE_ERROR, $"Option '{empty[..^1]}' has no value after '{empty[^1]}'.");
         }
 
         string message = stray is not null ? $"Unrecognized option '{stray}'."
@@ -71,8 +81,6 @@ internal static class CommandTree
             return new CliError(ErrorCode.USAGE_ERROR, message);
         }
 
-        IEnumerable<string> available = command.Subcommands.Select(subcommand => subcommand.Name)
-            .Concat(command.Options.Where(option => option is not (HelpOption or VersionOption)).Select(option => option.Name));
         return Refusals.Undeclared(ErrorCode.USAGE_ERROR, message, requested, available);
     }
 
