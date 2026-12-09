@@ -24,9 +24,9 @@ internal static class PdfExtract
         "extract",
         "Write what a document holds into a directory: page images as PNG, attachments as they are stored, or the form data as the engine exports it.",
         [
-            new("file", "The document.", ParameterKind.InputFile) { Positional = true, Required = true, Formats = [PdfFormats.Pdf] },
+            InputDocument.File,
             new("what", "What to extract.", ParameterKind.Choice) { Required = true, Choices = [.. Kinds.Keys] },
-            new("password", "The password that opens the file.", ParameterKind.Secret),
+            InputDocument.Password,
         ],
         OutputKind.Directory,
         Extract);

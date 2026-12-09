@@ -9,9 +9,9 @@ internal static class PdfValidate
         "validate",
         "Check a document against a PDF/A level with the engine's validator. A document that does not conform is a result, not an error.",
         [
-            new("file", "The document.", ParameterKind.InputFile) { Positional = true, Required = true, Formats = [PdfFormats.Pdf] },
+            InputDocument.File,
             new("profile", "The PDF/A level.", ParameterKind.Choice) { Required = true, Choices = [.. PdfArchive.Levels.Keys] },
-            new("password", "The password that opens the file.", ParameterKind.Secret),
+            InputDocument.Password,
         ],
         OutputKind.None,
         Validate);

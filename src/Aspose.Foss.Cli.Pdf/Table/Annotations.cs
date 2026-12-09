@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
 using Aspose.Pdf.Annotations;
@@ -9,7 +8,7 @@ namespace Aspose.Foss.Cli.Pdf;
 /// An annotation by its position among those its page lists: the engine makes new annotation objects after one is
 /// added or removed, so its own object cannot be found among them later.
 /// </summary>
-/// <param name="Version">How many annotations had gone from the page when the handle was made; no part of equality.</param>
+/// <param name="Version">Where the page's changes of position stood when the handle was made; no part of equality.</param>
 internal sealed record PageAnnotation(Page Page, int Index, int Version, Annotation Engine)
 {
     public bool Equals(PageAnnotation? other) => other is not null && ReferenceEquals(Page, other.Page) && Index == other.Index;
@@ -23,8 +22,8 @@ internal sealed record PageAnnotation(Page Page, int Index, int Version, Annotat
 /// </summary>
 internal static class Annotations
 {
-    /// <summary>The positions annotations went from while a batch runs, page by page. An added one comes last and moves none.</summary>
-    private static readonly ConditionalWeakTable<Page, List<int>> Gone = [];
+    /// <summary>Where a page counts the positions of its annotations. An added one comes last and moves none.</summary>
+    private const string Line = "annotations";
 
     public static void Place(DocumentTable<Document> table, ObjectKind<Page> page)
     {
@@ -55,7 +54,7 @@ internal static class Annotations
         List<PageAnnotation> before = Listed(page);
         call();
         PageAnnotation[] removed = [.. before.Where(a => !page.Annotations.Contains(a.Engine))];
-        Gone.GetOrCreateValue(page).AddRange(removed.Select(static a => a.Index));
+        Array.ForEach(removed, Gone);
         return [.. removed.Select(static a => Locators.Ordinal(a.Index))];
     }
 
@@ -71,7 +70,7 @@ internal static class Annotations
                 p.Annotations.Delete(popup);
             }
 
-            Gone.GetOrCreateValue(p).Add(a.Index);
+            Gone(a);
         },
     };
 
@@ -90,7 +89,7 @@ internal static class Annotations
 
     private static List<PageAnnotation> Listed(Page page)
     {
-        int version = Gone.GetOrCreateValue(page).Count;
+        int version = Positions.Of(page).Version;
         return
         [
             .. page.Annotations.Where(static a => a.AnnotationType is not (AnnotationType.Widget or AnnotationType.Popup))
@@ -98,9 +97,13 @@ internal static class Annotations
         ];
     }
 
-    private static int Current(PageAnnotation annotation) =>
-        Gone.GetOrCreateValue(annotation.Page).Skip(annotation.Version).Any(index => index <= annotation.Index)
-            ? throw new CliError(ErrorCode.OPS_INVALID,
-                "a later operation of this batch removes an annotation ahead of the one this operation touched, which renumbers it; put that operation before the ones that touch annotations behind it")
-            : annotation.Index;
+    /// <summary>Records that an annotation went, which moves up every one behind it.</summary>
+    private static void Gone(PageAnnotation annotation) =>
+        Positions.Of(annotation.Page).Changed(Line, annotation.Index, "removes an annotation at or ahead of");
+
+    private static int Current(PageAnnotation annotation)
+    {
+        Positions.Of(annotation.Page).Check(annotation.Version, Line, annotation.Index, "annotation");
+        return annotation.Index;
+    }
 }

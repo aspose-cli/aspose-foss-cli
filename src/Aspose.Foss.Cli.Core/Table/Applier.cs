@@ -151,10 +151,10 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
         foreach (Prop prop in props)
         {
             // Whether a row fits is known once the object is found, and asked again for each row: setting one can take another away.
-            RowEntry[] has = [.. trail.Kind.Rows.Where(row => row.AppliesTo(trail.Item))];
-            RowEntry row = has.FirstOrDefault(row => row.Name == prop.Name && row.Write is not null)
+            RowEntry[] settable = [.. trail.Kind.Rows.Where(row => row.Write is not null && row.AppliesTo(trail.Item))];
+            RowEntry row = settable.FirstOrDefault(row => row.Name == prop.Name)
                 ?? throw Refusals.Error(ErrorCode.OPS_INVALID, $"this {trail.Kind.Name} has no settable row '{prop.Name}'",
-                    trail.Address(model.Root), prop.Name, has.Select(static row => row.Name));
+                    trail.Address(model.Root), prop.Name, settable.Select(static row => row.Name));
             Set(trail, row, prop.Value);
         }
     }

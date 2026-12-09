@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace Aspose.Foss.Cli.Core;
 
-/// <summary>An object a walk reached, with its address.</summary>
-internal sealed record Reached(Trail Trail, string Address);
+/// <summary>An object a walk reached, with its kind and its address.</summary>
+internal sealed record Reached(IKind Kind, object Item, string Address);
 
 /// <summary>Read and search: a walk of a subtree in document order, cut into windows.</summary>
 internal static class Reader
@@ -18,9 +18,9 @@ internal static class Reader
         }
 
         Reached start = Start(model, document, at);
-        IEnumerable<Reached> selected = Walk(model, start).Where(found => kinds.Count == 0 || kinds.Contains(found.Trail.Kind.Name));
+        IEnumerable<Reached> selected = Walk(model, start).Where(found => kinds.Count == 0 || kinds.Contains(found.Kind.Name));
         return Window<Item>(model, document, selected, from, limit,
-            found => [new Item(found.Address, found.Trail.Kind.Name, TableModel.ReadRows(found.Trail.Kind, found.Trail.Item))])
+            found => [new Item(found.Address, found.Kind.Name, TableModel.ReadRows(found.Kind, found.Item))])
             with { Skipped = Skipped(model, start, kind => kinds.Contains(kind.Name)) };
     }
 
@@ -33,7 +33,7 @@ internal static class Reader
     }
 
     private static IReadOnlyList<string> Skipped(TableModel model, Reached start, Func<IKind, bool> wanted) =>
-        [.. Unlisted(model, start.Trail.Kind, start.Address, null, wanted, []).Distinct()];
+        [.. Unlisted(model, start.Kind, start.Address, null, wanted, []).Distinct()];
 
     /// <param name="skipped">The last step on the way here that the walk cannot take by itself; null when it can take them all.</param>
     private static IEnumerable<string> Unlisted(TableModel model, IKind kind, string at, string? skipped, Func<IKind, bool> wanted, ImmutableHashSet<IKind> above)
@@ -88,24 +88,23 @@ internal static class Reader
     {
         if (at is null)
         {
-            return new Reached(new Trail(model.Root, document, []), model.Root.Name);
+            return new Reached(model.Root, document, model.Root.Name);
         }
 
         Trail trail = Addresses.Resolve(model, document, Addresses.Parse(model, at, ErrorCode.OPTION_INVALID));
-        return new Reached(trail, trail.Address(model.Root));
+        return new Reached(trail.Kind, trail.Item, trail.Address(model.Root));
     }
 
     /// <summary>The object, then each of its children's subtrees: placements in the order the product declared them, children in the engine's order.</summary>
     private static IEnumerable<Reached> Walk(TableModel model, Reached start)
     {
         yield return start;
-        foreach (Placement placement in model.Below(start.Trail.Kind).Where(static placement => placement.List is not null))
+        foreach (Placement placement in model.Below(start.Kind).Where(static placement => placement.List is not null))
         {
-            object parent = start.Trail.Item;
-            foreach (object child in placement.List!(parent))
+            foreach (object child in placement.List!(start.Item))
             {
-                string address = Addresses.Below(start.Address, model.Root, Addresses.Step(placement, parent, child));
-                foreach (Reached found in Walk(model, new Reached(start.Trail.Then(new Link(placement, parent, child)), address)))
+                string address = Addresses.Below(start.Address, model.Root, Addresses.Step(placement, start.Item, child));
+                foreach (Reached found in Walk(model, new Reached(placement.Child, child, address)))
                 {
                     yield return found;
                 }
@@ -115,8 +114,8 @@ internal static class Reader
 
     private static IEnumerable<Hit> Hits(Reached found, Query query, Regex pattern)
     {
-        object item = found.Trail.Item;
-        foreach (RowEntry row in found.Trail.Kind.Rows.Where(row => row.AppliesTo(item)))
+        object item = found.Item;
+        foreach (RowEntry row in found.Kind.Rows.Where(row => row.AppliesTo(item)))
         {
             if (row.SearchWith is { } engine)
             {

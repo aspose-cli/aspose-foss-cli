@@ -16,12 +16,6 @@ internal static class PdfFormats
 
     public static readonly Format Tiff = new("tiff", ".tiff", ".tif");
 
-    public static readonly Format PdfA1b = new("pdfa-1b", ".pdf");
-
-    public static readonly Format PdfA2b = new("pdfa-2b", ".pdf");
-
-    public static readonly Format PdfA3b = new("pdfa-3b", ".pdf");
-
     public static readonly Format Markdown = new("md", ".md") { FileSet = true };
 
     public static readonly Format Svg = new("svg", ".svg") { FileSet = true };

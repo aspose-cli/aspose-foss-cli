@@ -9,9 +9,9 @@ public static class Locators
     /// <param name="indexOf">The position of a child now, from 0.</param>
     public static Locator<P, N> ByPosition<P, N>(string segment, Func<P, IEnumerable<N>> list, Func<P, N, int> indexOf) => new(
         segment,
-        [ValueKinds.Key("ordinal", "[1-9][0-9]*")],
+        [OrdinalKey("ordinal")],
         (parent, child) => [Ordinal(indexOf(parent, child))],
-        (parent, key) => int.TryParse(key[0], CultureInfo.InvariantCulture, out int number) ? list(parent).Skip(number - 1).Take(1) : [])
+        (parent, key) => Index(key[0]) is int index ? list(parent).Skip(index).Take(1) : [])
     {
         List = list,
     };
@@ -26,8 +26,14 @@ public static class Locators
         List = list,
     };
 
+    /// <summary>The form of a key part that is a position from 1, under the name a description gives it, such as <c>row</c>: a number of any length.</summary>
+    public static ValueKind<string> OrdinalKey(string name) => ValueKinds.Key(name, "[1-9][0-9]*");
+
     /// <summary>The key of a position from 0.</summary>
     public static string Ordinal(int index) => (index + 1).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>The position from 0 that a key of <see cref="OrdinalKey"/> names; null for one past the end of any collection.</summary>
+    public static int? Index(string ordinal) => int.TryParse(ordinal, NumberStyles.None, CultureInfo.InvariantCulture, out int number) ? number - 1 : null;
 
     /// <summary>The address of these segments and keys, in order, each key as it is.</summary>
     public static string Address(params string[] parts) => string.Join('/', parts.Select(Addresses.Escape));

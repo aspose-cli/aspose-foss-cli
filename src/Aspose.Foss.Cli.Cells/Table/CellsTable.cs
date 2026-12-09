@@ -17,10 +17,10 @@ internal sealed record SheetCell(Worksheet Worksheet, A1 Reference)
 internal sealed record SheetRange(Worksheet Worksheet, Area Area);
 
 /// <summary>
-/// An object of an engine collection with its position from 1. The engine hands out a new wrapper on
+/// An object of an engine collection with its position from 0. The engine hands out a new wrapper on
 /// every access, so the position is what names the object; adds append, so it does not change in a batch.
 /// </summary>
-internal sealed record Numbered<T>(T Item, int Ordinal);
+internal sealed record Numbered<T>(T Item, int Index);
 
 /// <summary>
 /// The Cells table. The engine has no enumeration of cells and no used range, so cells, ranges, rows and
@@ -45,8 +45,8 @@ internal static class CellsTable
     /// <summary>Objects reached by their position from 1 in an engine collection that only grows.</summary>
     public static Locator<P, Numbered<T>> ByOrdinal<P, T>(string segment, Func<P, int> count, Func<P, int, T> at) => Locators.ByPosition<P, Numbered<T>>(
         segment,
-        parent => Enumerable.Range(0, count(parent)).Select(index => new Numbered<T>(at(parent, index), index + 1)),
-        static (_, item) => item.Ordinal - 1);
+        parent => Enumerable.Range(0, count(parent)).Select(index => new Numbered<T>(at(parent, index), index)),
+        static (_, item) => item.Index);
 
     /// <summary>
     /// Objects of a sheet named by where they sit. The engine sorts some collections by place when it saves,
@@ -64,8 +64,8 @@ internal static class CellsTable
     /// <summary>The first of an object's areas in the order the engine writes them: by top row, then left column.</summary>
     public static Area FirstOf(IEnumerable<CellArea> areas) => AreaOf(areas.OrderBy(static area => area.StartRow).ThenBy(static area => area.StartColumn).First());
 
-    /// <summary>The object an add appended at an index the engine returned.</summary>
-    public static Numbered<T> Appended<T>(T item, int index) => new(item, index + 1);
+    /// <summary>A row read with <paramref name="get"/>, and set with <paramref name="set"/> when there is one.</summary>
+    public static Row<N, V> Field<N, V>(string name, string help, ValueKind<V> kind, Func<N, V> get, Action<N, V>? set = null) => new(name, help, kind, get) { Set = set };
 
     /// <summary>The one object of its kind below a parent, such as a sheet's page setup.</summary>
     public static Locator<P, N> Single<P, N>(string segment, Func<P, N> member) =>

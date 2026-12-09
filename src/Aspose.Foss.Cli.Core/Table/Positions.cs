@@ -3,10 +3,10 @@ using System.Runtime.CompilerServices;
 namespace Aspose.Foss.Cli.Core;
 
 /// <summary>
-/// The changes of position among the children of one engine object (a table's rows and columns, an author's
-/// comments on a slide, the paragraphs of a text) while a batch runs. The engine rebuilds these children on every
-/// read, so the table names them by position; a handle taken before a child at or ahead of it was inserted or
-/// removed names another object now.
+/// The changes of position among the children of one engine object (a table's rows and columns, the paragraphs of a
+/// text, the annotations of a page) while a batch runs. The engine rebuilds these children on every read, so the table
+/// names them by position; a handle taken before a child at or ahead of it was inserted or removed names another
+/// object now. A product records each change where it makes it, and its locator checks a handle when it writes the key.
 /// </summary>
 public sealed class Positions
 {

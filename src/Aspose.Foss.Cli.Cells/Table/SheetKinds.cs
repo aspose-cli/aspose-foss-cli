@@ -67,15 +67,15 @@ internal static class SheetKinds
     public static void PlaceSettings(DocumentTable<Workbook> table, ObjectKind<Sheet> sheet)
     {
         ObjectKind<PageSetup> page = new("pageSetup", "How a sheet prints and exports to PDF.");
-        page.Add(Page("orientation", "Portrait or Landscape; Default is the printer's.", ValueKinds.Enum<PageOrientationType>(), static p => p.Orientation, static (p, v) => p.Orientation = v));
-        page.Add(Page("paperSize", "The paper size.", ValueKinds.Enum<PaperSizeType>(), static p => p.PaperSize, static (p, v) => p.PaperSize = v));
-        page.Add(Page("firstPageNumber", "The number of the first page; null to count from 1.", CellsForms.OptionalInteger, static p => p.FirstPageNumber, static (p, v) => p.FirstPageNumber = v));
-        page.Add(Page("scale", "The print scale in percent, 10 to 400; null for none.", CellsForms.OptionalInteger, static p => p.Scale, static (p, v) => p.Scale = v));
-        page.Add(Page("fitToPagesWide", "How many pages wide the sheet is fitted to; null for no fitting.", CellsForms.OptionalInteger, static p => p.FitToPagesWide, static (p, v) => p.FitToPagesWide = v));
-        page.Add(Page("fitToPagesTall", "How many pages tall the sheet is fitted to; null for no fitting.", CellsForms.OptionalInteger, static p => p.FitToPagesTall, static (p, v) => p.FitToPagesTall = v));
-        page.Add(Page("printArea", "The area that prints, such as A1:F20; empty for the whole sheet.", ValueKinds.Text, static p => p.PrintArea ?? "", static (p, v) => p.PrintArea = v));
-        page.Add(Page("printTitleRows", "The rows repeated on every page, such as $1:$1; empty for none.", ValueKinds.Text, static p => p.PrintTitleRows ?? "", static (p, v) => p.PrintTitleRows = v));
-        page.Add(Page("printTitleColumns", "The columns repeated on every page, such as $A:$A; empty for none.", ValueKinds.Text, static p => p.PrintTitleColumns ?? "", static (p, v) => p.PrintTitleColumns = v));
+        page.Add(CellsTable.Field("orientation", "Portrait or Landscape; Default is the printer's.", ValueKinds.Enum<PageOrientationType>(), static (PageSetup p) => p.Orientation, static (p, v) => p.Orientation = v));
+        page.Add(CellsTable.Field("paperSize", "The paper size.", ValueKinds.Enum<PaperSizeType>(), static (PageSetup p) => p.PaperSize, static (p, v) => p.PaperSize = v));
+        page.Add(CellsTable.Field("firstPageNumber", "The number of the first page; null to count from 1.", CellsForms.OptionalInteger, static (PageSetup p) => p.FirstPageNumber, static (p, v) => p.FirstPageNumber = v));
+        page.Add(CellsTable.Field("scale", "The print scale in percent, 10 to 400; null for none.", CellsForms.OptionalInteger, static (PageSetup p) => p.Scale, static (p, v) => p.Scale = v));
+        page.Add(CellsTable.Field("fitToPagesWide", "How many pages wide the sheet is fitted to; null for no fitting.", CellsForms.OptionalInteger, static (PageSetup p) => p.FitToPagesWide, static (p, v) => p.FitToPagesWide = v));
+        page.Add(CellsTable.Field("fitToPagesTall", "How many pages tall the sheet is fitted to; null for no fitting.", CellsForms.OptionalInteger, static (PageSetup p) => p.FitToPagesTall, static (p, v) => p.FitToPagesTall = v));
+        page.Add(CellsTable.Field("printArea", "The area that prints, such as A1:F20; empty for the whole sheet.", ValueKinds.Text, static (PageSetup p) => p.PrintArea ?? "", static (p, v) => p.PrintArea = v));
+        page.Add(CellsTable.Field("printTitleRows", "The rows repeated on every page, such as $1:$1; empty for none.", ValueKinds.Text, static (PageSetup p) => p.PrintTitleRows ?? "", static (p, v) => p.PrintTitleRows = v));
+        page.Add(CellsTable.Field("printTitleColumns", "The columns repeated on every page, such as $A:$A; empty for none.", ValueKinds.Text, static (PageSetup p) => p.PrintTitleColumns ?? "", static (p, v) => p.PrintTitleColumns = v));
         page.Add(Margin("topMargin", static p => p.TopMarginInch, static (p, v) => p.TopMarginInch = v));
         page.Add(Margin("bottomMargin", static p => p.BottomMarginInch, static (p, v) => p.BottomMarginInch = v));
         page.Add(Margin("leftMargin", static p => p.LeftMarginInch, static (p, v) => p.LeftMarginInch = v));
@@ -88,18 +88,18 @@ internal static class SheetKinds
         page.Add(HeaderFooter("leftFooter", static p => p.LeftFooter, static (p, v) => p.LeftFooter = v));
         page.Add(HeaderFooter("centerFooter", static p => p.CenterFooter, static (p, v) => p.CenterFooter = v));
         page.Add(HeaderFooter("rightFooter", static p => p.RightFooter, static (p, v) => p.RightFooter = v));
-        page.Add(Page("printGridlines", "Whether gridlines print.", ValueKinds.Boolean, static p => p.PrintGridlines, static (p, v) => p.PrintGridlines = v));
-        page.Add(Page("printHeadings", "Whether row numbers and column letters print.", ValueKinds.Boolean, static p => p.PrintHeadings, static (p, v) => p.PrintHeadings = v));
-        page.Add(Page("centerHorizontally", "Whether the content is centered across the page.", ValueKinds.Boolean, static p => p.CenterHorizontally, static (p, v) => p.CenterHorizontally = v));
-        page.Add(Page("centerVertically", "Whether the content is centered down the page.", ValueKinds.Boolean, static p => p.CenterVertically, static (p, v) => p.CenterVertically = v));
+        page.Add(CellsTable.Field("printGridlines", "Whether gridlines print.", ValueKinds.Boolean, static (PageSetup p) => p.PrintGridlines, static (p, v) => p.PrintGridlines = v));
+        page.Add(CellsTable.Field("printHeadings", "Whether row numbers and column letters print.", ValueKinds.Boolean, static (PageSetup p) => p.PrintHeadings, static (p, v) => p.PrintHeadings = v));
+        page.Add(CellsTable.Field("centerHorizontally", "Whether the content is centered across the page.", ValueKinds.Boolean, static (PageSetup p) => p.CenterHorizontally, static (p, v) => p.CenterHorizontally = v));
+        page.Add(CellsTable.Field("centerVertically", "Whether the content is centered down the page.", ValueKinds.Boolean, static (PageSetup p) => p.CenterVertically, static (p, v) => p.CenterVertically = v));
         table.Place(sheet, page, CellsTable.Single<Sheet, PageSetup>("pageSetup", static found => found.Worksheet.PageSetup));
 
         // Of the engine's protection flags only these keep their meaning: Excel reads the others, when
         // absent, as true, and the engine writes them only when true and reads them absent as false.
         ObjectKind<WorksheetProtection> protection = new("protection", "Whether a sheet is protected against changes, without a password.");
-        protection.Add(Guard("isProtected", "Whether the sheet is protected: its locked cells cannot be changed.", ValueKinds.Boolean, static p => p.IsProtected, static (p, v) => p.IsProtected = v));
-        protection.Add(Guard("selectLockedCells", "On a protected sheet (protect it in an earlier operation): whether locked cells cannot even be selected.", ValueKinds.Boolean, static p => p.SelectLockedCells, static (p, v) => p.SelectLockedCells = v) with { When = static p => p.IsProtected });
-        protection.Add(Guard("selectUnlockedCells", "On a protected sheet (protect it in an earlier operation): whether unlocked cells cannot be selected either.", ValueKinds.Boolean, static p => p.SelectUnlockedCells, static (p, v) => p.SelectUnlockedCells = v) with { When = static p => p.IsProtected });
+        protection.Add(CellsTable.Field("isProtected", "Whether the sheet is protected: its locked cells cannot be changed.", ValueKinds.Boolean, static (WorksheetProtection p) => p.IsProtected, static (p, v) => p.IsProtected = v));
+        protection.Add(CellsTable.Field("selectLockedCells", "On a protected sheet (protect it in an earlier operation): whether locked cells cannot even be selected.", ValueKinds.Boolean, static (WorksheetProtection p) => p.SelectLockedCells, static (p, v) => p.SelectLockedCells = v) with { When = static p => p.IsProtected });
+        protection.Add(CellsTable.Field("selectUnlockedCells", "On a protected sheet (protect it in an earlier operation): whether unlocked cells cannot be selected either.", ValueKinds.Boolean, static (WorksheetProtection p) => p.SelectUnlockedCells, static (p, v) => p.SelectUnlockedCells = v) with { When = static p => p.IsProtected });
         table.Place(sheet, protection, CellsTable.Single<Sheet, WorksheetProtection>("protection", static found => found.Worksheet.Protection));
     }
 
@@ -136,10 +136,6 @@ internal static class SheetKinds
 
     private static Row<Sheet, bool> Flag(string name, string help, Func<Worksheet, bool> get, Action<Worksheet, bool> set) =>
         new(name, help, ValueKinds.Boolean, found => get(found.Worksheet)) { Set = (found, value) => set(found.Worksheet, value) };
-
-    private static Row<PageSetup, V> Page<V>(string name, string help, ValueKind<V> kind, Func<PageSetup, V> get, Action<PageSetup, V> set) => new(name, help, kind, get) { Set = set };
-
-    private static Row<WorksheetProtection, V> Guard<V>(string name, string help, ValueKind<V> kind, Func<WorksheetProtection, V> get, Action<WorksheetProtection, V> set) => new(name, help, kind, get) { Set = set };
 
     private static Row<PageSetup, double> Margin(string name, Func<PageSetup, double> inches, Action<PageSetup, double> setInches) =>
         new(name, "The margin, in points.", ValueKinds.Number, page => Math.Round(inches(page) * 72, 4)) { Set = (page, points) => setInches(page, points / 72) };

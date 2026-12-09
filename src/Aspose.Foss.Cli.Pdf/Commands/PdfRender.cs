@@ -10,11 +10,11 @@ internal static class PdfRender
         "render",
         "Render pages to images with the engine's managed renderer, one file page-<number>.<extension> per page.",
         [
-            new("file", "The document.", ParameterKind.InputFile) { Positional = true, Required = true, Formats = [PdfFormats.Pdf] },
+            InputDocument.File,
             new("to", "The image format.", ParameterKind.Format) { Required = true, Formats = [PdfFormats.Png, PdfFormats.Jpeg] },
             new("dpi", "The resolution in dots per inch.", ParameterKind.Integer) { Min = 72, Max = 600, Default = 150 },
             new("pages", "The pages to render, such as 1-3,5; every page when not given.", ParameterKind.Text),
-            new("password", "The password that opens the file.", ParameterKind.Secret),
+            InputDocument.Password,
         ],
         OutputKind.Directory,
         Render);
@@ -22,9 +22,11 @@ internal static class PdfRender
     private static RenderResult Render(Call call)
     {
         Format format = call.Args.Get<Format>("to");
+        // A list that is not well formed is refused as such, whatever the file holds.
+        PageList? list = call.Args.Has("pages") ? PageList.Parse(call.Args.Get<string>("pages")) : null;
         using Document document = InputDocument.Open(call.Args);
         int count = document.Pages.Count;
-        IReadOnlyList<int> pages = call.Args.Has("pages") ? PageList.Parse(call.Args.Get<string>("pages")).In(count) : [.. Enumerable.Range(1, count)];
+        IReadOnlyList<int> pages = list is null ? [.. Enumerable.Range(1, count)] : list.In(count);
         ImageDevice device = Device(format, new Resolution(call.Args.Get<int>("dpi")));
         foreach (int number in pages)
         {

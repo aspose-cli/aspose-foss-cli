@@ -10,9 +10,9 @@ internal static class PdfSplit
         "split",
         "Write one document part-<n>.pdf for each page list, in the order given. A part shows only its pages and keeps the input's password and restrictions; it can still hold an image of another page where pages share their resources, so it is no way to remove content.",
         [
-            new("file", "The document.", ParameterKind.InputFile) { Positional = true, Required = true, Formats = [PdfFormats.Pdf] },
+            InputDocument.File,
             new("pages", "The pages of one part, such as 1-3,5; give it once for each part.", ParameterKind.Text) { Required = true, Repeatable = true },
-            new("password", "The password that opens the file.", ParameterKind.Secret),
+            InputDocument.Password,
         ],
         OutputKind.Directory,
         Split);
@@ -21,13 +21,14 @@ internal static class PdfSplit
     {
         PageList[] lists = [.. call.Args.All<string>("pages").Select(PageList.Parse)];
         using Document source = InputDocument.Open(call.Args);
+        // A part with a page the document lacks refuses the command before any part is written.
+        IReadOnlyList<int>[] selected = [.. lists.Select(list => list.In(source.Pages.Count))];
         PdfDocuments.WarnOfSignatures(PdfDocuments.Signatures(source), call.Warn);
         var parts = new List<Part>();
-        foreach (PageList list in lists)
+        foreach (IReadOnlyList<int> pages in selected)
         {
-            IReadOnlyList<int> pages = list.In(source.Pages.Count);
             string file = $"part-{parts.Count + 1}.pdf";
-            Write(source, pages, InputDocument.Password(call.Args), Path.Combine(call.Stage!, file));
+            Write(source, pages, InputDocument.PasswordOf(call.Args), Path.Combine(call.Stage!, file));
             parts.Add(new Part(file, pages));
         }
 

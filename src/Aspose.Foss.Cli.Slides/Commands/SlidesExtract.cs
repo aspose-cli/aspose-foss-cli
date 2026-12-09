@@ -23,7 +23,7 @@ internal static class SlidesExtract
         var items = new List<ExtractedItem>();
         for (int index = 0; index < images.Count; index++)
         {
-            string ordinal = SlidesValues.Key(index);
+            string ordinal = Locators.Ordinal(index);
             string file = $"image-{ordinal}{ImageKinds.Extensions[images[index].ContentType]}";
             File.WriteAllBytes(Path.Combine(call.Stage!, file), images[index].BinaryData);
             items.Add(new ExtractedItem(file, $"image/{ordinal}"));

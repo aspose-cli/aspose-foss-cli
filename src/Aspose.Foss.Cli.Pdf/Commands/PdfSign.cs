@@ -18,7 +18,7 @@ internal static class PdfSign
         "sign",
         "Add a PKCS#7 signature as a new revision, so the signatures already there stay valid. It is visible only when --rect is given; no time stamp is requested.",
         [
-            new("file", "The document.", ParameterKind.InputFile) { Positional = true, Required = true, Formats = [PdfFormats.Pdf] },
+            InputDocument.File,
             new("certificate", "The PKCS #12 file with the certificate and its private key.", ParameterKind.InputFile) { Required = true, Formats = [PdfFormats.Certificate] },
             new("certificate-password", "The password of the certificate file; leave it out when the file has none.", ParameterKind.Secret),
             new("page", "The page the signature is placed on.", ParameterKind.Integer) { Min = 1, Default = 1 },
@@ -26,7 +26,7 @@ internal static class PdfSign
             new("reason", "Why the document is signed.", ParameterKind.Text),
             new("location", "Where it is signed.", ParameterKind.Text),
             new("contact", "How to reach the signer.", ParameterKind.Text),
-            new("password", "The password that opens the file; the signed file keeps it.", ParameterKind.Secret),
+            InputDocument.Password with { Help = "The password that opens the file; the signed file keeps it." },
         ],
         OutputKind.File,
         Sign) { Writes = PdfFormats.Pdf };
@@ -56,7 +56,7 @@ internal static class PdfSign
             facade.Save(output);
         }
 
-        return new SignResult(Locators.Address("signature", Signed(output, InputDocument.Password(call.Args), before)));
+        return new SignResult(Locators.Address("signature", Signed(output, InputDocument.PasswordOf(call.Args), before)));
     }
 
     /// <summary>

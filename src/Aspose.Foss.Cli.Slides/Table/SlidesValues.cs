@@ -7,14 +7,9 @@ using EngineColor = Aspose.Slides.Foss.Drawing.Color;
 
 namespace Aspose.Foss.Cli.Slides.Table;
 
-/// <summary>The forms and conversions the Slides table shares: ordinals, points, colours, fills and lines.</summary>
+/// <summary>The forms and conversions the Slides table shares: points, colours, fills and lines.</summary>
 internal static class SlidesValues
 {
-    /// <summary>A position among siblings, from 1.</summary>
-    public static ValueKind<string> Ordinal { get; } = ValueKinds.Key("ordinal", "[1-9][0-9]{0,8}");
-
-    public static ValueKind<string> OrdinalNamed(string name) => ValueKinds.Key(name, "[1-9][0-9]{0,8}");
-
     /// <summary>A list of lengths in points, such as a table's column widths.</summary>
     public static ValueKind<double[]> Lengths { get; } = new(
         new JsonObject { ["type"] = "array", ["minItems"] = 1, ["items"] = new JsonObject { ["type"] = "number", ["exclusiveMinimum"] = 0 } },
@@ -40,16 +35,6 @@ internal static class SlidesValues
             NullableBool.False => false,
             _ => null,
         });
-
-    public static string Key(int index) => (index + 1).ToString(CultureInfo.InvariantCulture);
-
-    public static int Index(string key) => int.Parse(key, CultureInfo.InvariantCulture) - 1;
-
-    /// <summary>The item an ordinal names, or none.</summary>
-    public static IEnumerable<T> At<T>(IReadOnlyList<T> items, string key) => Index(key) is int index && index < items.Count ? [items[index]] : [];
-
-    /// <summary>The address of the object at a position, or null when there is none.</summary>
-    public static string? Address(string segment, int index) => index < 0 ? null : $"{segment}/{Key(index)}";
 
     // The engine keeps lengths as floats; widening one to a double would show digits the float never had (28.8 as 28.799999237060547).
     public static double Points(float value) => double.Parse(value.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);

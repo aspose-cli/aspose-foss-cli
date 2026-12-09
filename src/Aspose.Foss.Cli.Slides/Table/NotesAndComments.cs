@@ -90,7 +90,7 @@ internal static class NotesAndComments
     {
         ObjectKind<SlideComment> kind = new("comment", "A comment on a slide.");
         kind.Add(new Row<SlideComment, string>("text", "The comment.", ValueKinds.Text, c => c.Engine.Text) { Set = (c, v) => c.Engine.Text = v, Searchable = true });
-        kind.Add(new Row<SlideComment, string>("author", "The address of the comment's author.", ValueKinds.Text, c => $"author/{SlidesValues.Key(c.Author)}"));
+        kind.Add(new Row<SlideComment, string>("author", "The address of the comment's author.", ValueKinds.Text, c => $"author/{Locators.Ordinal(c.Author)}"));
         kind.Add(new Row<SlideComment, string>("createdTime", "When the comment was written, as ISO 8601 text.", ValueKinds.Text,
             c => c.Engine.CreatedTime!.Value.ToString("s", CultureInfo.InvariantCulture))
         {

@@ -71,15 +71,18 @@ internal static class Description
 
     /// <summary>
     /// Every address form of a kind, such as <c>page/&lt;ordinal&gt;/annotation/&lt;ordinal&gt;</c>. A kind that holds
-    /// itself through others is written <c>{kind}</c> where it comes round again, which continues one of that kind's forms.
+    /// itself, directly or through others, is written <c>{kind}</c> where it comes round again, which stands for any of
+    /// that kind's forms: a bookmark is <c>bookmark/&lt;ordinal&gt;</c> or <c>{bookmark}/bookmark/&lt;ordinal&gt;</c>.
     /// </summary>
-    private static IEnumerable<string> Forms(TableModel model, IKind kind, ImmutableHashSet<IKind> visiting)
+    /// <param name="outer">The kinds whose forms are being written around this one.</param>
+    private static IEnumerable<string> Forms(TableModel model, IKind kind, ImmutableHashSet<IKind> outer)
     {
         if (kind == model.Root)
         {
             return [model.Root.Name];
         }
 
+        ImmutableHashSet<IKind> visiting = outer.Add(kind);
         return model.Placements.Where(placement => placement.Child == kind).SelectMany(placement =>
         {
             string step = Addresses.Form(placement);
@@ -90,7 +93,7 @@ internal static class Description
 
             return visiting.Contains(placement.Parent)
                 ? [$"{{{placement.Parent.Name}}}/{step}"]
-                : Forms(model, placement.Parent, visiting.Add(kind)).Select(parent => $"{parent}/{step}");
+                : Forms(model, placement.Parent, visiting).Select(parent => $"{parent}/{step}");
         });
     }
 

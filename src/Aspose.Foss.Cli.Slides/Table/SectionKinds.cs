@@ -25,7 +25,7 @@ internal static class SectionKinds
             },
         });
         kind.Add(new Row<SlideSection, string>("firstSlide", "The address of the section's first slide; absent while the presentation has an empty section.", ValueKinds.Text,
-            s => $"slide/{SlidesValues.Key(s.Presentation.Slides.IndexOf(s.Engine.StartedFromSlide!))}")
+            s => $"slide/{Locators.Ordinal(s.Presentation.Slides.IndexOf(s.Engine.StartedFromSlide!))}")
         {
             When = s => Placed(s.Presentation),
         });
@@ -64,13 +64,13 @@ internal static class SectionKinds
             if (p.Sections.Count == 0 && start > 0)
             {
                 throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                    $"the first section starts at slide/1 on this engine, not at slide/{SlidesValues.Key(start)}");
+                    $"the first section starts at slide/1 on this engine, not at slide/{Locators.Ordinal(start)}");
             }
 
             if (p.Sections.Any(section => section.StartedFromSlide is { } first && p.Slides.IndexOf(first) >= start))
             {
                 throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                    $"a section can only start after every existing section's start, and slide/{SlidesValues.Key(start)} does not; the engine cannot insert a section");
+                    $"a section can only start after every existing section's start, and slide/{Locators.Ordinal(start)} does not; the engine cannot insert a section");
             }
 
             return new SlideSection(p, p.Sections.AddSection(args.Get<string>("name"), slide));
@@ -90,18 +90,18 @@ internal static class SectionKinds
         foreach ((ISection section, List<ISlide> slides) in before)
         {
             List<ISlide> kept = [.. slides.Where(kept => !ReferenceEquals(kept, slide))];
-            string named = $"section/{SlidesValues.Key(p.Sections.IndexOf(section))} ('{section.Name}')";
+            string named = $"section/{Locators.Ordinal(p.Sections.IndexOf(section))} ('{section.Name}')";
             if (!section.GetSlidesListOfSection().SequenceEqual(kept, ReferenceEqualityComparer.Instance))
             {
                 throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                    $"deleting slide/{SlidesValues.Key(position)} would make the engine move slides into or out of {named}; delete the sections first, then the slide");
+                    $"deleting slide/{Locators.Ordinal(position)} would make the engine move slides into or out of {named}; delete the sections first, then the slide");
             }
 
             // An empty section is the one state the engine reads the other sections wrongly in; no delete leads there.
             if (kept.Count == 0 && slides.Count > 0)
             {
                 throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                    $"deleting slide/{SlidesValues.Key(position)} would leave {named} empty, which the engine cannot handle; delete the section first, then the slide");
+                    $"deleting slide/{Locators.Ordinal(position)} would leave {named} empty, which the engine cannot handle; delete the section first, then the slide");
             }
         }
     }

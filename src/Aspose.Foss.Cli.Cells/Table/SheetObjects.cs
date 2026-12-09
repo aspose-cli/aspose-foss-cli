@@ -5,7 +5,8 @@ namespace Aspose.Foss.Cli.Cells;
 
 /// <summary>
 /// What a sheet holds beside its cells: comments, hyperlinks, data validations, conditional formats,
-/// tables, pictures, shapes and charts. All but comments are named by their position from 1.
+/// tables, pictures, shapes and charts. A comment is named by its cell; a hyperlink, a validation and a conditional
+/// format by its (first) area; a table, a picture, a shape, a chart and a conditional format's rule by its position from 1.
 /// </summary>
 internal static class SheetObjects
 {
@@ -43,11 +44,11 @@ internal static class SheetObjects
     private static void PlaceHyperlinks(DocumentTable<Workbook> table, ObjectKind<Sheet> sheet)
     {
         ObjectKind<Hyperlink> hyperlink = new("hyperlink", "A hyperlink, named by the cells it is on, such as B2 or B2:C3; links never overlap.");
-        hyperlink.Add(Field<Hyperlink, string>("area", "The cells the link is on, such as B2 or B2:C3.", ValueKinds.Text, static h => h.Area));
-        hyperlink.Add(Field<Hyperlink, string>("address", "Where the link goes: a URL, a file path, mailto:, or a place in the workbook such as Sheet2!A1. CLI and engine never open it.", ValueKinds.Text, static h => h.Address, static (h, v) => h.Address = v) with { Searchable = true });
-        hyperlink.Add(Field<Hyperlink, string>("textToDisplay", "The text the link shows; empty for the cell's own.", ValueKinds.Text, static h => h.TextToDisplay ?? "", static (h, v) => h.TextToDisplay = v) with { Searchable = true });
-        hyperlink.Add(Field<Hyperlink, string>("screenTip", "The tip shown when pointing at the link.", ValueKinds.Text, static h => h.ScreenTip ?? "", static (h, v) => h.ScreenTip = v));
-        hyperlink.Add(Field<Hyperlink, TargetModeType>("linkType", "What kind of place the address names.", ValueKinds.Enum<TargetModeType>(), static h => h.LinkType));
+        hyperlink.Add(CellsTable.Field<Hyperlink, string>("area", "The cells the link is on, such as B2 or B2:C3.", ValueKinds.Text, static h => h.Area));
+        hyperlink.Add(CellsTable.Field<Hyperlink, string>("address", "Where the link goes: a URL, a file path, mailto:, or a place in the workbook such as Sheet2!A1. CLI and engine never open it.", ValueKinds.Text, static h => h.Address, static (h, v) => h.Address = v) with { Searchable = true });
+        hyperlink.Add(CellsTable.Field<Hyperlink, string>("textToDisplay", "The text the link shows; empty for the cell's own.", ValueKinds.Text, static h => h.TextToDisplay ?? "", static (h, v) => h.TextToDisplay = v) with { Searchable = true });
+        hyperlink.Add(CellsTable.Field<Hyperlink, string>("screenTip", "The tip shown when pointing at the link.", ValueKinds.Text, static h => h.ScreenTip ?? "", static (h, v) => h.ScreenTip = v));
+        hyperlink.Add(CellsTable.Field<Hyperlink, TargetModeType>("linkType", "What kind of place the address names.", ValueKinds.Enum<TargetModeType>(), static h => h.LinkType));
         table.Place(sheet, hyperlink, CellsTable.ByPlace<Hyperlink>("hyperlink", static w => Enumerable.Range(0, w.Hyperlinks.Count).Select(index => w.Hyperlinks[index]), static h => Area.Parse(h.Area)),
             new Adder<Sheet, Hyperlink>(
                 "hyperlink",
@@ -67,20 +68,20 @@ internal static class SheetObjects
     private static void PlaceValidations(DocumentTable<Workbook> table, ObjectKind<Sheet> sheet)
     {
         ObjectKind<Validation> validation = new("validation", "A data validation: the rule the cells of its areas accept, named by its first area, such as A2:A20; validations never overlap.");
-        validation.Add(Field<Validation, string>("areas", "The areas it covers, separated by spaces, such as A2:A20 C2:C20.", ValueKinds.Text, static v => Areas(v.Areas)));
-        validation.Add(Field<Validation, ValidationType>("type", "What the cells accept; List takes formula1 as the list.", ValueKinds.Enum<ValidationType>(), static v => v.Type, static (v, x) => v.Type = x));
-        validation.Add(Field<Validation, OperatorType>("operator", "How a value compares with formula1 and formula2.", ValueKinds.Enum<OperatorType>(), static v => v.Operator, static (v, x) => v.Operator = x));
-        validation.Add(Field<Validation, string>("formula1", "The first bound, or the list, such as 10, \"East,West\" or $H$1:$H$5.", ValueKinds.Text, static v => v.Formula1 ?? "", static (v, x) => v.Formula1 = x));
-        validation.Add(Field<Validation, string>("formula2", "The second bound, for Between and NotBetween.", ValueKinds.Text, static v => v.Formula2 ?? "", static (v, x) => v.Formula2 = x));
-        validation.Add(Field<Validation, ValidationAlertType>("alertStyle", "How a wrong value is met: Stop refuses it.", ValueKinds.Enum<ValidationAlertType>(), static v => v.AlertStyle, static (v, x) => v.AlertStyle = x));
-        validation.Add(Field<Validation, bool>("ignoreBlank", "Whether an empty cell is accepted.", ValueKinds.Boolean, static v => v.IgnoreBlank, static (v, x) => v.IgnoreBlank = x));
-        validation.Add(Field<Validation, bool>("inCellDropDown", "Whether a List shows its drop-down.", ValueKinds.Boolean, static v => v.InCellDropDown, static (v, x) => v.InCellDropDown = x));
-        validation.Add(Field<Validation, bool>("showInput", "Whether the input message shows when a cell is selected.", ValueKinds.Boolean, static v => v.ShowInput, static (v, x) => v.ShowInput = x));
-        validation.Add(Field<Validation, string>("inputTitle", "The input message's title.", ValueKinds.Text, static v => v.InputTitle ?? "", static (v, x) => v.InputTitle = x));
-        validation.Add(Field<Validation, string>("inputMessage", "The input message.", ValueKinds.Text, static v => v.InputMessage ?? "", static (v, x) => v.InputMessage = x));
-        validation.Add(Field<Validation, bool>("showError", "Whether the error message shows for a wrong value.", ValueKinds.Boolean, static v => v.ShowError, static (v, x) => v.ShowError = x));
-        validation.Add(Field<Validation, string>("errorTitle", "The error message's title.", ValueKinds.Text, static v => v.ErrorTitle ?? "", static (v, x) => v.ErrorTitle = x));
-        validation.Add(Field<Validation, string>("errorMessage", "The error message.", ValueKinds.Text, static v => v.ErrorMessage ?? "", static (v, x) => v.ErrorMessage = x));
+        validation.Add(CellsTable.Field<Validation, string>("areas", "The areas it covers, separated by spaces, such as A2:A20 C2:C20.", ValueKinds.Text, static v => Areas(v.Areas)));
+        validation.Add(CellsTable.Field<Validation, ValidationType>("type", "What the cells accept; List takes formula1 as the list.", ValueKinds.Enum<ValidationType>(), static v => v.Type, static (v, x) => v.Type = x));
+        validation.Add(CellsTable.Field<Validation, OperatorType>("operator", "How a value compares with formula1 and formula2.", ValueKinds.Enum<OperatorType>(), static v => v.Operator, static (v, x) => v.Operator = x));
+        validation.Add(CellsTable.Field<Validation, string>("formula1", "The first bound, or the list, such as 10, \"East,West\" or $H$1:$H$5.", ValueKinds.Text, static v => v.Formula1 ?? "", static (v, x) => v.Formula1 = x));
+        validation.Add(CellsTable.Field<Validation, string>("formula2", "The second bound, for Between and NotBetween.", ValueKinds.Text, static v => v.Formula2 ?? "", static (v, x) => v.Formula2 = x));
+        validation.Add(CellsTable.Field<Validation, ValidationAlertType>("alertStyle", "How a wrong value is met: Stop refuses it.", ValueKinds.Enum<ValidationAlertType>(), static v => v.AlertStyle, static (v, x) => v.AlertStyle = x));
+        validation.Add(CellsTable.Field<Validation, bool>("ignoreBlank", "Whether an empty cell is accepted.", ValueKinds.Boolean, static v => v.IgnoreBlank, static (v, x) => v.IgnoreBlank = x));
+        validation.Add(CellsTable.Field<Validation, bool>("inCellDropDown", "Whether a List shows its drop-down.", ValueKinds.Boolean, static v => v.InCellDropDown, static (v, x) => v.InCellDropDown = x));
+        validation.Add(CellsTable.Field<Validation, bool>("showInput", "Whether the input message shows when a cell is selected.", ValueKinds.Boolean, static v => v.ShowInput, static (v, x) => v.ShowInput = x));
+        validation.Add(CellsTable.Field<Validation, string>("inputTitle", "The input message's title.", ValueKinds.Text, static v => v.InputTitle ?? "", static (v, x) => v.InputTitle = x));
+        validation.Add(CellsTable.Field<Validation, string>("inputMessage", "The input message.", ValueKinds.Text, static v => v.InputMessage ?? "", static (v, x) => v.InputMessage = x));
+        validation.Add(CellsTable.Field<Validation, bool>("showError", "Whether the error message shows for a wrong value.", ValueKinds.Boolean, static v => v.ShowError, static (v, x) => v.ShowError = x));
+        validation.Add(CellsTable.Field<Validation, string>("errorTitle", "The error message's title.", ValueKinds.Text, static v => v.ErrorTitle ?? "", static (v, x) => v.ErrorTitle = x));
+        validation.Add(CellsTable.Field<Validation, string>("errorMessage", "The error message.", ValueKinds.Text, static v => v.ErrorMessage ?? "", static (v, x) => v.ErrorMessage = x));
         table.Place(sheet, validation, CellsTable.ByPlace<Validation>("validation", static w => Enumerable.Range(0, w.Validations.Count).Select(index => w.Validations[index]), static v => CellsTable.FirstOf(v.Areas)),
             new Adder<Sheet, Validation>(
                 "validation",
@@ -97,7 +98,7 @@ internal static class SheetObjects
     private static void PlaceConditionalFormats(DocumentTable<Workbook> table, ObjectKind<Sheet> sheet)
     {
         ObjectKind<FormatConditionCollection> format = new("conditionalFormatting", "A conditional format: the areas it covers and its rules, named by its first area, such as B2:B20. Two formats with the same first area cannot be told apart: give one more rules instead.");
-        format.Add(Field<FormatConditionCollection, string>("areas", "The areas it covers, separated by spaces.", ValueKinds.Text,
+        format.Add(CellsTable.Field<FormatConditionCollection, string>("areas", "The areas it covers, separated by spaces.", ValueKinds.Text,
             static f => Areas(Enumerable.Range(0, f.RangeCount).Select(f.GetCellArea))));
         table.Place(sheet, format, CellsTable.ByPlace<FormatConditionCollection>("conditionalFormatting", static w => Enumerable.Range(0, w.ConditionalFormattings.Count).Select(index => w.ConditionalFormattings[index]), static f => CellsTable.FirstOf(Enumerable.Range(0, f.RangeCount).Select(f.GetCellArea))),
             new Adder<Sheet, FormatConditionCollection>(
@@ -136,7 +137,7 @@ internal static class SheetObjects
                 static (parent, args) =>
                 {
                     int index = AddRule(parent, args, null);
-                    return CellsTable.Appended(parent[index], index);
+                    return new(parent[index], index);
                 }));
     }
 
@@ -166,7 +167,7 @@ internal static class SheetObjects
                     Area area = args.Get<Area>("area");
                     ListObjectCollection lists = parent.Worksheet.ListObjects;
                     int index = lists.Add(area.First.Row, area.First.Column, area.Last.Row, area.Last.Column, args.Get<bool>("hasHeaders"));
-                    return CellsTable.Appended(lists[index], index);
+                    return new(lists[index], index);
                 }));
     }
 
@@ -189,7 +190,7 @@ internal static class SheetObjects
                     Area area = args.Get<Area>("area");
                     PictureCollection pictures = parent.Worksheet.Pictures;
                     int index = pictures.Add(area.First.Row, area.First.Column, area.Last.Row, area.Last.Column, args.Get<byte[]>("image"));
-                    return CellsTable.Appended(pictures[index], index);
+                    return new(pictures[index], index);
                 }));
 
         ObjectKind<Numbered<Shape>> shape = new("shape", "A drawn shape on a sheet. The engine gives shapes no text, fill or line.");
@@ -209,7 +210,7 @@ internal static class SheetObjects
                     Area area = args.Get<Area>("area");
                     ShapeCollection shapes = parent.Worksheet.Shapes;
                     int index = shapes.Add(area.First.Row, area.First.Column, area.Last.Row, area.Last.Column, args.Get<AutoShapeType>("type"));
-                    return CellsTable.Appended(shapes[index], index);
+                    return new(shapes[index], index);
                 }));
 
         ObjectKind<Numbered<Chart>> chart = new("chart", "A chart on a sheet. The engine reads only its name, type and anchor, and cannot change or delete one.");
@@ -230,7 +231,7 @@ internal static class SheetObjects
                     Area area = args.Get<Area>("area");
                     ChartCollection charts = parent.Worksheet.Charts;
                     int index = charts.Add(args.Get<ChartType>("type"), args.Get<string>("data"), area.First.Row, area.First.Column, area.Last.Row, area.Last.Column);
-                    return CellsTable.Appended(charts[index], index);
+                    return new(charts[index], index);
                 }));
     }
 
@@ -254,8 +255,6 @@ internal static class SheetObjects
     }
 
     private static string Areas(IEnumerable<CellArea> areas) => string.Join(' ', areas.Select(static area => CellsTable.AreaOf(area).ToString()));
-
-    private static Row<N, V> Field<N, V>(string name, string help, ValueKind<V> kind, Func<N, V> get, Action<N, V>? set = null) => new(name, help, kind, get) { Set = set };
 
     private static Row<Numbered<T>, V> Read<T, V>(string name, string help, ValueKind<V> kind, Func<T, V> get) => new(name, help, kind, found => get(found.Item));
 

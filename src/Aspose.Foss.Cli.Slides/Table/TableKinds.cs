@@ -98,9 +98,9 @@ internal static class TableKinds
 
     public static Locator<IShape, TableCell> Cells() => new(
         "cell",
-        [SlidesValues.OrdinalNamed("row"), SlidesValues.OrdinalNamed("column")],
-        (shape, cell) => [SlidesValues.Key(Current(cell.Table, cell.Version, RowAxis, cell.Row, "cell")), SlidesValues.Key(Current(cell.Table, cell.Version, ColumnAxis, cell.Column, "cell"))],
-        (shape, key) => CellsOf(shape).Where(cell => cell.Row == SlidesValues.Index(key[0]) && cell.Column == SlidesValues.Index(key[1])))
+        [Locators.OrdinalKey("row"), Locators.OrdinalKey("column")],
+        (shape, cell) => [Locators.Ordinal(Current(cell.Table, cell.Version, RowAxis, cell.Row, "cell")), Locators.Ordinal(Current(cell.Table, cell.Version, ColumnAxis, cell.Column, "cell"))],
+        (shape, key) => CellsOf(shape).Where(cell => cell.Row == Locators.Index(key[0]) && cell.Column == Locators.Index(key[1])))
     {
         List = CellsOf,
     };
@@ -191,7 +191,7 @@ internal static class TableKinds
             : merge.ColSpan > 1 && merge.FirstColumnIndex <= index && index < merge.FirstColumnIndex + merge.ColSpan))
         {
             throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                $"{axis} {SlidesValues.Key(index)} crosses a merged cell, and the engine would delete it without shortening the merge, leaving it past the table's edge");
+                $"{axis} {Locators.Ordinal(index)} crosses a merged cell, and the engine would delete it without shortening the merge, leaving it past the table's edge");
         }
 
         remove();
@@ -223,9 +223,9 @@ internal static class TableKinds
     }
 
     private static string TableAddress(Presentation presentation, ITable table) =>
-        $"slide/{SlidesValues.Key(presentation.Slides.IndexOf((ISlide)table.AsISlideComponent.Slide!))}/shape/{table.UniqueId.ToString(CultureInfo.InvariantCulture)}";
+        $"slide/{Locators.Ordinal(presentation.Slides.IndexOf((ISlide)table.AsISlideComponent.Slide!))}/shape/{table.UniqueId.ToString(CultureInfo.InvariantCulture)}";
 
-    private static string CellAddress(string table, int row, int column) => $"{table}/cell/{SlidesValues.Key(row)}/{SlidesValues.Key(column)}";
+    private static string CellAddress(string table, int row, int column) => $"{table}/cell/{Locators.Ordinal(row)}/{Locators.Ordinal(column)}";
 
     private static List<TableRow> RowsOf(IShape shape) => shape is ITable table
         ? [.. Enumerable.Range(0, table.Rows.Count).Select(index => new TableRow(table, index, Positions.Of(table).Version))]

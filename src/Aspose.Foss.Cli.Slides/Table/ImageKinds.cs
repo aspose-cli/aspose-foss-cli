@@ -44,6 +44,6 @@ internal static class ImageKinds
     {
         // The collection is built on first use, and a frame finds its picture only in a built one.
         List<IPPImage> images = All(frame.AsISlideComponent.Presentation!);
-        return frame.PictureFormat?.Picture.Image is { } image ? SlidesValues.Address("image", images.IndexOf(image)) : null;
+        return frame.PictureFormat?.Picture.Image is { } image && images.IndexOf(image) is int index and >= 0 ? $"image/{Locators.Ordinal(index)}" : null;
     }
 }

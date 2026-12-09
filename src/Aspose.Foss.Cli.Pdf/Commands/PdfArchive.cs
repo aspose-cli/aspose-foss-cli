@@ -5,7 +5,7 @@ namespace Aspose.Foss.Cli.Pdf;
 /// <summary>The PDF/A levels the engine converts to and validates, and the log it writes for either.</summary>
 internal static class PdfArchive
 {
-    /// <summary>Each level passed the engine's own validation after conversion, save and reopen on real documents.</summary>
+    /// <summary>By the id a caller writes, which convert also writes to a .pdf. Each level passed the engine's own validation after conversion, save and reopen on real documents.</summary>
     public static IReadOnlyDictionary<string, PdfFormat> Levels { get; } = new Dictionary<string, PdfFormat>
     {
         ["pdfa-1b"] = PdfFormat.PDF_A_1B,

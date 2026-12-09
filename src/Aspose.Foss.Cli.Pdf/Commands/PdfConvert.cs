@@ -17,9 +17,7 @@ internal static class PdfConvert
         new(PdfFormats.Html, Plain(Html)),
         new(PdfFormats.Txt, Plain(Text)),
         new(PdfFormats.Tiff, Plain(Tiff)),
-        new(PdfFormats.PdfA1b, (document, call) => Archive(document, call, PdfFormats.PdfA1b)),
-        new(PdfFormats.PdfA2b, (document, call) => Archive(document, call, PdfFormats.PdfA2b)),
-        new(PdfFormats.PdfA3b, (document, call) => Archive(document, call, PdfFormats.PdfA3b)),
+        .. PdfArchive.Levels.Keys.Select(static level => new Target(new Format(level, ".pdf"), (document, call) => Archive(document, call, level))),
         new(PdfFormats.Markdown, Plain((document, call) => document.Save(Path.Combine(call.Stage!, "document.md"), new MarkdownSaveOptions()))),
         new(PdfFormats.Svg, Plain((document, call) => document.Save(Path.Combine(call.Stage!, "document.svg"), SaveFormat.Svg))),
     ];
@@ -28,9 +26,9 @@ internal static class PdfConvert
         "convert",
         "Open a document and save it in another format with the engine. Only --to pdf keeps the input's password; every other output is not encrypted.",
         [
-            new("file", "The document, or a text file to lay out as one.", ParameterKind.InputFile) { Positional = true, Required = true, Formats = [PdfFormats.Pdf, PdfFormats.Txt] },
+            InputDocument.File with { Help = "The document, or a text file to lay out as one.", Formats = [PdfFormats.Pdf, PdfFormats.Txt] },
             new("to", "The format to write; md and svg write a directory.", ParameterKind.Format) { Required = true, Formats = [.. Targets.Select(static target => target.Format)] },
-            new("password", "The password that opens the file.", ParameterKind.Secret),
+            InputDocument.Password,
         ],
         OutputKind.File,
         Convert);
@@ -79,21 +77,21 @@ internal static class PdfConvert
     }
 
     // A file named for a PDF/A level has to be one: the saved file is reopened and must pass the engine's own check.
-    private static string? Archive(Document document, Call call, Format format)
+    private static string? Archive(Document document, Call call, string level)
     {
-        PdfFormat level = PdfArchive.Levels[format.Id];
-        (bool converted, string log) = PdfArchive.Logged(stream => document.Convert(stream, level, ConvertErrorAction.Delete));
+        PdfFormat format = PdfArchive.Levels[level];
+        (bool converted, string log) = PdfArchive.Logged(stream => document.Convert(stream, format, ConvertErrorAction.Delete));
         if (!converted)
         {
-            throw Failed($"The engine could not convert the document to {format.Id}.", log);
+            throw Failed($"The engine could not convert the document to {level}.", log);
         }
 
         document.Save(call.OutputFile, SaveFormat.Pdf);
         using var saved = new Document(call.OutputFile);
-        (bool valid, string check) = PdfArchive.Logged(stream => saved.Validate(stream, level));
+        (bool valid, string check) = PdfArchive.Logged(stream => saved.Validate(stream, format));
         if (!valid)
         {
-            throw Failed($"The converted document does not pass the engine's {format.Id} validation.", check);
+            throw Failed($"The converted document does not pass the engine's {level} validation.", check);
         }
 
         return log.Length == 0 ? null : log;
