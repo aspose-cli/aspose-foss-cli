@@ -27,7 +27,7 @@ internal static class Wire
     public static int Fail(CliError failure, TextWriter error)
     {
         var body = new JsonObject { ["code"] = failure.Code.ToString(), ["message"] = failure.Message };
-        if (failure.Details is not null)
+        if (failure.Details is { Count: > 0 })
         {
             body["details"] = failure.Details.DeepClone();
         }
