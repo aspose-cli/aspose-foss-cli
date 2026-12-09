@@ -11,7 +11,7 @@ public class RedactTests
 {
     [Fact]
     [Covers("do redact_area")]
-    public void Redact_area_removes_the_text_under_it_from_the_file_and_keeps_the_text_beside_it()
+    public void Redact_area_removes_the_text_under_it_from_the_page_and_a_simple_file_and_keeps_the_text_beside_it()
     {
         using var workspace = new Workspace();
         string input = Samples.Secret(workspace.PathOf("in.pdf"));
@@ -105,7 +105,7 @@ public class RedactTests
     }
 
     [Fact]
-    public void Flattening_then_redacting_in_one_batch_removes_a_filled_value_from_the_file()
+    public void Flattening_then_redacting_in_one_batch_removes_a_filled_value_from_the_page_and_a_simple_file()
     {
         using var workspace = new Workspace();
         string input = Engine.Rich(workspace.PathOf("in.pdf"));
@@ -141,7 +141,7 @@ public class RedactTests
     }
 
     [Fact]
-    public void A_redaction_over_part_of_an_image_removes_the_pixels_there_from_the_file_and_keeps_the_others()
+    public void A_redaction_over_part_of_an_image_removes_the_pixels_there_from_the_page_and_a_simple_file_and_keeps_the_others()
     {
         using var workspace = new Workspace();
         string input = Samples.Noise(workspace.PathOf("in.pdf"));
