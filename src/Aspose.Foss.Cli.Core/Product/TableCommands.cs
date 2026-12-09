@@ -127,7 +127,7 @@ public static class TableCommands
             default:
                 Secret? password = reference.PasswordVariable is { } variable ? call.Inputs.ReadSecret(variable) : null;
                 Lease<T> lease = Open(access, call, call.Inputs.Admit(reference.Name, access.Formats), password);
-                return (lease.Document!, lease);
+                return (lease.Document, lease);
         }
     }
 

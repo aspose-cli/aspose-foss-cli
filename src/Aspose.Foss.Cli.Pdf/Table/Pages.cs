@@ -53,6 +53,8 @@ internal static class Pages
 
     private static Locator<Document, Page> Locator() => Locators.ByPosition<Document, Page>("page", d => d.Pages, (d, p) => d.Pages.IndexOf(p) - 1) with
     {
+        // The engine's own index takes a page at once, where a walk of a long document would read every page before it.
+        Find = (d, key) => Locators.Index(key[0]) is int index && index < d.Pages.Count ? [d.Pages[index + 1]] : [],
         Delete = (d, p) => d.Pages.Delete(d.Pages.IndexOf(p)),
     };
 
