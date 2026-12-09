@@ -18,7 +18,7 @@ public static class Table
         {
             foreach (ResourceRef reference in plan.References)
             {
-                batch.Hold(reference, Fetch(reference, resolve));
+                batch.Hold(reference, Refusals.InOperation(reference.Index, () => resolve(reference)));
             }
 
             return batch;
@@ -27,23 +27,6 @@ public static class Table
         {
             batch.Dispose();
             throw;
-        }
-    }
-
-    // Whoever fetches a file or a password refuses it without knowing which operation named it.
-    private static (object Value, IDisposable? Owner) Fetch(ResourceRef reference, Func<ResourceRef, (object Value, IDisposable? Owner)> resolve)
-    {
-        try
-        {
-            return resolve(reference);
-        }
-        catch (CliError refused) when (refused.Details?["index"] is null)
-        {
-            throw OperationFailure.Name(refused, reference.Index);
-        }
-        catch (Exception thrown) when (thrown is not (CliError or OperationFailure))
-        {
-            throw new OperationFailure(reference.Index, thrown);
         }
     }
 

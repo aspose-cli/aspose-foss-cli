@@ -18,50 +18,34 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
     public static Applied Apply(TableModel model, object document, BoundBatch batch)
     {
         var applier = new Applier(model, document, batch);
-        foreach (Op op in batch.Plan.Ops)
+        foreach ((int index, Op op) in batch.Plan.Ops.Index())
         {
-            applier.touched.Add(Named(op.Index, () => applier.Run(op)));
+            applier.touched.Add(Refusals.InOperation(index, () => applier.Run(op)));
         }
 
-        Outcome[] outcomes = [.. applier.touched.Select((op, index) => Named(index, () => applier.Settle(op)))];
+        Outcome[] outcomes = [.. applier.touched.Select((op, index) => Refusals.InOperation(index, () => applier.Settle(op)))];
         return new Applied(outcomes, applier.passwordChanged, applier.password);
     }
 
     public static IReadOnlyList<OpReport> ReadBack(TableModel model, object reopened, Applied applied) =>
         [.. applied.Outcomes.Select((outcome, index) => outcome.Deleted || outcome.At is null
             ? new OpReport(outcome.At, null, outcome.Returned)
-            : new OpReport(outcome.At, Now(model, reopened, outcome.At, index), outcome.Returned))];
+            : new OpReport(outcome.At, Refusals.InOperation(index, () => Now(model, reopened, outcome.At)), outcome.Returned))];
 
-    private static JsonObject Now(TableModel model, object reopened, string at, int index)
+    private static JsonObject Now(TableModel model, object reopened, string at)
     {
         Trail trail;
         try
         {
-            trail = Addresses.Resolve(model, reopened, Addresses.Parse(model, at, ErrorCode.OPS_INVALID, index), index);
+            trail = Addresses.Resolve(model, reopened, Addresses.Parse(model, at, ErrorCode.OPS_INVALID));
         }
         catch (CliError missing) when (missing.Code == ErrorCode.ADDRESS_NOT_FOUND)
         {
             // The caller's address was right when the operation ran; the engine did not keep the change.
-            throw Refusals.Error(ErrorCode.ENGINE_ERROR, $"the saved file does not hold the object at {at}: the engine did not keep what this operation did", index, at);
+            throw Refusals.Error(ErrorCode.ENGINE_ERROR, $"the saved file does not hold the object at {at}: the engine did not keep what this operation did", at);
         }
 
         return TableModel.ReadRows(trail.Kind, trail.Item);
-    }
-
-    private static R Named<R>(int index, Func<R> step)
-    {
-        try
-        {
-            return step();
-        }
-        catch (CliError raised) when (raised.Details?["index"] is null)
-        {
-            throw OperationFailure.Name(raised, index);
-        }
-        catch (Exception thrown) when (thrown is not (CliError or OperationFailure))
-        {
-            throw new OperationFailure(index, thrown);
-        }
     }
 
     private Touched Run(Op op) => op switch
@@ -76,31 +60,31 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
 
     private Touched Set(SetOp op)
     {
-        Trail trail = Resolve(op.At, op.Index);
-        Write(trail, op.Props, op.Index);
+        Trail trail = Resolve(op.At);
+        Write(trail, op.Props);
         return new Touched(trail, null);
     }
 
     private Touched Add(AddOp op)
     {
-        Trail parent = Resolve(op.In, op.Index);
+        Trail parent = Resolve(op.In);
         if (!op.Entry.AppliesTo(parent.Item))
         {
             // Like a row of a subtype, an add may fit only some objects of the kind, known once the parent is found.
             throw Refusals.Error(ErrorCode.OPS_INVALID, $"this {parent.Kind.Name} takes no add '{op.Entry.Name}'",
-                op.Index, parent.Address(model.Root), op.Entry.Name,
+                parent.Address(model.Root), op.Entry.Name,
                 model.Adds.Where(add => add.Placement.Parent == parent.Kind && add.AppliesTo(parent.Item)).Select(static add => add.Name));
         }
 
-        object child = op.Entry.Add(parent.Item, Bind(op.Args, op.Index));
+        object child = op.Entry.Add(parent.Item, Bind(op.Args));
         Trail trail = parent.Then(new Link(op.Entry.Placement, parent.Item, child));
-        Write(trail, op.Props, op.Index);
+        Write(trail, op.Props);
         return new Touched(trail, null);
     }
 
     private Touched Delete(DeleteOp op)
     {
-        Trail trail = Resolve(op.At, op.Index);
+        Trail trail = Resolve(op.At);
         for (int earlier = 0; earlier < touched.Count; earlier++)
         {
             if (touched[earlier].Trail?.Passes(trail.Item) == true)
@@ -118,7 +102,7 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
 
     private Touched Move(MoveOp op)
     {
-        Trail trail = Resolve(op.At, op.Index);
+        Trail trail = Resolve(op.At);
         Link link = trail.Links[^1];
         link.Placement.Move!(link.Parent, link.Item, op.To);
         return new Touched(trail, null);
@@ -128,14 +112,14 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
     {
         // An action may remove objects: where each earlier one is has to be taken while it is still there.
         string?[] before = [.. touched.Select((earlier, index) => earlier.Trail is null ? null : AddressOf(index))];
-        Effect effect = op.Entry.Run(document, Bind(op.Args, op.Index));
+        Effect effect = op.Entry.Run(document, Bind(op.Args));
         if (effect.PasswordChanged)
         {
             passwordChanged = true;
             password = effect.Password;
         }
 
-        string[] deleted = [.. effect.Deleted.Select(at => Addresses.Canonical(Addresses.Parse(model, at, ErrorCode.OPS_INVALID, op.Index), model.Root))];
+        string[] deleted = [.. effect.Deleted.Select(at => Addresses.Canonical(Addresses.Parse(model, at, ErrorCode.OPS_INVALID), model.Root))];
         foreach ((Touched earlier, string? at) in touched.Zip(before))
         {
             if (at is not null && deleted.Any(gone => at == gone || at.StartsWith(gone + "/", StringComparison.Ordinal)))
@@ -144,25 +128,25 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
             }
         }
 
-        Trail? trail = effect.At is null ? null : Resolve(Addresses.Parse(model, effect.At, ErrorCode.OPS_INVALID, op.Index), op.Index);
+        Trail? trail = effect.At is null ? null : Resolve(Addresses.Parse(model, effect.At, ErrorCode.OPS_INVALID));
         return new Touched(trail, effect.Returned);
     }
 
-    private Trail Resolve(TableAddress address, int index) => Addresses.Resolve(model, document, address, index);
+    private Trail Resolve(TableAddress address) => Addresses.Resolve(model, document, address);
 
     /// <summary>Where an earlier operation's object is now. A product that can no longer say is refusing that operation, not the one running.</summary>
-    private string AddressOf(int index) => Named(index, () => touched[index].Trail!.Address(model.Root));
+    private string AddressOf(int index) => Refusals.InOperation(index, () => touched[index].Trail!.Address(model.Root));
 
-    private Args Bind(IReadOnlyList<ArgValue> args, int index) => new(args.ToDictionary(
+    private Args Bind(IReadOnlyList<ArgValue> args) => new(args.ToDictionary(
         static arg => arg.Name,
         arg => arg.Value switch
         {
-            TableAddress address => Resolve(address, index).Item,
+            TableAddress address => Resolve(address).Item,
             ResourceRef reference => batch.Value(reference),
             var value => value,
         }));
 
-    private void Write(Trail trail, IReadOnlyList<Prop> props, int index)
+    private void Write(Trail trail, IReadOnlyList<Prop> props)
     {
         foreach (Prop prop in props)
         {
@@ -170,8 +154,8 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
             RowEntry[] has = [.. trail.Kind.Rows.Where(row => row.AppliesTo(trail.Item))];
             RowEntry row = has.FirstOrDefault(row => row.Name == prop.Name && row.Write is not null)
                 ?? throw Refusals.Error(ErrorCode.OPS_INVALID, $"this {trail.Kind.Name} has no settable row '{prop.Name}'",
-                    index, trail.Address(model.Root), prop.Name, has.Select(static row => row.Name));
-            Set(trail, row, prop.Value, index);
+                    trail.Address(model.Root), prop.Name, has.Select(static row => row.Name));
+            Set(trail, row, prop.Value);
         }
     }
 
@@ -179,7 +163,7 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
     /// Sets one row and refuses a value the engine ignored: the row still reads as before and not as given.
     /// A value the engine changed into another one is the read-back's to show.
     /// </summary>
-    private void Set(Trail trail, RowEntry row, object? value, int index)
+    private void Set(Trail trail, RowEntry row, object? value)
     {
         JsonNode? before = row.Read(trail.Item);
         row.Write!(trail.Item, value);
@@ -189,7 +173,7 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
         {
             throw Refusals.Error(ErrorCode.ENGINE_ERROR,
                 $"the engine did not take {row.Name} = {given?.ToJsonString() ?? "null"}; it still reads {after?.ToJsonString() ?? "null"}",
-                index, trail.Address(model.Root), row.Name);
+                trail.Address(model.Root), row.Name);
         }
     }
 

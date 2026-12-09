@@ -2,17 +2,17 @@ using System.Text.Json;
 
 namespace Aspose.Foss.Cli.Core;
 
-internal abstract record Op(int Index);
+internal abstract record Op;
 
-internal sealed record SetOp(int Index, TableAddress At, IReadOnlyList<Prop> Props) : Op(Index);
+internal sealed record SetOp(TableAddress At, IReadOnlyList<Prop> Props) : Op;
 
-internal sealed record AddOp(int Index, AddEntry Entry, TableAddress In, IReadOnlyList<ArgValue> Args, IReadOnlyList<Prop> Props) : Op(Index);
+internal sealed record AddOp(AddEntry Entry, TableAddress In, IReadOnlyList<ArgValue> Args, IReadOnlyList<Prop> Props) : Op;
 
-internal sealed record DeleteOp(int Index, TableAddress At) : Op(Index);
+internal sealed record DeleteOp(TableAddress At) : Op;
 
-internal sealed record MoveOp(int Index, TableAddress At, int To) : Op(Index);
+internal sealed record MoveOp(TableAddress At, int To) : Op;
 
-internal sealed record DoOp(int Index, ActionEntry Entry, IReadOnlyList<ArgValue> Args) : Op(Index);
+internal sealed record DoOp(ActionEntry Entry, IReadOnlyList<ArgValue> Args) : Op;
 
 internal sealed record Prop(string Name, object? Value);
 
@@ -33,17 +33,17 @@ internal sealed class OpsParser(TableModel model)
     {
         if (document.ValueKind != JsonValueKind.Object)
         {
-            throw Invalid(null, "the ops document is an object {\"ops\": [...]}");
+            throw Invalid("the ops document is an object {\"ops\": [...]}");
         }
 
-        CheckMembers(null, document, ["ops"]);
+        CheckMembers(document, ["ops"]);
         if (!document.TryGetProperty("ops", out JsonElement ops) || ops.ValueKind != JsonValueKind.Array || ops.GetArrayLength() == 0)
         {
-            throw Invalid(null, "\"ops\" is an array of at least one operation");
+            throw Invalid("\"ops\" is an array of at least one operation");
         }
 
         var parser = new OpsParser(model);
-        Op[] parsed = [.. ops.EnumerateArray().Select((op, index) => parser.Operation(index, op))];
+        Op[] parsed = [.. ops.EnumerateArray().Select((op, index) => Refusals.InOperation(index, () => parser.Operation(index, op)))];
         return new Plan(parsed, parser.references);
     }
 
@@ -55,92 +55,92 @@ internal sealed class OpsParser(TableModel model)
             string? unknown = op.ValueKind == JsonValueKind.Object
                 ? op.EnumerateObject().Select(static member => member.Name).FirstOrDefault(name => !Shapes.Contains(name) && !Members.Contains(name))
                 : null;
-            throw Invalid(index, $"an operation is an object with exactly one of {string.Join(", ", Shapes)}", requested: unknown, available: Shapes);
+            throw Invalid($"an operation is an object with exactly one of {string.Join(", ", Shapes)}", requested: unknown, available: Shapes);
         }
 
         return shapes[0] switch
         {
-            "set" => Set(index, op),
+            "set" => Set(op),
             "add" => Add(index, op),
-            "delete" => Delete(index, op),
-            "move" => Move(index, op),
+            "delete" => Delete(op),
+            "move" => Move(op),
             _ => Do(index, op),
         };
     }
 
-    private SetOp Set(int index, JsonElement op)
+    private SetOp Set(JsonElement op)
     {
-        CheckMembers(index, op, ["set", "props"]);
-        TableAddress at = Address(index, op.GetProperty("set"), "set");
+        CheckMembers(op, ["set", "props"]);
+        TableAddress at = Address(op.GetProperty("set"), "set");
         if (!op.TryGetProperty("props", out JsonElement props))
         {
-            throw Invalid(index, "a set has no props", at.Text);
+            throw Invalid("a set has no props", at.Text);
         }
 
-        IReadOnlyList<Prop> values = Props(index, props, at.Kind, at.Text);
-        return values.Count == 0 ? throw Invalid(index, "props names no row", at.Text) : new SetOp(index, at, values);
+        IReadOnlyList<Prop> values = Props(props, at.Kind, at.Text);
+        return values.Count == 0 ? throw Invalid("props names no row", at.Text) : new SetOp(at, values);
     }
 
     private AddOp Add(int index, JsonElement op)
     {
-        CheckMembers(index, op, ["add", "in", "args", "props"]);
-        string name = Text(index, op.GetProperty("add"), "add");
+        CheckMembers(op, ["add", "in", "args", "props"]);
+        string name = Text(op.GetProperty("add"), "add");
         if (!model.Adds.Any(add => add.Name == name))
         {
-            throw Invalid(index, $"there is no add '{name}'", requested: name, available: model.Adds.Select(static add => add.Name).Distinct());
+            throw Invalid($"there is no add '{name}'", requested: name, available: model.Adds.Select(static add => add.Name).Distinct());
         }
 
         if (!op.TryGetProperty("in", out JsonElement written))
         {
-            throw Invalid(index, "an add has no in, the address of the object to add to");
+            throw Invalid("an add has no in, the address of the object to add to");
         }
 
-        TableAddress parent = Address(index, written, "in");
+        TableAddress parent = Address(written, "in");
         AddEntry entry = model.Adds.FirstOrDefault(add => add.Name == name && add.Placement.Parent == parent.Kind)
-            ?? throw Invalid(index, $"a {parent.Kind.Name} takes no add '{name}'", parent.Text, name,
+            ?? throw Invalid($"a {parent.Kind.Name} takes no add '{name}'", parent.Text, name,
                 model.Adds.Where(add => add.Placement.Parent == parent.Kind).Select(static add => add.Name));
         IReadOnlyList<ArgValue> args = Arguments(index, op, entry.Arguments);
-        IReadOnlyList<Prop> props = op.TryGetProperty("props", out JsonElement values) ? Props(index, values, entry.Placement.Child, parent.Text) : [];
-        return new AddOp(index, entry, parent, args, props);
+        IReadOnlyList<Prop> props = op.TryGetProperty("props", out JsonElement values) ? Props(values, entry.Placement.Child, parent.Text) : [];
+        return new AddOp(entry, parent, args, props);
     }
 
-    private DeleteOp Delete(int index, JsonElement op)
+    private DeleteOp Delete(JsonElement op)
     {
-        CheckMembers(index, op, ["delete"]);
-        TableAddress at = Address(index, op.GetProperty("delete"), "delete");
+        CheckMembers(op, ["delete"]);
+        TableAddress at = Address(op.GetProperty("delete"), "delete");
         return at.Steps.Count > 0 && at.Steps[^1].Placement.Delete is not null
-            ? new DeleteOp(index, at)
-            : throw Invalid(index, $"a {at.Kind.Name} cannot be deleted", at.Text, at.Kind.Name, Kinds(placement => placement.Delete is not null));
+            ? new DeleteOp(at)
+            : throw Invalid($"a {at.Kind.Name} cannot be deleted", at.Text, at.Kind.Name, Kinds(placement => placement.Delete is not null));
     }
 
-    private MoveOp Move(int index, JsonElement op)
+    private MoveOp Move(JsonElement op)
     {
-        CheckMembers(index, op, ["move", "to"]);
-        TableAddress at = Address(index, op.GetProperty("move"), "move");
+        CheckMembers(op, ["move", "to"]);
+        TableAddress at = Address(op.GetProperty("move"), "move");
         if (at.Steps.Count == 0 || at.Steps[^1].Placement.Move is null)
         {
-            throw Invalid(index, $"a {at.Kind.Name} cannot be moved", at.Text, at.Kind.Name, Kinds(placement => placement.Move is not null));
+            throw Invalid($"a {at.Kind.Name} cannot be moved", at.Text, at.Kind.Name, Kinds(placement => placement.Move is not null));
         }
 
         return op.TryGetProperty("to", out JsonElement to) && to.ValueKind == JsonValueKind.Number && to.TryGetInt32(out int position) && position >= 0
-            ? new MoveOp(index, at, position)
-            : throw Invalid(index, "a move has a to, a position from 0", at.Text);
+            ? new MoveOp(at, position)
+            : throw Invalid("a move has a to, a position from 0", at.Text);
     }
 
     private DoOp Do(int index, JsonElement op)
     {
-        CheckMembers(index, op, ["do", "args"]);
-        string name = Text(index, op.GetProperty("do"), "do");
+        CheckMembers(op, ["do", "args"]);
+        string name = Text(op.GetProperty("do"), "do");
         ActionEntry entry = model.Actions.FirstOrDefault(action => action.Name == name)
-            ?? throw Invalid(index, $"there is no action '{name}'", requested: name, available: model.Actions.Select(static action => action.Name));
-        return new DoOp(index, entry, Arguments(index, op, entry.Arguments));
+            ?? throw Invalid($"there is no action '{name}'", requested: name, available: model.Actions.Select(static action => action.Name));
+        return new DoOp(entry, Arguments(index, op, entry.Arguments));
     }
 
-    private List<Prop> Props(int index, JsonElement props, IKind kind, string at)
+    private List<Prop> Props(JsonElement props, IKind kind, string at)
     {
         if (props.ValueKind != JsonValueKind.Object)
         {
-            throw Invalid(index, "props is an object of rows", at);
+            throw Invalid("props is an object of rows", at);
         }
 
         string[] settable = [.. kind.Rows.Where(static row => row.Write is not null).Select(static row => row.Name).Distinct()];
@@ -149,14 +149,14 @@ internal sealed class OpsParser(TableModel model)
         {
             if (values.Any(value => value.Name == member.Name))
             {
-                throw Invalid(index, $"props.{member.Name} is written twice", at);
+                throw Invalid($"props.{member.Name} is written twice", at);
             }
 
             RowEntry row = kind.Rows.FirstOrDefault(row => row.Name == member.Name && row.Write is not null)
-                ?? throw Invalid(index, kind.Rows.Any(row => row.Name == member.Name)
+                ?? throw Invalid(kind.Rows.Any(row => row.Name == member.Name)
                     ? $"row '{member.Name}' of a {kind.Name} is only read"
                     : $"a {kind.Name} has no row '{member.Name}'", at, member.Name, settable);
-            values.Add(new Prop(member.Name, Decode(index, row.Kind, member.Value, $"props.{member.Name}", at)));
+            values.Add(new Prop(member.Name, Decode(row.Kind, member.Value, $"props.{member.Name}", at)));
         }
 
         return values;
@@ -168,13 +168,13 @@ internal sealed class OpsParser(TableModel model)
         JsonElement args = op.TryGetProperty("args", out JsonElement written) ? written : default;
         if (args.ValueKind is not (JsonValueKind.Object or JsonValueKind.Undefined))
         {
-            throw Invalid(index, "args is an object");
+            throw Invalid("args is an object");
         }
 
         string[] names = [.. declared.SelectMany(static argument => argument is DocumentArgument { PasswordName: { } password } ? [argument.Name, password] : new[] { argument.Name })];
         if (args.ValueKind == JsonValueKind.Object)
         {
-            CheckMembers(index, args, names);
+            CheckMembers(args, names);
         }
 
         var values = new List<ArgValue>();
@@ -186,7 +186,7 @@ internal sealed class OpsParser(TableModel model)
             }
             else if (argument.Required)
             {
-                throw Invalid(index, $"args.{argument.Name} is required: {argument.Help}", requested: argument.Name);
+                throw Invalid($"args.{argument.Name} is required: {argument.Help}", requested: argument.Name);
             }
         }
 
@@ -198,20 +198,20 @@ internal sealed class OpsParser(TableModel model)
         string field = $"args.{argument.Name}";
         return argument switch
         {
-            ValueArgument declared => Decode(index, declared.Kind, value, field, null),
-            AddressArgument declared => AddressArgument(index, declared, Text(index, value, field)),
+            ValueArgument declared => Decode(declared.Kind, value, field, null),
+            AddressArgument declared => AddressArgument(declared, Text(value, field)),
             DocumentArgument { PasswordName: { } password } when args.TryGetProperty(password, out JsonElement variable) =>
-                Reference(index, argument, Text(index, value, field), Text(index, variable, $"args.{password}")),
-            _ => Reference(index, argument, Text(index, value, field), null),
+                Reference(index, argument, Text(value, field), Text(variable, $"args.{password}")),
+            _ => Reference(index, argument, Text(value, field), null),
         };
     }
 
-    private TableAddress AddressArgument(int index, AddressArgument argument, string text)
+    private TableAddress AddressArgument(AddressArgument argument, string text)
     {
-        TableAddress address = Addresses.Parse(model, text, ErrorCode.OPS_INVALID, index);
+        TableAddress address = Addresses.Parse(model, text, ErrorCode.OPS_INVALID);
         return argument.Kinds.Contains(address.Kind.Name)
             ? address
-            : throw Invalid(index, $"args.{argument.Name} names a {address.Kind.Name}", text, address.Kind.Name, argument.Kinds);
+            : throw Invalid($"args.{argument.Name} names a {address.Kind.Name}", text, address.Kind.Name, argument.Kinds);
     }
 
     private ResourceRef Reference(int index, Argument argument, string name, string? passwordVariable)
@@ -221,13 +221,13 @@ internal sealed class OpsParser(TableModel model)
         return reference;
     }
 
-    private TableAddress Address(int index, JsonElement value, string field) =>
-        Addresses.Parse(model, Text(index, value, field), ErrorCode.OPS_INVALID, index);
+    private TableAddress Address(JsonElement value, string field) =>
+        Addresses.Parse(model, Text(value, field), ErrorCode.OPS_INVALID);
 
-    private static string Text(int index, JsonElement value, string field) =>
-        value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text ? text : throw Invalid(index, $"{field} is a non-empty string");
+    private static string Text(JsonElement value, string field) =>
+        value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text ? text : throw Invalid($"{field} is a non-empty string");
 
-    private static object? Decode(int index, ValueKind kind, JsonElement value, string field, string? at)
+    private static object? Decode(ValueKind kind, JsonElement value, string field, string? at)
     {
         try
         {
@@ -235,7 +235,7 @@ internal sealed class OpsParser(TableModel model)
         }
         catch (FormatException invalid)
         {
-            throw Invalid(index, $"{field}: {invalid.Message}", at);
+            throw Invalid($"{field}: {invalid.Message}", at);
         }
     }
 
@@ -243,23 +243,23 @@ internal sealed class OpsParser(TableModel model)
         model.Placements.Where(can).Select(static placement => placement.Child.Name).Distinct();
 
     /// <summary>Refuses a member written twice, or one the object does not take.</summary>
-    private static void CheckMembers(int? index, JsonElement value, IReadOnlyList<string> allowed)
+    private static void CheckMembers(JsonElement value, IReadOnlyList<string> allowed)
     {
         var seen = new HashSet<string>();
         foreach (JsonProperty member in value.EnumerateObject())
         {
             if (!seen.Add(member.Name))
             {
-                throw Invalid(index, $"'{member.Name}' is written twice");
+                throw Invalid($"'{member.Name}' is written twice");
             }
 
             if (!allowed.Contains(member.Name))
             {
-                throw Invalid(index, $"'{member.Name}' is not known here", requested: member.Name, available: allowed);
+                throw Invalid($"'{member.Name}' is not known here", requested: member.Name, available: allowed);
             }
         }
     }
 
-    private static CliError Invalid(int? index, string message, string? at = null, string? requested = null, IEnumerable<string>? available = null) =>
-        Refusals.Error(ErrorCode.OPS_INVALID, message, index, at, requested, available);
+    private static CliError Invalid(string message, string? at = null, string? requested = null, IEnumerable<string>? available = null) =>
+        Refusals.Error(ErrorCode.OPS_INVALID, message, at, requested, available);
 }

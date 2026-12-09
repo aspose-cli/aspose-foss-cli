@@ -28,7 +28,7 @@ internal sealed record Trail(IKind Kind, object Item, IReadOnlyList<Link> Links)
 internal static class Addresses
 {
     /// <param name="code">What a malformed address is where it was written: in ops or in an option.</param>
-    public static TableAddress Parse(TableModel model, string text, ErrorCode code, int? index = null)
+    public static TableAddress Parse(TableModel model, string text, ErrorCode code)
     {
         if (text == model.Root.Name)
         {
@@ -43,15 +43,15 @@ internal static class Addresses
         {
             string segment = tokens[position++];
             Placement placement = model.Below(kind).FirstOrDefault(candidate => candidate.Segment == segment)
-                ?? throw UnknownSegment(model, kind, steps.Count == 0, segment, text, code, index);
+                ?? throw UnknownSegment(model, kind, steps.Count == 0, segment, text, code);
             if (position + placement.Key.Count > tokens.Count)
             {
-                throw Refusals.Error(code, $"'{text}' is not an address: '{segment}' is followed by a key of {placement.Key.Count} part(s)", index, text);
+                throw Refusals.Error(code, $"'{text}' is not an address: '{segment}' is followed by a key of {placement.Key.Count} part(s)", text);
             }
 
             string[] key = [.. tokens.GetRange(position, placement.Key.Count)];
             position += key.Length;
-            CheckKey(placement, key, text, code, index);
+            CheckKey(placement, key, text, code);
             steps.Add(new Step(placement, key));
             kind = placement.Child;
         }
@@ -60,7 +60,7 @@ internal static class Addresses
     }
 
     /// <summary>Finds the one object an address names, looking each step up as the document stands now.</summary>
-    public static Trail Resolve(TableModel model, object document, TableAddress address, int? index = null)
+    public static Trail Resolve(TableModel model, object document, TableAddress address)
     {
         var trail = new Trail(model.Root, document, []);
         foreach (Step step in address.Steps)
@@ -68,7 +68,7 @@ internal static class Addresses
             object[] found = [.. step.Placement.Find(trail.Item, step.Key)];
             if (found.Length != 1)
             {
-                throw NotOne(model, trail, step, found, address.Text, index);
+                throw NotOne(model, trail, step, found, address.Text);
             }
 
             trail = trail.Then(new Link(step.Placement, trail.Item, found[0]));
@@ -122,7 +122,7 @@ internal static class Addresses
         return tokens;
     }
 
-    private static void CheckKey(Placement placement, string[] key, string text, ErrorCode code, int? index)
+    private static void CheckKey(Placement placement, string[] key, string text, ErrorCode code)
     {
         for (int part = 0; part < key.Length; part++)
         {
@@ -132,31 +132,31 @@ internal static class Addresses
             }
             catch (FormatException invalid)
             {
-                throw Refusals.Error(code, $"'{text}' is not an address: the key of '{placement.Segment}': {invalid.Message}", index, text, key[part]);
+                throw Refusals.Error(code, $"'{text}' is not an address: the key of '{placement.Segment}': {invalid.Message}", text, key[part]);
             }
         }
     }
 
-    private static CliError UnknownSegment(TableModel model, IKind kind, bool atStart, string segment, string text, ErrorCode code, int? index)
+    private static CliError UnknownSegment(TableModel model, IKind kind, bool atStart, string segment, string text, ErrorCode code)
     {
         IEnumerable<string> segments = model.Below(kind).Select(static placement => placement.Segment);
         string where = atStart ? "at the start of an address" : $"below a {kind.Name}";
-        return Refusals.Error(code, $"'{text}' is not an address: there is no segment '{segment}' {where}", index, text, segment,
+        return Refusals.Error(code, $"'{text}' is not an address: there is no segment '{segment}' {where}", text, segment,
             atStart ? [model.Root.Name, .. segments] : segments);
     }
 
-    private static CliError NotOne(TableModel model, Trail parent, Step step, object[] found, string at, int? index)
+    private static CliError NotOne(TableModel model, Trail parent, Step step, object[] found, string at)
     {
         string where = parent.Address(model.Root);
         string requested = step.Key.Length == 0 ? step.Placement.Segment : KeyText(step.Key);
         if (found.Length > 1)
         {
-            return Refusals.Error(ErrorCode.ADDRESS_AMBIGUOUS, $"{step.Placement.Segment} '{requested}' in {where} names {found.Length} objects", index, at, requested,
+            return Refusals.Error(ErrorCode.ADDRESS_AMBIGUOUS, $"{step.Placement.Segment} '{requested}' in {where} names {found.Length} objects", at, requested,
                 Keys(step.Placement, parent.Item, found));
         }
 
         IEnumerable<string>? available = step.Placement.List is { } list ? Keys(step.Placement, parent.Item, list(parent.Item)) : null;
-        return Refusals.Error(ErrorCode.ADDRESS_NOT_FOUND, $"no {step.Placement.Segment} '{requested}' in {where}", index, at, requested, available);
+        return Refusals.Error(ErrorCode.ADDRESS_NOT_FOUND, $"no {step.Placement.Segment} '{requested}' in {where}", at, requested, available);
     }
 
     /// <summary>The keys of children, taken only for those a refusal lists: the others are only counted.</summary>
