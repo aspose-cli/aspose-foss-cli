@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
+using Aspose.Pdf.Forms;
 using Aspose.Pdf.Text;
 
 namespace Aspose.Foss.Cli.Pdf;
@@ -13,9 +14,9 @@ internal static class PdfExtract
         {
             ["images"] = Images,
             ["attachments"] = Attachments,
-            ["form-json"] = (document, directory) => FormData(document, directory, "form.json", static (form, stream) => form.ExportJson(stream)),
-            ["form-fdf"] = (document, directory) => FormData(document, directory, "form.fdf", Fdf),
-            ["form-xfdf"] = (document, directory) => FormData(document, directory, "form.xfdf", static (form, stream) => form.ExportXfdf(stream)),
+            ["form-json"] = (document, directory) => FormData(document, directory, "form-json", "form.json", static (form, stream) => form.ExportJson(stream)),
+            ["form-fdf"] = (document, directory) => FormData(document, directory, "form-fdf", "form.fdf", Fdf),
+            ["form-xfdf"] = (document, directory) => FormData(document, directory, "form-xfdf", "form.xfdf", static (form, stream) => form.ExportXfdf(stream)),
         };
 
     /// <summary>Longer than any extension in use; a document cannot make a file name too long to create.</summary>
@@ -87,12 +88,29 @@ internal static class PdfExtract
     }
 
     // A document has form data when the engine names a field, an XFA-only form included.
-    private static IReadOnlyList<ExtractedItem> FormData(Document document, string directory, string file, Action<Aspose.Pdf.Facades.Form, Stream> export)
+    private static IReadOnlyList<ExtractedItem> FormData(Document document, string directory, string what, string file, Action<Aspose.Pdf.Facades.Form, Stream> export)
     {
         using var form = new Aspose.Pdf.Facades.Form(document);
         if (form.FieldNames.Length == 0)
         {
             return [];
+        }
+
+        // The engine writes an XFA form's FDF and XFDF by looking each value up by name, so repeated XFA nodes come out
+        // wrong: in an FDF each one under the first one's name with the last one's value, in an XFDF once for every pair.
+        if (document.Form.IsXfa && what != "form-json")
+        {
+            throw Unsupported(what, ["form-json"],
+                "The form is an XFA form, whose FDF and XFDF the engine writes by looking each value up by name, so that repeated XFA nodes "
+                + "come out under wrong names or values; extract form-json instead.");
+        }
+
+        // An XFA form's exports read its XFA data, which keeps a list's selection apart from the AcroForm value.
+        if (!document.Form.IsXfa && FormFields.Of(document).OfType<ChoiceField>().FirstOrDefault(LosesSelection) is { } list)
+        {
+            throw Unsupported(what, [],
+                $"The selection of the field {list.FullName} is stored as an array of options, which the engine reads as no value: "
+                + "form-json, form-fdf and form-xfdf would all write it empty.");
         }
 
         using (FileStream output = File.Create(Path.Combine(directory, file)))
@@ -103,18 +121,19 @@ internal static class PdfExtract
         return [new ExtractedItem(file, "document")];
     }
 
+    // The engine takes a choice field's value only from one text. A selection held as an array, as a list allowing
+    // several holds it, gives no value, though the engine still reports the options selected.
+    private static bool LosesSelection(ChoiceField field) => field.SelectedIndices.Count > 0 && string.IsNullOrEmpty(field.Value);
+
     private static void Fdf(Aspose.Pdf.Facades.Form form, Stream output)
     {
         string? field = form.FieldNames.FirstOrDefault(name => !KeptInFdf(name) || !KeptInFdf(form.GetField(name)));
         if (field is not null)
         {
-            var details = new JsonObject();
-            Undeclared.Describe(details, "form-fdf", ["form-json", "form-xfdf"]);
-            throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                $"The name or the value of the field {field} holds a character an FDF does not keep: one above U+00FF, which the engine writes as ?, "
-                + "or a control character other than tab, line feed and carriage return, U+007F to U+00A0 or U+00AD, which a reader takes as another character or none; "
-                + "extract form-json or form-xfdf instead.",
-                details);
+            throw Unsupported("form-fdf", ["form-json", "form-xfdf"],
+                $"The name or the value of the field {field} holds text an FDF does not keep: a character above U+00FF, which the engine writes as ?; "
+                + "a control character other than tab, line feed and carriage return, U+007F to U+00A0 or U+00AD, which a reader takes as another character or none; "
+                + "or þÿ, ÿþ or ï»¿ at its start, which a reader takes as the mark of UTF-16 or UTF-8 text; extract form-json or form-xfdf instead.");
         }
 
         form.ExportFdf(output);
@@ -124,8 +143,19 @@ internal static class PdfExtract
     // A reader takes that byte in PDFDocEncoding, which reads it as the same character only for these: elsewhere it reads
     // A0 as €, 18 to 1F and 80 to 9E as other characters, and the other control bytes, 7F, 9F and AD as none. A bare carriage
     // return comes back as a line feed, as a line break in any PDF string does, which is not counted as other text.
-    private static bool KeptInFdf(string? text) => text is null || text.All(static character =>
-        character is '\t' or '\n' or '\r' or (>= ' ' and <= '~') or (>= '\u00A1' and <= '\u00FF' and not '\u00AD'));
+    // A reader takes a string that begins with one of the marks as UTF-16 or UTF-8 text, as the engine's own FDF import does.
+    private static bool KeptInFdf(string? text) => text is null || (!Marks.Any(mark => text.StartsWith(mark, StringComparison.Ordinal)) && text.All(static character =>
+        character is '\t' or '\n' or '\r' or (>= ' ' and <= '~') or (>= '\u00A1' and <= '\u00FF' and not '\u00AD')));
+
+    /// <summary>The characters written as the bytes FE FF, FF FE and EF BB BF.</summary>
+    private static readonly string[] Marks = ["\u00FE\u00FF", "\u00FF\u00FE", "\u00EF\u00BB\u00BF"];
+
+    private static CliError Unsupported(string what, string[] available, string message)
+    {
+        var details = new JsonObject();
+        Undeclared.Describe(details, what, available);
+        return new CliError(ErrorCode.FEATURE_UNSUPPORTED, message, details);
+    }
 }
 
 /// <param name="Items">The files written, in the document's order.</param>

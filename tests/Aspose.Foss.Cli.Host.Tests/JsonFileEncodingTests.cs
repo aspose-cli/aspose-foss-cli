@@ -1,3 +1,5 @@
+using System.IO.Pipes;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
@@ -20,17 +22,29 @@ public class JsonFileEncodingTests
     public void A_json_file_in_UTF_8_or_in_the_encoding_its_BOM_names_is_read_as_its_text(string encoding)
     {
         using var workspace = new Workspace();
-        byte[] bytes = encoding switch
-        {
-            "UTF-8" => Encoding.UTF8.GetBytes(Spec),
-            "UTF-8 with a BOM" => [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(Spec)],
-            "UTF-16 little endian with a BOM" => [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(Spec)],
-            "UTF-32 little endian with a BOM" => [.. Encoding.UTF32.GetPreamble(), .. Encoding.UTF32.GetBytes(Spec)],
-            "UTF-32 big endian with a BOM" => [.. Utf32BigEndian.GetPreamble(), .. Utf32BigEndian.GetBytes(Spec)],
-            _ => [.. Encoding.BigEndianUnicode.GetPreamble(), .. Encoding.BigEndianUnicode.GetBytes(Spec)],
-        };
 
-        JsonObject result = Expect.Success(Toy.Run("toy", "bind", "--spec", workspace.Write("spec.json", bytes)));
+        JsonObject result = Expect.Success(Toy.Run("toy", "bind", "--spec", workspace.Write("spec.json", Encode(encoding))));
+
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Spec), result["spec"]), result.ToJsonString());
+    }
+
+    // An agent may hand the file over through a pipe, as bash's process substitution does: it is read once and cannot seek.
+    [Theory]
+    [InlineData("UTF-8")]
+    [InlineData("UTF-16 little endian with a BOM")]
+    [SupportedOSPlatform("windows")]
+    public void A_json_file_given_through_a_pipe_that_cannot_seek_is_read_as_its_text(string encoding)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Only Windows gives a pipe a path of its own that a test can serve in process.");
+        }
+
+        string name = "aspose-foss-test-" + Guid.NewGuid().ToString("N");
+        using var pipe = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        _ = ServeOnce(pipe, Encode(encoding));
+
+        JsonObject result = Expect.Success(Toy.Run("toy", "bind", "--spec", $@"\\.\pipe\{name}"));
 
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Spec), result["spec"]), result.ToJsonString());
     }
@@ -45,5 +59,28 @@ public class JsonFileEncodingTests
         JsonObject error = Expect.Failure(Toy.Run("toy", "bind", "--spec", workspace.Write("spec.json", gbk)), "OPTION_INVALID", 2);
 
         Assert.Contains("UTF-8", (string?)error["message"]);
+    }
+
+    private static byte[] Encode(string encoding) => encoding switch
+    {
+        "UTF-8" => Encoding.UTF8.GetBytes(Spec),
+        "UTF-8 with a BOM" => [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(Spec)],
+        "UTF-16 little endian with a BOM" => [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(Spec)],
+        "UTF-32 little endian with a BOM" => [.. Encoding.UTF32.GetPreamble(), .. Encoding.UTF32.GetBytes(Spec)],
+        "UTF-32 big endian with a BOM" => [.. Utf32BigEndian.GetPreamble(), .. Utf32BigEndian.GetBytes(Spec)],
+        _ => [.. Encoding.BigEndianUnicode.GetPreamble(), .. Encoding.BigEndianUnicode.GetBytes(Spec)],
+    };
+
+    /// <summary>
+    /// Gives the bytes to the first reader that connects, then closes the pipe once it has read them, so that it meets the
+    /// end; like a pipe from process substitution, it cannot seek and no one serves a second open.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static async Task ServeOnce(NamedPipeServerStream pipe, byte[] bytes)
+    {
+        await pipe.WaitForConnectionAsync();
+        await pipe.WriteAsync(bytes);
+        pipe.WaitForPipeDrain();
+        pipe.Dispose();
     }
 }

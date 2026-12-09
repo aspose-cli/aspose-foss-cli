@@ -117,6 +117,42 @@ public class ExtractTests
         Assert.Equal("Ann", name.Elements().Single(element => element.Name.LocalName == "value").Value);
     }
 
+    // The engine reads a list box's selection kept as an array, of several options or of one, as no value and writes it empty in each of its exports.
+    [Theory]
+    [InlineData("/V [(Apple) (Banana)] /I [0 1]", "form-json")]
+    [InlineData("/V [(Apple) (Banana)] /I [0 1]", "form-fdf")]
+    [InlineData("/V [(Apple) (Banana)] /I [0 1]", "form-xfdf")]
+    [InlineData("/V [(Banana)] /I [1]", "form-json")]
+    [InlineData("/V [(Banana)] /I [1]", "form-fdf")]
+    [InlineData("/V [(Banana)] /I [1]", "form-xfdf")]
+    public void A_form_export_of_a_list_box_with_a_selection_the_engine_cannot_read_is_FEATURE_UNSUPPORTED_naming_the_field_and_writes_nothing(string selection, string what)
+    {
+        using var workspace = new Workspace();
+        string input = Picks(workspace.PathOf("in.pdf"), selection);
+        string target = workspace.PathOf("form");
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "extract", input, "--what", what, "--out-dir", target), "FEATURE_UNSUPPORTED", 6);
+
+        Assert.Contains("picks", (string?)error["message"]);
+        string[] available = error["details"]?["available"] is JsonNode list ? Expect.Strings(list) : [];
+        Assert.Empty(available.Intersect(["form-json", "form-fdf", "form-xfdf"]));
+        Assert.False(Path.Exists(target));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Fact]
+    public void Form_json_of_a_list_box_that_allows_several_selections_with_one_selected_exports_its_value()
+    {
+        using var workspace = new Workspace();
+        string input = Picks(workspace.PathOf("in.pdf"), "/V (Banana) /I [1]");
+        string target = workspace.PathOf("form");
+
+        JsonObject result = Extract(input, "form-json", target);
+
+        Assert.Equal([("form.json", "document")], Items(result));
+        Assert.Contains("Banana", File.ReadAllText(Path.Combine(target, "form.json")));
+    }
+
     [Theory]
     [InlineData("images")]
     [InlineData("attachments")]
@@ -157,4 +193,16 @@ public class ExtractTests
 
     private static (string File, string At)[] Items(JsonObject result) =>
         [.. Cli.Objects(result["items"]).Select(item => ((string)item["file"]!, (string)item["at"]!))];
+
+    /// <summary>
+    /// One page with the text field "name" (value "Ann") and the list box "picks", which allows several selections
+    /// (the MultiSelect bit of /Ff) among Apple, Banana and Cherry; <paramref name="selection"/> holds its /V and /I.
+    /// </summary>
+    private static string Picks(string path, string selection) => new RawPdf()
+        .Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >> >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [4 0 R 5 0 R] >>")
+        .Object(4, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ann) /Rect [72 700 272 720] /P 3 0 R /DA (/Helv 12 Tf 0 g) >>")
+        .Object(5, $"<< /Type /Annot /Subtype /Widget /FT /Ch /Ff 2097152 /T (picks) /Opt [(Apple) (Banana) (Cherry)] {selection} /Rect [72 560 272 640] /P 3 0 R /DA (/Helv 12 Tf 0 g) >>")
+        .Save(path);
 }

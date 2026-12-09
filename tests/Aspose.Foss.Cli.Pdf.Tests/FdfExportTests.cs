@@ -70,12 +70,79 @@ public class FdfExportTests
         Assert.Empty(Expect.Stages(workspace.Root));
     }
 
-    // Beside the refused codes: PDFDocEncoding reads these Latin-1 bytes as the same letters.
+    // A reader takes a string whose bytes begin FE FF as UTF-16 and one beginning EF BB BF as UTF-8 (PDF 2.0), so a name
+    // or value beginning with þÿ or ï»¿, written as its Latin-1 bytes, would come back as other text.
+    [Theory]
+    [InlineData("Remark", "þÿNote")]
+    [InlineData("Remark", "ï»¿Note")]
+    [InlineData("þÿRemark", "Plain")]
+    [InlineData("ï»¿Remark", "Plain")]
+    public void Form_fdf_of_a_name_or_value_beginning_with_a_mark_a_reader_takes_for_UTF_16_or_UTF_8_is_FEATURE_UNSUPPORTED_naming_the_field_and_writes_nothing(string name, string value)
+    {
+        using var workspace = new Workspace();
+        string input = TwoFields(workspace.PathOf("in.pdf"), name, value);
+        string target = workspace.PathOf("form");
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "extract", input, "--what", "form-fdf", "--out-dir", target), "FEATURE_UNSUPPORTED", 6);
+
+        Assert.Equal(["form-json", "form-xfdf"], Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+        Assert.Contains(name, (string?)error["message"]);
+        Assert.False(Path.Exists(target));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    // The engine writes an XFA form's FDF and XFDF by looking each value up by name, which repeated XFA nodes come out wrong in.
+    [Theory]
+    [InlineData("form-fdf")]
+    [InlineData("form-xfdf")]
+    public void Form_fdf_or_xfdf_of_an_xfa_form_is_FEATURE_UNSUPPORTED_offering_only_form_json_and_writes_nothing(string what)
+    {
+        using var workspace = new Workspace();
+        string input = Samples.XfaOnly(workspace.PathOf("in.pdf"));
+        string target = workspace.PathOf("form");
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "extract", input, "--what", what, "--out-dir", target), "FEATURE_UNSUPPORTED", 6);
+
+        Assert.Equal(["form-json"], Expect.Strings(error["details"]!["available"]));
+        Assert.False(Path.Exists(target));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Fact]
+    public void Form_json_of_an_xfa_form_exports_its_data()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.XfaOnly(workspace.PathOf("in.pdf"));
+        string target = workspace.PathOf("form");
+
+        JsonObject result = Expect.Success(Cli.Run("pdf", "extract", input, "--what", "form-json", "--out-dir", target));
+
+        Assert.Equal([("form.json", "document")], Cli.Objects(result["items"]).Select(item => ((string)item["file"]!, (string)item["at"]!)));
+        Assert.Contains("Ann", File.ReadAllText(Path.Combine(target, "form.json")));
+    }
+
+    // The engine lists no field of an XFA form kept in one XDP stream, so the form has none to lose: no fields, no file.
+    [Fact]
+    public void Form_fdf_of_an_xfa_form_kept_in_one_stream_publishes_an_empty_directory()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.XfaOnly(workspace.PathOf("in.pdf"), "one stream");
+        string target = workspace.PathOf("form");
+
+        JsonObject result = Expect.Success(Cli.Run("pdf", "extract", input, "--what", "form-fdf", "--out-dir", target));
+
+        Assert.Empty(result["items"]!.AsArray());
+        Assert.Empty(Directory.GetFileSystemEntries(target));
+    }
+
+    // Beside the refused codes: PDFDocEncoding reads these Latin-1 bytes as the same letters, and þÿ or ï»¿ marks UTF-16 or UTF-8 only at the start.
     [Theory]
     [InlineData("Müller")]
     [InlineData("~")]
     [InlineData("¡Sí!")]
     [InlineData("¬ ®")]
+    [InlineData("xþÿ")]
+    [InlineData("xï»¿")]
     public void Form_fdf_of_a_Latin_1_value_PDFDocEncoding_reads_the_same_exports_its_bytes(string value)
     {
         using var workspace = new Workspace();
