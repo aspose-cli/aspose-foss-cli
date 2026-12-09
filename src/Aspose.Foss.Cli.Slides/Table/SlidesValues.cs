@@ -43,13 +43,18 @@ internal static class SlidesValues
     /// The rows of a fill under <c>fill.</c>: its type, and its colour when it is a solid RGB one. Setting a colour
     /// makes the fill solid; setting null removes the fill.
     /// </summary>
-    public static void AddFill<N, S>(ObjectKind<N> kind, Func<S, IFillFormat> fill) where S : N
+    /// <param name="refuse">Throws, before the fill changes, where the engine would write the new fill to a place a reader drops.</param>
+    public static void AddFill<N, S>(ObjectKind<N> kind, Func<S, IFillFormat> fill, Action<S, System.Drawing.Color>? refuse = null) where S : N
     {
         kind.Add(new Row<S, FillType>("fill.fillType", "How the object is filled; NotDefined inherits it.", ValueKinds.Enum<FillType>(), s => fill(s).FillType));
         kind.Add(new Row<S, System.Drawing.Color>("fill.color", "The solid RGB fill colour; null for any other fill, a theme colour too. Setting null removes the fill.", ValueKinds.Color,
             s => fill(s) is { FillType: FillType.Solid } solid ? Color(solid.SolidFillColor) : System.Drawing.Color.Empty)
         {
-            Set = (s, value) => SetFill(fill(s), value),
+            Set = (s, value) =>
+            {
+                refuse?.Invoke(s, value);
+                SetFill(fill(s), value);
+            },
         });
     }
 

@@ -56,8 +56,8 @@ public class TextTests
         string run = Deck.At(deck, 0, "Title") + "/paragraph/1/run/1";
 
         Slides.Edit(deck, output, $$$"""
-            {"ops": [{"set": "{{{run}}}", "props": {"latinFont": "Georgia", "eastAsianFont": "SimSun", "fontHeight": 13.5,
-                     "fontBold": false, "fontItalic": true, "fontUnderline": "Double", "fill.color": "#123456"}}]}
+            {"ops": [{"set": "{{{run}}}", "props": {"fill.color": "#123456", "latinFont": "Georgia", "eastAsianFont": "SimSun", "fontHeight": 13.5,
+                     "fontBold": false, "fontItalic": true, "fontUnderline": "Double"}}]}
             """);
 
         using Presentation saved = Deck.Open(output);

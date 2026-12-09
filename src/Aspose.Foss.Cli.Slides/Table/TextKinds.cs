@@ -29,6 +29,15 @@ internal sealed record TextRun(TextParagraph Paragraph, int Index)
 /// <summary>The text of shapes, table cells and notes: paragraphs and their runs.</summary>
 internal static class TextKinds
 {
+    // The engine writes a Latin font, an East Asian font or a fill new to a run at the end of its a:rPr (a fill before an
+    // a:ln, which comes first), not at the place the DrawingML schema gives it. PowerPoint then drops the element out of
+    // order, the new one or the outline, while the engine reads the new one back as set; so a change is refused where that
+    // would happen. One that replaces an element of its own kind keeps that element's place. The engine does not show a
+    // hyperlink, a highlight or an underline that follows the text, so those are not checked (and the highlight's getter
+    // would write one).
+    private const string WhatWorks = "what works: on a run that has no font yet, set fill.color, then latinFont, then eastAsianFont, in one op, " +
+        "and a run that already has a font takes a new colour only when its fill is already solid";
+
     public static ObjectKind<TextParagraph> Paragraph()
     {
         ObjectKind<TextParagraph> kind = new("paragraph", "A paragraph of a shape's, a table cell's or the notes' text.");
@@ -49,13 +58,13 @@ internal static class TextKinds
     {
         ObjectKind<TextRun> kind = new("run", "A run of text in one format.");
         kind.Add(new Row<TextRun, string>("text", "The run's text.", ValueKinds.Text, r => r.Engine.Text) { Set = (r, v) => r.Engine.Text = v });
-        kind.Add(Character("latinFont", "The Latin font's name; absent when inherited.", ValueKinds.Text, f => f.LatinFont?.FontName!, (f, v) => f.LatinFont = new FontData(v)));
-        kind.Add(Character("eastAsianFont", "The East Asian font's name; absent when inherited.", ValueKinds.Text, f => f.EastAsianFont?.FontName!, (f, v) => f.EastAsianFont = new FontData(v)));
+        kind.Add(Character("latinFont", "The Latin font's name; absent when inherited.", ValueKinds.Text, f => f.LatinFont?.FontName!, SetLatinFont));
+        kind.Add(Character("eastAsianFont", "The East Asian font's name; absent when inherited.", ValueKinds.Text, f => f.EastAsianFont?.FontName!, SetEastAsianFont));
         kind.Add(Character("fontHeight", "The font size in points; absent when inherited.", ValueKinds.Number, f => SlidesValues.Points(f.FontHeight), (f, v) => f.FontHeight = (float)v));
         kind.Add(Character("fontBold", "Bold; absent when inherited, and null inherits it again.", SlidesValues.Flag, f => f.FontBold, (f, v) => f.FontBold = v));
         kind.Add(Character("fontItalic", "Italic; absent when inherited, and null inherits it again.", SlidesValues.Flag, f => f.FontItalic, (f, v) => f.FontItalic = v));
         kind.Add(Character("fontUnderline", "The underline; NotDefined inherits it.", ValueKinds.Enum<TextUnderlineType>(), f => f.FontUnderline, (f, v) => f.FontUnderline = v));
-        SlidesValues.AddFill<TextRun, TextRun>(kind, r => r.Engine.PortionFormat!.FillFormat!);
+        SlidesValues.AddFill<TextRun, TextRun>(kind, r => r.Engine.PortionFormat!.FillFormat!, (r, color) => RefuseMisplacedFill(r.Engine.PortionFormat!, color));
         return kind;
     }
 
@@ -101,4 +110,40 @@ internal static class TextKinds
 
     private static Row<TextRun, V> Character<V>(string name, string help, ValueKind<V> value, Func<IBasePortionFormat, V> get, Action<IBasePortionFormat, V> set) =>
         new(name, help, value, r => get(r.Engine.PortionFormat!)) { Set = (r, v) => set(r.Engine.PortionFormat!, v) };
+
+    private static void SetLatinFont(IBasePortionFormat format, string name)
+    {
+        if (format.LatinFont is null && (format.EastAsianFont ?? format.ComplexScriptFont ?? format.SymbolFont) is not null)
+        {
+            throw Misplaced("the run has an East Asian, complex-script or symbol font but no Latin font, so the engine would write the new Latin font after them");
+        }
+
+        format.LatinFont = new FontData(name);
+    }
+
+    private static void SetEastAsianFont(IBasePortionFormat format, string name)
+    {
+        if (format.EastAsianFont is null && (format.ComplexScriptFont ?? format.SymbolFont) is not null)
+        {
+            throw Misplaced("the run has a complex-script or symbol font but no East Asian font, so the engine would write the new East Asian font after it");
+        }
+
+        format.EastAsianFont = new FontData(name);
+    }
+
+    private static void RefuseMisplacedFill(IBasePortionFormat format, System.Drawing.Color color)
+    {
+        FillType to = color.IsEmpty ? FillType.NoFill : FillType.Solid;
+        if (format.FillFormat!.FillType != to
+            && ((format.LatinFont ?? format.EastAsianFont ?? format.ComplexScriptFont ?? format.SymbolFont) is not null
+                || !format.LineFormat!.IsFormatNotDefined
+                || format.IsHardUnderlineLine == NullableBool.True
+                || format.IsHardUnderlineFill == NullableBool.True))
+        {
+            throw Misplaced($"the run has a font, a text outline or an underline line or fill of its own, and its fill.fillType is not {to} yet, so the engine would write the new fill out of order among them");
+        }
+    }
+
+    private static CliError Misplaced(string why) => new(ErrorCode.FEATURE_UNSUPPORTED,
+        $"{why}, and PowerPoint drops what stands out of the schema's order when it opens the file, though this CLI reads it back as set; {WhatWorks}");
 }
