@@ -32,19 +32,19 @@
     <ProjectReference Include="..\Aspose.Foss.Cli.Slides\Aspose.Foss.Cli.Slides.csproj" />
   </ItemGroup>
 
-  <!-- What ships with the executable keeps its license: the texts and the manifest of each package, from the package's own folder, <id>/<version>. -->
+  <!-- What ships with the executable keeps its license: the texts and the manifest of each package, from where the package's own files are taken. -->
   <Target Name="PublishLicenses" BeforeTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="ResolvePackageAssets;ResolveFrameworkReferences">
     <ItemGroup>
       <ShippedAsset Include="@(RuntimeCopyLocalItems);@(NativeCopyLocalItems);@(RuntimeTargetsCopyLocalItems)" />
-      <ShippedPackage Include="@(ShippedAsset->'%(NuGetPackageId)/%(NuGetPackageVersion)'->Distinct())" />
-      <PackageFolder Include="$(NuGetPackageRoot)$([System.String]::Copy('%(ShippedPackage.Identity)').ToLowerInvariant())" />
-      <PackageFolder Include="%(ResolvedRuntimePack.PackageDirectory)" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+      <ShippedAsset Update="@(ShippedAsset)" Manifest="$([System.String]::Copy('%(NuGetPackageId)').ToLowerInvariant()).nuspec" />
+      <FoundManifest Include="$([MSBuild]::GetPathOfFileAbove('%(ShippedAsset.Manifest)', '%(ShippedAsset.RootDir)%(ShippedAsset.Directory)'))" />
+      <FoundManifest Include="%(ResolvedRuntimePack.PackageDirectory)/*.nuspec" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+      <Manifest Include="@(FoundManifest->Distinct())" />
     </ItemGroup>
     <ItemGroup>
-      <LicenseFile Include="%(PackageFolder.FullPath)/LICENSE*;%(PackageFolder.FullPath)/license/*;%(PackageFolder.FullPath)/THIRD-PARTY*" Package="$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('%(PackageFolder.FullPath)'))))" />
+      <LicenseFile Include="%(Manifest.RootDir)%(Manifest.Directory)LICENSE*;%(Manifest.RootDir)%(Manifest.Directory)license/*;%(Manifest.RootDir)%(Manifest.Directory)THIRD-PARTY*" Package="%(Manifest.Filename)" />
       <ResolvedFileToPublish Include="@(LicenseFile)" RelativePath="licenses/%(LicenseFile.Package)/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
       <!-- Not under its own name, which a NuGet package does not take. -->
-      <Manifest Include="%(PackageFolder.FullPath)/*.nuspec" />
       <ResolvedFileToPublish Include="@(Manifest)" RelativePath="licenses/%(Manifest.Filename)/package.xml" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
