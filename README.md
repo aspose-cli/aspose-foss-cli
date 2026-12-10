@@ -128,7 +128,15 @@ does not expand `~`; if your shell does not either, write the home directory out
 
 [SECURITY.md](SECURITY.md) says exactly how far these go, and what is not promised.
 
-## Limits that come from the engines and the system
+## Known defects and limits
+
+Most of these are defects of the engines, and they go away only with a fixed engine. Where the CLI can
+tell beforehand, it refuses with `FEATURE_UNSUPPORTED` and says why; the others happen without an
+error. The Skill's product pages list them all, with what an agent does instead:
+[PDF](src/Aspose.Foss.Cli.Pdf/Skill/pdf.md#limits), [Slides](src/Aspose.Foss.Cli.Slides/Skill/slides.md#limits),
+[Cells](src/Aspose.Foss.Cli.Cells/Skill/cells.md#limits).
+
+Every product:
 
 - **Platforms.** Windows and Linux on x64 are tested; macOS and ARM are not.
 - **Fonts.** The CLI brings none. Text without an embedded font is drawn with the system's fonts, so
@@ -136,9 +144,48 @@ does not expand `~`; if your shell does not either, write the home directory out
 - **Chinese, Japanese and Korean** need an installed font with the characters. Without one they are
   drawn as boxes or not at all, and PDF `add_text` and `convert` from `.txt` store question marks in
   their place, without an error: look at the read-back.
-- **Two rare PDF page settings** are ignored, in reading, rendering and placing alike: a rotation the
-  page inherits from the page tree, and `UserUnit`. Other viewers show such a page, and what was placed
-  on it, turned or larger.
+
+PDF:
+
+- A truncated or damaged file can open without an error, as pages without text. `render` a page whose
+  `text` is empty to tell it from a scan.
+- A drop-down or list takes only Western European (Latin-1) options. One whose selection is held as
+  several options reads with no value and exports in no format. Fields cannot be added or deleted.
+- `extract --what form-fdf` takes only Latin-1 text. An XFA form cannot be filled and exports only as
+  JSON.
+- Attachments can be extracted, not added or deleted. Tables cannot be extracted.
+- `validate` can find a file not compliant without saying why.
+- Two rare page settings are ignored, in reading, rendering and placing alike: a rotation the page
+  inherits from the page tree, and `UserUnit`. Other viewers show such a page, and what was placed on
+  it, turned or larger.
+- Redacting, deleting and `split` do not erase content from the file, and a rewrite breaks signatures:
+  see [SECURITY.md](SECURITY.md).
+
+Slides:
+
+- Charts, SmartArt and the text of slide masters are out of reach: `read` and `search` do not show
+  them, and they cannot be changed or deleted.
+- Slides cannot be added, copied or reordered, nor their layout changed. The slide size cannot be read.
+- Comments are neither read nor written: the engine puts them on the wrong slide, and a changed one
+  makes a file that PowerPoint cannot open. An edit keeps the comments a file has.
+- A new color or font on text made elsewhere is refused where PowerPoint would drop it. An accepted
+  one can still fail to show, for example on a hyperlink or highlighted text: check it in PowerPoint.
+- A deleted slide leaves its charts and their embedded workbooks in the file.
+- A presentation with a password cannot be opened; it is reported as `FILE_CORRUPT`.
+
+Cells:
+
+- An existing workbook can be read, searched and converted, not edited: saving it would lose what the
+  engine does not model, such as pivot tables and macros.
+- Formulas are stored, not calculated. A formula without a cached value reads empty and is printed
+  blank; a cell that shares the formula of another reads only its value.
+- A new chart shows one series, titled "Chart 1", with the legend "Series1" and no category names.
+- No frozen panes, password on sheet protection, pivot tables, sorting or inserted rows; no `.xls`,
+  `.xlsm` or `.csv` files. A workbook with a password cannot be opened; it is reported as
+  `FILE_CORRUPT`.
+- In `convert --to pdf`, content wider than its column is cut off. A workbook from another program
+  can lose its headers and footers, and fills that some libraries, such as openpyxl, write with a zero
+  alpha. The text is drawn as outlines, so it cannot be searched or copied.
 
 ## Build and test
 
