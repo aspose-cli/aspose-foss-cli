@@ -1,6 +1,5 @@
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
-using Aspose.Pdf.Optimization;
 
 namespace Aspose.Foss.Cli.Pdf;
 
@@ -35,27 +34,19 @@ internal static class PdfSplit
         return new SplitResult(parts);
     }
 
+    // The part is saved as copied. The engine's pruning of unused streams also drops resources a page still
+    // draws, such as a pattern or a soft mask named only in a shared resource dictionary, and the page loses them.
     private static void Write(Document source, IReadOnlyList<int> pages, Secret? password, string path)
     {
-        using var copied = new MemoryStream();
-        using (var part = new Document())
-        {
-            part.Pages.Add([.. pages.Select(number => source.Pages[number])]);
-            part.Save(copied, SaveFormat.Pdf);
-        }
-
-        // A copied page can share one resource dictionary with every page of the source and so keep their images reachable.
-        // The engine prunes what the part's content never names only in a saved file, so the copy is read again first.
-        copied.Position = 0;
-        using var pruned = new Document(copied);
-        pruned.OptimizeResources(new OptimizationOptions { RemoveUnusedObjects = true, RemoveUnusedStreams = true, LinkDuplicateStreams = false });
+        using var part = new Document();
+        part.Pages.Add([.. pages.Select(number => source.Pages[number])]);
         if (source.IsEncrypted)
         {
             // The owner password cannot be read from the source: the engine gives each part one that no one knows.
-            pruned.Encrypt(password?.Reveal() ?? "", "", (Permissions)source.Permissions, source.CryptoAlgorithm!.Value);
+            part.Encrypt(password?.Reveal() ?? "", "", (Permissions)source.Permissions, source.CryptoAlgorithm!.Value);
         }
 
-        pruned.Save(path, SaveFormat.Pdf);
+        part.Save(path, SaveFormat.Pdf);
     }
 }
 
