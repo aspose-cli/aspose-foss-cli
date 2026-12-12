@@ -20,7 +20,11 @@ internal static class Refusals
 
     /// <summary>The file system said no: the system's own words go in <c>details.os</c>.</summary>
     public static CliError FileSystem(ErrorCode code, string message, string path, Exception cause) =>
-        new(code, message, new JsonObject { ["path"] = path, ["os"] = cause.Message });
+        FileSystem(code, message, path, cause.Message);
+
+    /// <param name="os">The system's words, rewritten where they name a path the caller never gave.</param>
+    public static CliError FileSystem(ErrorCode code, string message, string path, string os) =>
+        new(code, message, new JsonObject { ["path"] = path, ["os"] = os });
 
     public static CliError Invalid(string message, string requested) =>
         new(ErrorCode.OPTION_INVALID, message, new JsonObject { ["requested"] = requested });

@@ -34,6 +34,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         string stage = CreateStage();
         try
         {
+            CheckName(stage);
             JsonObject result = fill(stage);
             Publish(stage, result);
             return result;
@@ -55,6 +56,28 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
         {
             throw Refusals.FileSystem(ErrorCode.OUTPUT_UNWRITABLE, $"Cannot write beside {Path}.", Path, cause);
+        }
+    }
+
+    // A name the file system does not take, too long or with a character it refuses, would otherwise fail only
+    // when the command saves, as an engine error about the stage. The system's words name the staged file, which
+    // the caller never gave, so they name the target instead.
+    private void CheckName(string stage)
+    {
+        if (Kind != OutputKind.File)
+        {
+            return;
+        }
+
+        string staged = System.IO.Path.Combine(stage, FileName!);
+        try
+        {
+            File.Create(staged).Dispose();
+            File.Delete(staged);
+        }
+        catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
+        {
+            throw Refusals.FileSystem(ErrorCode.OUTPUT_UNWRITABLE, $"Cannot create {Path}.", Path, cause.Message.Replace(staged, Path, StringComparison.Ordinal));
         }
     }
 

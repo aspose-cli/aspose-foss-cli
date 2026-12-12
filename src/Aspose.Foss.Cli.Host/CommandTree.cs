@@ -43,15 +43,17 @@ internal static class CommandTree
     public static CliError? UsageError(ParseResult parsed, IReadOnlyList<string> args)
     {
         Command command = parsed.CommandResult.Command;
-        // The words as written are needed: the parser's tokens no longer show the separator.
-        string[] options = [.. args.TakeWhile(arg => arg != "--").Where(arg => arg.StartsWith("--", StringComparison.Ordinal))];
+        // The words as written are needed: the parser's tokens show neither the separator nor whether a value was a word of its own.
+        string[] words = [.. args.TakeWhile(arg => arg != "--")];
+        string[] options = [.. words.Where(arg => arg.StartsWith("--", StringComparison.Ordinal))];
         string? stray = StrayOption(parsed, options);
         string? empty = options.FirstOrDefault(option => option.IndexOfAny(Separators) == option.Length - 1);
+        string? valueless = Valueless(command, words);
         bool group = command.Action is null;
         bool runs = parsed.Action == command.Action;
         // The parser reads --name= as --name alone and takes the next word, if any, as its value; asked for
         // help or the version, it would not look at the line at all.
-        if (empty is null && parsed.Action is not ParseErrorAction && !(runs && (group || stray is not null)))
+        if (empty is null && parsed.Action is not ParseErrorAction && !(runs && (group || stray is not null || valueless is not null)))
         {
             return null;
         }
@@ -69,6 +71,11 @@ internal static class CommandTree
         if (stray is null && empty is not null)
         {
             return new CliError(ErrorCode.USAGE_ERROR, $"Option '{empty[..^1]}' has no value after '{empty[^1]}'.");
+        }
+
+        if (stray is null && valueless is not null)
+        {
+            return new CliError(ErrorCode.USAGE_ERROR, $"Option '{valueless}' has no value.");
         }
 
         string message = stray is not null ? $"Unrecognized option '{stray}'."
@@ -91,6 +98,16 @@ internal static class CommandTree
         HashSet<string> known = [.. parsed.CommandResult.Command.Options.Concat(parsed.RootCommandResult.Command.Options.Where(option => option.Recursive))
             .SelectMany(option => option.Aliases.Append(option.Name))];
         return options.Select(option => option.Split(Separators)[0]).FirstOrDefault(name => !known.Contains(name));
+    }
+
+    // Each time an option that takes a value is written as a word of its own, a value must follow it. The parser says
+    // nothing when the line or a lone -- comes first but another occurrence has a value, and takes an option name that
+    // follows as the value. A value after = or : is in the option's own word, so it may start with --.
+    private static string? Valueless(Command command, string[] words)
+    {
+        HashSet<string> valued = [.. command.Options.Where(option => option.Arity.MinimumNumberOfValues > 0).Select(option => option.Name)];
+        return words.Where((word, at) => valued.Contains(word)
+            && (at + 1 == words.Length || words[at + 1].StartsWith("--", StringComparison.Ordinal))).FirstOrDefault();
     }
 
     private static Command ProductCommand(ProductDefinition product, TextWriter output)

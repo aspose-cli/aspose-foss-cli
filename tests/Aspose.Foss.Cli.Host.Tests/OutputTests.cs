@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Aspose.Foss.Cli.Core;
 using Aspose.Foss.Cli.TestKit;
 
 namespace Aspose.Foss.Cli.Host.Tests;
@@ -222,6 +223,38 @@ public class OutputTests
         using var workspace = new Workspace();
 
         Expect.Failure(Toy.Run("toy", "write", "--out", workspace.PathOf(Path.Combine("missing", "out.txt"))), "OUTPUT_UNWRITABLE", 5);
+    }
+
+    // 300 characters is past one name on NTFS (255 UTF-16 characters) and on ext4 (255 bytes); only
+    // Windows refuses a character that Linux takes in a name.
+    public static TheoryData<string> NamesNoFileSystemTakes =>
+    [
+        new string('a', 300) + ".txt",
+        .. OperatingSystem.IsWindows() ? new[] { "a|b.txt" } : [],
+    ];
+
+    [Theory]
+    [MemberData(nameof(NamesNoFileSystemTakes))]
+    public void A_file_name_the_file_system_cannot_create_is_OUTPUT_UNWRITABLE_naming_the_full_target_before_anything_runs(string name)
+    {
+        using var workspace = new Workspace();
+        bool ran = false;
+        var command = new CommandSpec<Done>("note", "Writes its file and notes that it ran.", [], OutputKind.File, call =>
+        {
+            ran = true;
+            File.WriteAllText(Path.Combine(call.Stage!, call.FileName!), "x");
+            return new Done();
+        });
+
+        CliRun run = Toy.RunIn(workspace.Root, [Toy.Product with { Commands = [command] }], "toy", "note", "--out", name);
+
+        JsonObject error = Expect.Failure(run, "OUTPUT_UNWRITABLE", 5);
+        Assert.Equal(workspace.PathOf(name), (string?)error["details"]!["path"]);
+        Assert.False(string.IsNullOrWhiteSpace((string?)error["details"]!["os"]), error.ToJsonString());
+        Assert.DoesNotContain(".aspose-foss-", run.Stderr, StringComparison.Ordinal);
+        Assert.False(ran);
+        Assert.False(File.Exists(workspace.PathOf(name)));
+        Assert.Empty(Expect.Stages(workspace.Root));
     }
 
     [Theory]
