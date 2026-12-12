@@ -129,5 +129,5 @@ aspose-foss slides convert final.pptx --to ppsx --out final.ppsx
 - When a section is empty, slides and sections cannot be changed. Ask the user to remove the empty section in PowerPoint.
 - `edit` writes the format of its input. To go from a template or show to a presentation, use `convert`; do not rename the file.
 - **A presentation with a password is reported as `FILE_CORRUPT`.** Ask the user whether the file has a password; if it has, ask for a copy saved without one.
-- Not possible: comments, `.ppt` and `.odp` files, files with a password, links, animations, transitions and backgrounds. Tell the user.
+- Not possible: comments, picture bullets, `.ppt` and `.odp` files, files with a password, links, animations, transitions and backgrounds. Tell the user.
 - **Comments are neither read nor written**: in presentations made by PowerPoint the engine puts them on the wrong slide, and changing one makes a file that PowerPoint cannot open. Tell the user to read or change comments in PowerPoint. An edit keeps the comments a file has.

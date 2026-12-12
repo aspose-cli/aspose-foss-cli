@@ -82,6 +82,7 @@ aspose-foss cells read sales.xlsx --at sheet/Sales/range/A1:D4 --kind cell
 - **Formulas are stored, not calculated.** Work out the result yourself and write `value` before `formula` in the same `set`. The other way round, the formula is lost. With `formula` alone, the cell reads empty and prints blank.
 - **A date is a number with a date format**: the days since 1899-12-30, so 2026-09-28 is 46293. The text `"2026-09-28"` stays text.
 - `write_values` takes one array for each row. `null` skips a cell. Text stays text, also `"12"` and `"=A1"`.
+- **Write an ID, a card or phone number, or any code that must keep every digit as text**, such as `"110101199003071234"`: Excel keeps 15 significant digits of a number. A whole number past 9007199254740992 is refused.
 - **One `write_values`, and any range, holds at most 10,000 cells.** Split larger blocks by rows: for 1,200 rows of 20 columns, write rows 1 to 500 with the `cell` `A1`, rows 501 to 1000 with `A501` and the rest with `A1001`, and style `A1:T500`, `A501:T1000` and `A1001:T1200`.
 - An `area` in `args` always has two corners: write one cell as `B2:B2`. The address of the new object then ends in `B2`.
 - **`fitToPagesWide` alone also fits the sheet on one page in height**, however long it is. Add `"fitToPagesTall": 0`, as above, to let it run over as many pages as it needs.
@@ -117,6 +118,6 @@ aspose-foss pdf render sales.pdf --to png --out-dir sales-pages
 - An empty `formula` does not prove that the cell has no formula: a cell that shares the formula of another cell reads only its value.
 - Rename a sheet before you write formulas that name it: they are not updated. Sheets cannot be deleted or reordered.
 - A validation refuses wrong input only with `"showError": true`.
-- For several rules on the same cells, add one `conditionalFormatting` and then `rule` to it. Two formats with the same first area are refused. A cell takes one comment; links and validations must not overlap.
+- For several rules on the same cells, add one `conditionalFormatting` and then `rule` to it. Two formats with the same first area are refused. A `CellValue` rule needs an `operator`. A cell takes one comment; links and validations must not overlap.
 - **A workbook with a password is reported as `FILE_CORRUPT`.** Ask the user whether the file has a password; if it has, ask for a copy saved without one.
 - Not possible: `.xls`, `.xlsm` and `.csv` files, files with a password, a password on sheet protection, pivot tables, frozen panes, sorting, inserting rows. Tell the user.

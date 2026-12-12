@@ -160,6 +160,8 @@ PDF:
   it, turned or larger.
 - Redacting, deleting and `split` do not erase content from the file, and a rewrite breaks signatures:
   see [SECURITY.md](SECURITY.md).
+- A damaged form whose fields contain themselves makes the engine overflow its stack when it reads
+  the fields: the process ends at once, without a JSON error. `render` still works on such a file.
 
 Slides:
 
@@ -171,6 +173,8 @@ Slides:
 - A new color or font on text made elsewhere is refused where PowerPoint would drop it. An accepted
   one can still fail to show, for example on a hyperlink or highlighted text: check it in PowerPoint.
 - A deleted slide leaves its charts and their embedded workbooks in the file.
+- A picture bullet cannot be set: the engine writes it without its picture, and PowerPoint cannot open
+  the file.
 - A presentation with a password cannot be opened; it is reported as `FILE_CORRUPT`.
 
 Cells:
@@ -180,6 +184,9 @@ Cells:
 - Formulas are stored, not calculated. A formula without a cached value reads empty and is printed
   blank; a cell that shares the formula of another reads only its value.
 - A new chart shows one series, titled "Chart 1", with the legend "Series1" and no category names.
+- Not offered, because Excel cannot open or misreads what the engine writes: the shape `Cylinder`, the
+  chart type `Contour` and the conditional format `TimePeriod`. A `CellValue` rule without an
+  `operator` is refused for the same reason.
 - No frozen panes, password on sheet protection, pivot tables, sorting or inserted rows; no `.xls`,
   `.xlsm` or `.csv` files. A workbook with a password cannot be opened; it is reported as
   `FILE_CORRUPT`.
