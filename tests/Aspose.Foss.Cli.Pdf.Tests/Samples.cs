@@ -191,6 +191,29 @@ internal static class Samples
         .Stream(8, "/Type /XObject /Subtype /Image /Width 300 /Height 300 /ColorSpace /DeviceRGB /BitsPerComponent 8", NoiseData)
         .Save(path);
 
+    /// <summary>
+    /// Two pages, 400 x 600, that inherit one resource dictionary from the page tree: the structure on which the engine's
+    /// pruning of unused streams dropped what a page still draws. Page 1 shows text. Page 2 fills <see cref="TiledArea"/>
+    /// with a tiling pattern and <see cref="MaskedArea"/> blue through a soft mask; the pattern and the mask's group draw
+    /// the picture Tint and take the shared dictionary as their resources. No content stream of a page names Tint.
+    /// </summary>
+    public static string SharedTint(string path) => new RawPdf()
+        .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /Resources 5 0 R >>")
+        .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 6 0 R >>")
+        .Object(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 7 0 R >>")
+        .Object(5, $"<< {Font} /Pattern << /Tile 8 0 R >> /ExtGState << /Opacity 9 0 R >> /XObject << /Tint 11 0 R >> >>")
+        .Stream(6, "", "BT /F1 12 Tf 20 80 Td (Page one) Tj ET")
+        .Stream(7, "", "BT /F1 12 Tf 20 80 Td (Page two) Tj ET q /Pattern cs /Tile scn 30 200 100 60 re f Q q /Opacity gs 0 0 1 rg 180 200 80 80 re f Q")
+        .Stream(8, "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources 5 0 R", "q 8 0 0 8 0 0 cm /Tint Do Q")
+        .Object(9, "<< /Type /ExtGState /SMask << /Type /Mask /S /Luminosity /G 10 0 R >> >>")
+        .Stream(10, "/Type /XObject /Subtype /Form /BBox [180 200 260 280] /Group << /S /Transparency /CS /DeviceRGB >> /Resources 5 0 R", "q 80 0 0 80 180 200 cm /Tint Do Q")
+        .Stream(11, "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceRGB /BitsPerComponent 8", [.. Enumerable.Repeat<byte[]>([255, 64, 64], 16).SelectMany(pixel => pixel)])
+        .Save(path);
+
+    /// <summary>Where page 2 of <see cref="SharedTint"/> draws, as left, bottom, right, top.</summary>
+    public static readonly (int Left, int Bottom, int Right, int Top) TiledArea = (30, 200, 130, 260), MaskedArea = (180, 200, 260, 280);
+
     /// <summary>One page with a drop-down "city" offering "Paris" and "東京", the second written in UTF-16, which the engine's API would store as question marks.</summary>
     public static string CityDropDown(string path) => new RawPdf()
         .Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >> >>")

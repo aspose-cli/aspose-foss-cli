@@ -69,11 +69,11 @@ internal static class SheetObjects
     {
         ObjectKind<Validation> validation = new("validation", "A data validation: the rule the cells of its areas accept, named by its first area, such as A2:A20; validations never overlap.");
         validation.Add(CellsTable.Field<Validation, string>("areas", "The areas it covers, separated by spaces, such as A2:A20 C2:C20.", ValueKinds.Text, static v => Areas(v.Areas)));
-        validation.Add(CellsTable.Field<Validation, ValidationType>("type", "What the cells accept; List takes formula1 as the list.", ValueKinds.Enum<ValidationType>(), static v => v.Type, static (v, x) => v.Type = x));
-        validation.Add(CellsTable.Field<Validation, OperatorType>("operator", "How a value compares with formula1 and formula2.", ValueKinds.Enum<OperatorType>(), static v => v.Operator, static (v, x) => v.Operator = x));
+        validation.Add(CellsTable.Field<Validation, ValidationType>("type", "What the cells accept; List takes formula1 as the list.", ValidationTypes, static v => v.Type, static (v, x) => v.Type = x));
+        validation.Add(CellsTable.Field<Validation, OperatorType>("operator", "How a value compares with formula1 and formula2.", Operators, static v => v.Operator, static (v, x) => v.Operator = x));
         validation.Add(CellsTable.Field<Validation, string>("formula1", "The first bound, or the list, such as 10, \"East,West\" or $H$1:$H$5.", CellsForms.Text, static v => v.Formula1 ?? "", static (v, x) => v.Formula1 = x));
         validation.Add(CellsTable.Field<Validation, string>("formula2", "The second bound, for Between and NotBetween.", CellsForms.Text, static v => v.Formula2 ?? "", static (v, x) => v.Formula2 = x));
-        validation.Add(CellsTable.Field<Validation, ValidationAlertType>("alertStyle", "How a wrong value is met: Stop refuses it.", ValueKinds.Enum<ValidationAlertType>(), static v => v.AlertStyle, static (v, x) => v.AlertStyle = x));
+        validation.Add(CellsTable.Field<Validation, ValidationAlertType>("alertStyle", "How a wrong value is met: Stop refuses it.", ValueKinds.Enum(ValidationAlertType.Stop, ValidationAlertType.Warning, ValidationAlertType.Information), static v => v.AlertStyle, static (v, x) => v.AlertStyle = x));
         validation.Add(CellsTable.Field<Validation, bool>("ignoreBlank", "Whether an empty cell is accepted.", ValueKinds.Boolean, static v => v.IgnoreBlank, static (v, x) => v.IgnoreBlank = x));
         validation.Add(CellsTable.Field<Validation, bool>("inCellDropDown", "Whether a List shows its drop-down.", ValueKinds.Boolean, static v => v.InCellDropDown, static (v, x) => v.InCellDropDown = x));
         validation.Add(CellsTable.Field<Validation, bool>("showInput", "Whether the input message shows when a cell is selected.", ValueKinds.Boolean, static v => v.ShowInput, static (v, x) => v.ShowInput = x));
@@ -100,7 +100,7 @@ internal static class SheetObjects
         ObjectKind<FormatConditionCollection> format = new("conditionalFormatting", "A conditional format: the areas it covers and its rules, named by its first area, such as B2:B20. Two formats with the same first area cannot be told apart: give one more rules instead.");
         format.Add(CellsTable.Field<FormatConditionCollection, string>("areas", "The areas it covers, separated by spaces.", ValueKinds.Text,
             static f => Areas(Enumerable.Range(0, f.RangeCount).Select(f.GetCellArea))));
-        table.Place(sheet, format, CellsTable.ByPlace<FormatConditionCollection>("conditionalFormatting", static w => Enumerable.Range(0, w.ConditionalFormattings.Count).Select(index => w.ConditionalFormattings[index]), static f => CellsTable.FirstOf(Enumerable.Range(0, f.RangeCount).Select(f.GetCellArea))),
+        table.Place(sheet, format, CellsTable.ByPlace<FormatConditionCollection>("conditionalFormatting", static w => Enumerable.Range(0, w.ConditionalFormattings.Count).Select(index => w.ConditionalFormattings[index]), FirstArea),
             new Adder<Sheet, FormatConditionCollection>(
                 "conditionalFormatting",
                 "Adds a conditional format on an area with its first rule; the rule's rows then set its formatting.",
@@ -115,7 +115,7 @@ internal static class SheetObjects
 
         ObjectKind<Numbered<FormatCondition>> rule = new("rule", "A rule of a conditional format: when it applies and how the cells then look.");
         rule.Add(Read<FormatCondition, FormatConditionType>("type", "What the rule tests.", ValueKinds.Enum<FormatConditionType>(), static c => c.Type));
-        rule.Add(Write<FormatCondition, OperatorType>("operator", "For CellValue: how the value compares with formula1 and formula2.", ValueKinds.Enum<OperatorType>(), static c => c.Operator, static (c, v) => c.Operator = v) with { When = static r => r.Item.Type == FormatConditionType.CellValue });
+        rule.Add(Write<FormatCondition, OperatorType>("operator", "For CellValue: how the value compares with formula1 and formula2.", Comparisons, static c => c.Operator, static (c, v) => c.Operator = v) with { When = static r => r.Item.Type == FormatConditionType.CellValue });
         rule.Add(Write<FormatCondition, string>("formula1", "For CellValue the first bound; for Expression the formula, without '='; for the text tests the text.", CellsForms.Text, static c => c.Formula1 ?? "", static (c, v) => c.Formula1 = v) with { When = static r => r.Item.Type is FormatConditionType.CellValue or FormatConditionType.Expression or FormatConditionType.ContainsText or FormatConditionType.NotContainsText or FormatConditionType.BeginsWith or FormatConditionType.EndsWith });
         rule.Add(Write<FormatCondition, string>("formula2", "For CellValue with Between or NotBetween: the second bound.", CellsForms.Text, static c => c.Formula2 ?? "", static (c, v) => c.Formula2 = v) with { When = static r => r.Item.Type == FormatConditionType.CellValue });
         rule.Add(Write<FormatCondition, bool>("stopIfTrue", "Whether the rules after this one are skipped where it applies.", ValueKinds.Boolean, static c => c.StopIfTrue, static (c, v) => c.StopIfTrue = v));
@@ -127,7 +127,7 @@ internal static class SheetObjects
         rule.Add(RuleStyle("style.font.color", "The font's color where the rule applies; null for unchanged.", CellsForms.Color, static s => s.Font.Color, static (s, v) => s.Font.Color = v));
         rule.Add(RuleStyle("style.font.isBold", "Whether the font is bold where the rule applies.", ValueKinds.Boolean, static s => s.Font.IsBold, static (s, v) => s.Font.IsBold = v));
         rule.Add(RuleStyle("style.font.isItalic", "Whether the font is italic where the rule applies.", ValueKinds.Boolean, static s => s.Font.IsItalic, static (s, v) => s.Font.IsItalic = v));
-        rule.Add(RuleStyle("style.pattern", "The fill's pattern where the rule applies; Solid fills with style.foregroundColor.", ValueKinds.Enum<FillPattern>(), static s => s.Pattern, static (s, v) => s.Pattern = v));
+        rule.Add(RuleStyle("style.pattern", "The fill's pattern where the rule applies; Solid fills with style.foregroundColor.", Patterns, static s => s.Pattern, static (s, v) => s.Pattern = v));
         rule.Add(RuleStyle("style.foregroundColor", "The fill's color where the rule applies.", CellsForms.Color, static s => s.ForegroundColor, static (s, v) => s.ForegroundColor = v));
         table.Place(format, rule, CellsTable.ByOrdinal<FormatConditionCollection, FormatCondition>("rule", static f => f.Count, static (f, index) => f[index]),
             new Adder<FormatConditionCollection, Numbered<FormatCondition>>(
@@ -161,7 +161,7 @@ internal static class SheetObjects
         list.Add(Read<ListObject, string>("area", "The cells it covers, its header row included.", ValueKinds.Text, static t => CellsTable.Anchor(t.StartRow, t.StartColumn, t.EndRow, t.EndColumn)));
         list.Add(Read<ListObject, bool>("showHeaderRow", "Whether its first row is the header row.", ValueKinds.Boolean, static t => t.ShowHeaderRow));
         list.Add(Write<ListObject, bool>("showTotals", "Whether a totals row shows below it.", ValueKinds.Boolean, static t => t.ShowTotals, static (t, v) => t.ShowTotals = v));
-        list.Add(Write<ListObject, TableStyleType>("tableStyleType", "Its built-in style.", CellsForms.EnumWithout(TableStyleType.Custom), static t => t.TableStyleType, static (t, v) => t.TableStyleType = v));
+        list.Add(Write<ListObject, TableStyleType>("tableStyleType", "Its built-in style.", TableStyles, static t => t.TableStyleType, static (t, v) => t.TableStyleType = v));
         list.Add(Write<ListObject, bool>("showTableStyleFirstColumn", "Whether the style marks the first column.", ValueKinds.Boolean, static t => t.ShowTableStyleFirstColumn, static (t, v) => t.ShowTableStyleFirstColumn = v) with { When = static t => t.Item.TableStyleType != TableStyleType.None });
         list.Add(Write<ListObject, bool>("showTableStyleLastColumn", "Whether the style marks the last column.", ValueKinds.Boolean, static t => t.ShowTableStyleLastColumn, static (t, v) => t.ShowTableStyleLastColumn = v) with { When = static t => t.Item.TableStyleType != TableStyleType.None });
         list.Add(Write<ListObject, bool>("showTableStyleRowStripes", "Whether the style bands the rows.", ValueKinds.Boolean, static t => t.ShowTableStyleRowStripes, static (t, v) => t.ShowTableStyleRowStripes = v) with { When = static t => t.Item.TableStyleType != TableStyleType.None });
@@ -215,7 +215,7 @@ internal static class SheetObjects
                 "shape",
                 "Draws a shape over an area of cells.",
                 [
-                    Argument.Value("type", "The shape's geometry.", CellsForms.EnumWithout(AutoShapeType.Unknown, AutoShapeType.TextBox)),
+                    Argument.Value("type", "The shape's geometry.", ShapeTypes),
                     Argument.Value("area", "The cells it covers, such as B2:D8.", CellsForms.AreaForm),
                 ],
                 static (parent, args) =>
@@ -235,7 +235,7 @@ internal static class SheetObjects
                 "chart",
                 "Draws a chart of one series over an area of cells.",
                 [
-                    Argument.Value("type", "The chart's type; the engine creates the classic types only.", CellsForms.EnumWithout(ChartType.Waterfall, ChartType.Treemap, ChartType.Sunburst, ChartType.Histogram, ChartType.BoxAndWhisker, ChartType.Funnel, ChartType.Map, ChartType.Unknown)),
+                    Argument.Value("type", "The chart's type; the engine creates the classic types only.", ChartTypes),
                     Argument.Value("data", "The series' values, such as Sheet1!$B$2:$B$9; no & or <, which the engine cannot write into a chart.", CellsForms.ChartData),
                     Argument.Value("area", "The cells it covers, such as F2:M18.", CellsForms.AreaForm),
                 ],
@@ -250,8 +250,8 @@ internal static class SheetObjects
 
     private static Argument[] RuleArguments() =>
     [
-        Argument.Value("type", "What the rule tests.", ValueKinds.Enum<FormatConditionType>()),
-        Argument.Value("operator", "For CellValue: how the value compares with formula1 and formula2; None when not given.", ValueKinds.Enum<OperatorType>(), required: false),
+        Argument.Value("type", "What the rule tests.", RuleTypes),
+        Argument.Value("operator", "For CellValue, which needs one: how the value compares with formula1 and formula2.", Comparisons, required: false),
         Argument.Value("formula1", "For CellValue the first bound; for Expression the formula, without '='; for the text tests the text.", CellsForms.Text, required: false),
         Argument.Value("formula2", "For CellValue with Between or NotBetween: the second bound.", CellsForms.Text, required: false),
     ];
@@ -266,6 +266,9 @@ internal static class SheetObjects
             ? format.Add(first, args.Get<FormatConditionType>("type"), comparison, formula1, formula2)
             : format.AddCondition(args.Get<FormatConditionType>("type"), comparison, formula1, formula2);
     }
+
+    /// <summary>The area that names a conditional format, and with it the place of its rules.</summary>
+    public static Area FirstArea(FormatConditionCollection format) => CellsTable.FirstOf(Enumerable.Range(0, format.RangeCount).Select(format.GetCellArea));
 
     private static string Areas(IEnumerable<CellArea> areas) => string.Join(' ', areas.Select(static area => CellsTable.AreaOf(area).ToString()));
 
@@ -282,4 +285,65 @@ internal static class SheetObjects
             set(style, value);
             condition.Style = style;
         });
+
+    private static readonly ValueKind<ValidationType> ValidationTypes = ValueKinds.Enum(
+        ValidationType.AnyValue, ValidationType.WholeNumber, ValidationType.Decimal, ValidationType.List, ValidationType.Date, ValidationType.Time,
+        ValidationType.TextLength, ValidationType.Custom);
+
+    private static readonly ValueKind<OperatorType> Operators = ValueKinds.Enum(
+        OperatorType.Between, OperatorType.Equal, OperatorType.GreaterThan, OperatorType.GreaterOrEqual, OperatorType.LessThan, OperatorType.LessOrEqual,
+        OperatorType.None, OperatorType.NotBetween, OperatorType.NotEqual);
+
+    // Only a CellValue rule compares, and the engine writes one compared by None in a way Excel cannot open.
+    private static readonly ValueKind<OperatorType> Comparisons = ValueKinds.Enum(
+        OperatorType.Between, OperatorType.Equal, OperatorType.GreaterThan, OperatorType.GreaterOrEqual, OperatorType.LessThan, OperatorType.LessOrEqual,
+        OperatorType.NotBetween, OperatorType.NotEqual);
+
+    // No TimePeriod: the engine writes the rule without its time period, and has nothing to set one with.
+    private static readonly ValueKind<FormatConditionType> RuleTypes = ValueKinds.Enum(
+        FormatConditionType.CellValue, FormatConditionType.Expression, FormatConditionType.ContainsText, FormatConditionType.NotContainsText,
+        FormatConditionType.BeginsWith, FormatConditionType.EndsWith, FormatConditionType.DuplicateValues, FormatConditionType.UniqueValues,
+        FormatConditionType.Top10, FormatConditionType.Bottom10, FormatConditionType.AboveAverage, FormatConditionType.BelowAverage,
+        FormatConditionType.ColorScale, FormatConditionType.DataBar, FormatConditionType.IconSet);
+
+    private static readonly ValueKind<FillPattern> Patterns = ValueKinds.Enum(
+        FillPattern.None, FillPattern.Solid, FillPattern.MediumGray, FillPattern.DarkGray, FillPattern.LightGray, FillPattern.Gray125, FillPattern.Gray0625,
+        FillPattern.DarkHorizontal, FillPattern.DarkVertical, FillPattern.DarkDown, FillPattern.DarkUp, FillPattern.DarkGrid, FillPattern.DarkTrellis,
+        FillPattern.LightHorizontal, FillPattern.LightVertical, FillPattern.LightDown, FillPattern.LightUp, FillPattern.LightGrid, FillPattern.LightTrellis);
+
+    // No Custom: the engine does not keep it.
+    private static readonly ValueKind<TableStyleType> TableStyles = ValueKinds.Enum(
+        TableStyleType.None, TableStyleType.TableStyleLight1, TableStyleType.TableStyleLight2, TableStyleType.TableStyleLight3,
+        TableStyleType.TableStyleLight4, TableStyleType.TableStyleLight5, TableStyleType.TableStyleLight6, TableStyleType.TableStyleLight7,
+        TableStyleType.TableStyleLight8, TableStyleType.TableStyleLight9, TableStyleType.TableStyleLight10, TableStyleType.TableStyleLight11,
+        TableStyleType.TableStyleLight12, TableStyleType.TableStyleLight13, TableStyleType.TableStyleLight14, TableStyleType.TableStyleLight15,
+        TableStyleType.TableStyleLight16, TableStyleType.TableStyleLight17, TableStyleType.TableStyleLight18, TableStyleType.TableStyleLight19,
+        TableStyleType.TableStyleLight20, TableStyleType.TableStyleLight21, TableStyleType.TableStyleMedium1, TableStyleType.TableStyleMedium2,
+        TableStyleType.TableStyleMedium3, TableStyleType.TableStyleMedium4, TableStyleType.TableStyleMedium5, TableStyleType.TableStyleMedium6,
+        TableStyleType.TableStyleMedium7, TableStyleType.TableStyleMedium8, TableStyleType.TableStyleMedium9, TableStyleType.TableStyleMedium10,
+        TableStyleType.TableStyleMedium11, TableStyleType.TableStyleMedium12, TableStyleType.TableStyleMedium13, TableStyleType.TableStyleMedium14,
+        TableStyleType.TableStyleMedium15, TableStyleType.TableStyleMedium16, TableStyleType.TableStyleMedium17, TableStyleType.TableStyleMedium18,
+        TableStyleType.TableStyleMedium19, TableStyleType.TableStyleMedium20, TableStyleType.TableStyleMedium21, TableStyleType.TableStyleMedium22,
+        TableStyleType.TableStyleMedium23, TableStyleType.TableStyleMedium24, TableStyleType.TableStyleMedium25, TableStyleType.TableStyleMedium26,
+        TableStyleType.TableStyleMedium27, TableStyleType.TableStyleMedium28, TableStyleType.TableStyleDark1, TableStyleType.TableStyleDark2,
+        TableStyleType.TableStyleDark3, TableStyleType.TableStyleDark4, TableStyleType.TableStyleDark5, TableStyleType.TableStyleDark6,
+        TableStyleType.TableStyleDark7, TableStyleType.TableStyleDark8, TableStyleType.TableStyleDark9, TableStyleType.TableStyleDark10,
+        TableStyleType.TableStyleDark11);
+
+    // No Unknown, which names no geometry; no TextBox, which the engine does not keep; no Cylinder, which Excel cannot open.
+    private static readonly ValueKind<AutoShapeType> ShapeTypes = ValueKinds.Enum(
+        AutoShapeType.Rectangle, AutoShapeType.RoundedRectangle, AutoShapeType.Ellipse, AutoShapeType.Triangle, AutoShapeType.RightTriangle,
+        AutoShapeType.Diamond, AutoShapeType.Pentagon, AutoShapeType.Hexagon, AutoShapeType.Octagon, AutoShapeType.Plus, AutoShapeType.Cube,
+        AutoShapeType.Heart, AutoShapeType.Lightning, AutoShapeType.Sun, AutoShapeType.Moon, AutoShapeType.Cloud, AutoShapeType.RightArrow,
+        AutoShapeType.LeftArrow, AutoShapeType.UpArrow, AutoShapeType.DownArrow, AutoShapeType.LeftRightArrow, AutoShapeType.UpDownArrow,
+        AutoShapeType.Star4Point, AutoShapeType.Star5Point, AutoShapeType.Star6Point, AutoShapeType.Star7Point, AutoShapeType.Star8Point,
+        AutoShapeType.Star10Point, AutoShapeType.Star12Point, AutoShapeType.Star16Point, AutoShapeType.Star24Point, AutoShapeType.Star32Point,
+        AutoShapeType.MathPlus, AutoShapeType.StraightConnector, AutoShapeType.BentConnector, AutoShapeType.CurvedConnector);
+
+    // The engine cannot create a Waterfall, Treemap, Sunburst, Histogram, BoxAndWhisker, Funnel or Map, and Unknown names no type;
+    // it writes a Contour as a surface chart without the top view, which Excel shows as a 3-D surface.
+    private static readonly ValueKind<ChartType> ChartTypes = ValueKinds.Enum(
+        ChartType.Bar, ChartType.Column, ChartType.Line, ChartType.Area, ChartType.Pie, ChartType.Doughnut, ChartType.Scatter, ChartType.Bubble,
+        ChartType.Radar, ChartType.Stock, ChartType.Bar3D, ChartType.Column3D, ChartType.Line3D, ChartType.Area3D, ChartType.Pie3D,
+        ChartType.Surface3D, ChartType.SurfaceWireframe3D);
 }

@@ -30,7 +30,7 @@ internal static class SheetKinds
             Set = static (found, name) => found.Worksheet.Name = Unique(found.Book, name, found.Worksheet.Name),
         });
         sheet.Add(new Row<Sheet, int>("index", "The position in the workbook, from 0.", ValueKinds.Integer, static found => found.Index));
-        sheet.Add(new Row<Sheet, VisibilityType>("visibilityType", "Whether the sheet shows; VeryHidden cannot be shown from Excel's menus.", ValueKinds.Enum<VisibilityType>(), static found => found.Worksheet.VisibilityType) { Set = static (found, value) => found.Worksheet.VisibilityType = value });
+        sheet.Add(new Row<Sheet, VisibilityType>("visibilityType", "Whether the sheet shows; VeryHidden cannot be shown from Excel's menus.", ValueKinds.Enum(VisibilityType.Visible, VisibilityType.Hidden, VisibilityType.VeryHidden), static found => found.Worksheet.VisibilityType) { Set = static (found, value) => found.Worksheet.VisibilityType = value });
         sheet.Add(new Row<Sheet, Color>("tabColor", "The color of the sheet's tab; null for none.", CellsForms.Color, static found => found.Worksheet.TabColor) { Set = static (found, value) => found.Worksheet.TabColor = value });
         sheet.Add(Flag("showGridlines", "Whether gridlines show.", static w => w.ShowGridlines, static (w, v) => w.ShowGridlines = v));
         sheet.Add(Flag("showRowColumnHeaders", "Whether row numbers and column letters show.", static w => w.ShowRowColumnHeaders, static (w, v) => w.ShowRowColumnHeaders = v));
@@ -67,8 +67,8 @@ internal static class SheetKinds
     public static void PlaceSettings(DocumentTable<Workbook> table, ObjectKind<Sheet> sheet)
     {
         ObjectKind<PageSetup> page = new("pageSetup", "How a sheet prints and exports to PDF.");
-        page.Add(CellsTable.Field("orientation", "Portrait or Landscape; Default is the printer's.", ValueKinds.Enum<PageOrientationType>(), static (PageSetup p) => p.Orientation, static (p, v) => p.Orientation = v));
-        page.Add(CellsTable.Field("paperSize", "The paper size.", ValueKinds.Enum<PaperSizeType>(), static (PageSetup p) => p.PaperSize, static (p, v) => p.PaperSize = v));
+        page.Add(CellsTable.Field("orientation", "Portrait or Landscape; Default is the printer's.", ValueKinds.Enum(PageOrientationType.Default, PageOrientationType.Portrait, PageOrientationType.Landscape), static (PageSetup p) => p.Orientation, static (p, v) => p.Orientation = v));
+        page.Add(CellsTable.Field("paperSize", "The paper size.", PaperSizes, static (PageSetup p) => p.PaperSize, static (p, v) => p.PaperSize = v));
         page.Add(CellsTable.Field("firstPageNumber", "The number of the first page; null to count from 1.", CellsForms.OptionalInteger, static (PageSetup p) => p.FirstPageNumber, static (p, v) => p.FirstPageNumber = v));
         page.Add(CellsTable.Field("scale", "The print scale in percent, 10 to 400; null for none.", CellsForms.OptionalInteger, static (PageSetup p) => p.Scale, static (p, v) => p.Scale = v));
         page.Add(CellsTable.Field("fitToPagesWide", "How many pages wide the sheet is fitted to; null for no fitting.", CellsForms.OptionalInteger, static (PageSetup p) => p.FitToPagesWide, static (p, v) => p.FitToPagesWide = v));
@@ -114,6 +114,10 @@ internal static class SheetKinds
             : throw new CliError(ErrorCode.OPS_INVALID, $"the name '{name}' is the name of sheet '{taken}' but for case; sheet names differ in more than case",
                 new System.Text.Json.Nodes.JsonObject { ["requested"] = name });
     }
+
+    private static readonly ValueKind<PaperSizeType> PaperSizes = ValueKinds.Enum(
+        PaperSizeType.Default, PaperSizeType.PaperLetter, PaperSizeType.PaperTabloid, PaperSizeType.PaperLegal, PaperSizeType.PaperStatement,
+        PaperSizeType.PaperExecutive, PaperSizeType.PaperA3, PaperSizeType.PaperA4, PaperSizeType.PaperA5, PaperSizeType.PaperB4, PaperSizeType.PaperB5);
 
     private static IEnumerable<Sheet> Sheets(Workbook book) => book.Worksheets.Select((worksheet, index) => new Sheet(worksheet, index, book));
 

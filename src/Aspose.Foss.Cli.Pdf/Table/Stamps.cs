@@ -10,13 +10,17 @@ internal static class Stamps
 
     private static TableAction<Document> StampText() => new(
         "stamp_text",
-        "Stamps text onto a page as its content, at x, y or by alignment, upright on the page as displayed.",
+        "Stamps text onto a page as its content, upright on the page as displayed: at x and y, unless an alignment places it on the page.",
         [
             Argument.Address("page", "The page.", "page"),
             Argument.Value("text", "The text.", ValueKinds.Text),
             .. Placing,
-            Argument.Value("horizontalAlignment", "Aligns the stamp across the page instead of by x.", ValueKinds.Enum<HorizontalAlignment>(), required: false),
-            Argument.Value("verticalAlignment", "Aligns the stamp up and down the page instead of by y.", ValueKinds.Enum<VerticalAlignment>(), required: false),
+            // The engine's other members add nothing: None, Justify and FullJustify place the stamp as Left does, and the
+            // vertical None moves it down from y, off the page's bottom edge when y is not given.
+            Argument.Value("horizontalAlignment", "Left puts its left edge at x, or at 0 when x is not given, as no alignment does; Center and Right place it at the middle or the right edge of the page and ignore x.",
+                ValueKinds.Enum(HorizontalAlignment.Left, HorizontalAlignment.Center, HorizontalAlignment.Right), required: false),
+            Argument.Value("verticalAlignment", "Bottom puts its bottom edge at y, or at 0 when y is not given, as no alignment does; Top and Center place it at the top edge or the middle of the page and ignore y.",
+                ValueKinds.Enum(VerticalAlignment.Top, VerticalAlignment.Center, VerticalAlignment.Bottom), required: false),
             Argument.Value("fontSize", "The font size in points; 10 when not given.", ValueKinds.Number, required: false),
             Argument.Value("color", "The text color; black when not given.", ValueKinds.Color, required: false),
         ],

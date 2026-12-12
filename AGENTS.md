@@ -21,6 +21,8 @@ declared is refused, and the refusal names what was requested and what is availa
 - A product only declares. It holds no "if unsupported, fail" code; `Core` and `Host` derive
   every refusal, the help and `schema` from the one declaration.
 - The CLI writes the declaration; it never asks the engine what it supports.
+- A row or argument that is written lists the members of its enumeration; only a row that is read
+  lists all of the engine's members.
 - Whatever enters a declaration has a test that passes on the real engine. What has no test
   does not enter.
 - The CLI reaches a document only through the engine's public API. It parses no file format

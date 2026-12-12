@@ -5,8 +5,8 @@ using Aspose.Foss.Cli.Core;
 namespace Aspose.Foss.Cli.Cells;
 
 /// <summary>
-/// What Excel requires of the tables of a workbook and the engine does not check. It is checked when the workbook
-/// is saved, so that it holds after every operation, whichever wrote the cells or the names involved.
+/// What Excel requires of the tables and conditional formats of a workbook and the engine does not check. It is
+/// checked when the workbook is saved, so that it holds after every operation, whichever wrote what is involved.
 /// </summary>
 internal static class TableChecks
 {
@@ -35,6 +35,30 @@ internal static class TableChecks
                 if (table.ShowHeaderRow)
                 {
                     CheckHeaders(sheet, table, at);
+                }
+            }
+
+            CheckComparisons(sheet);
+        }
+    }
+
+    /// <summary>
+    /// The engine writes a CellValue rule added without an operator, which is then None, as <c>&lt;cfRule type="cellIs"&gt;</c> without the
+    /// operator attribute that type requires, and Excel cannot open the file.
+    /// </summary>
+    private static void CheckComparisons(Worksheet sheet)
+    {
+        for (int index = 0; index < sheet.ConditionalFormattings.Count; index++)
+        {
+            FormatConditionCollection format = sheet.ConditionalFormattings[index];
+            for (int rule = 0; rule < format.Count; rule++)
+            {
+                if (format[rule] is { Type: FormatConditionType.CellValue, Operator: OperatorType.None })
+                {
+                    string place = SheetObjects.FirstArea(format).Place;
+                    throw Refusal($"rule {Locators.Ordinal(rule)} of the conditional format on {place} of sheet {sheet.Name} is a CellValue rule without a comparison, "
+                        + "and Excel cannot open a file that holds one. Give the rule an operator, such as GreaterThan or Between.",
+                        Locators.Address("sheet", sheet.Name, "conditionalFormatting", place, "rule", Locators.Ordinal(rule)));
                 }
             }
         }

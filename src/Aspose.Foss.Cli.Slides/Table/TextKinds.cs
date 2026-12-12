@@ -43,9 +43,9 @@ internal static class TextKinds
         ObjectKind<TextParagraph> kind = new("paragraph", "A paragraph of a shape's, a table cell's or the notes' text.");
         // The engine's paragraph text setter keeps the value in memory only; a run's text is written.
         kind.Add(new Row<TextParagraph, string>("text", "The paragraph's text; change it through its runs.", ValueKinds.Text, p => p.Engine.Text));
-        kind.Add(Format("alignment", "The horizontal alignment; NotDefined inherits it.", ValueKinds.Enum<TextAlignment>(), f => f.Alignment, (f, v) => f.Alignment = v));
+        kind.Add(Format("alignment", "The horizontal alignment; NotDefined inherits it.", Alignments, f => f.Alignment, (f, v) => f.Alignment = v));
         kind.Add(Format("depth", "The outline level, from 0.", ValueKinds.Integer, f => f.Depth, (f, v) => f.Depth = v));
-        kind.Add(Format("bullet.type", "The kind of bullet; NotDefined inherits it.", ValueKinds.Enum<BulletType>(), f => f.Bullet.Type, (f, v) => f.Bullet.Type = v));
+        kind.Add(Format("bullet.type", "The kind of bullet; NotDefined inherits it.", Bullets, f => f.Bullet.Type, (f, v) => f.Bullet.Type = v));
         kind.Add(Format("bullet.char", "The bullet character of a Symbol bullet.", ValueKinds.Text, f => f.Bullet.Char, (f, v) => f.Bullet.Char = v));
         kind.Add(Format("marginLeft", "The left margin in points.", ValueKinds.Number, f => SlidesValues.Points(f.MarginLeft), (f, v) => f.MarginLeft = (float)v));
         kind.Add(Format("indent", "The first line's indent in points.", ValueKinds.Number, f => SlidesValues.Points(f.Indent), (f, v) => f.Indent = (float)v));
@@ -63,7 +63,7 @@ internal static class TextKinds
         kind.Add(Character("fontHeight", "The font size in points; absent when inherited.", ValueKinds.Number, f => SlidesValues.Points(f.FontHeight), (f, v) => f.FontHeight = (float)v));
         kind.Add(Character("fontBold", "Bold; absent when inherited, and null inherits it again.", SlidesValues.Flag, f => f.FontBold, (f, v) => f.FontBold = v));
         kind.Add(Character("fontItalic", "Italic; absent when inherited, and null inherits it again.", SlidesValues.Flag, f => f.FontItalic, (f, v) => f.FontItalic = v));
-        kind.Add(Character("fontUnderline", "The underline; NotDefined inherits it.", ValueKinds.Enum<TextUnderlineType>(), f => f.FontUnderline, (f, v) => f.FontUnderline = v));
+        kind.Add(Character("fontUnderline", "The underline; NotDefined inherits it.", Underlines, f => f.FontUnderline, (f, v) => f.FontUnderline = v));
         SlidesValues.AddFill<TextRun, TextRun>(kind, r => r.Engine.PortionFormat!.FillFormat!, (r, color) => RefuseMisplacedFill(r.Engine.PortionFormat!, color));
         return kind;
     }
@@ -146,6 +146,19 @@ internal static class TextKinds
             throw Misplaced($"the run has a text outline, or a font or an underline line or fill of its own and no text effects, and its fill.fillType is not {to} yet, so the engine would write the new fill out of order among them");
         }
     }
+
+    private static readonly ValueKind<TextAlignment> Alignments = ValueKinds.Enum(
+        TextAlignment.NotDefined, TextAlignment.Left, TextAlignment.Center, TextAlignment.Right, TextAlignment.Justify, TextAlignment.JustifyLow,
+        TextAlignment.Distributed);
+
+    // No Picture: the engine writes an empty a:buBlip, which PowerPoint cannot open, and the CLI has no way to give the picture.
+    private static readonly ValueKind<BulletType> Bullets = ValueKinds.Enum(BulletType.NotDefined, BulletType.None, BulletType.Symbol, BulletType.Numbered);
+
+    private static readonly ValueKind<TextUnderlineType> Underlines = ValueKinds.Enum(
+        TextUnderlineType.NotDefined, TextUnderlineType.None, TextUnderlineType.Words, TextUnderlineType.Single, TextUnderlineType.Double,
+        TextUnderlineType.Heavy, TextUnderlineType.Dotted, TextUnderlineType.HeavyDotted, TextUnderlineType.Dashed, TextUnderlineType.HeavyDashed,
+        TextUnderlineType.LongDashed, TextUnderlineType.HeavyLongDashed, TextUnderlineType.DotDash, TextUnderlineType.HeavyDotDash,
+        TextUnderlineType.DotDotDash, TextUnderlineType.HeavyDotDotDash, TextUnderlineType.Wavy, TextUnderlineType.HeavyWavy, TextUnderlineType.DoubleWavy);
 
     private static CliError Misplaced(string why) => new(ErrorCode.FEATURE_UNSUPPORTED,
         $"{why}, and PowerPoint drops what stands out of the schema's order when it opens the file, though this CLI reads it back as set; {WhatWorks}");

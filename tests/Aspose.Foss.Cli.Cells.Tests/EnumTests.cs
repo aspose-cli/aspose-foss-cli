@@ -31,6 +31,9 @@ public sealed class EnumTests : IDisposable
             .SelectMany(arg => Members(arg!).Select(member => ($"{add!["name"]}.{arg!["name"]}", member))))
         .Distinct()];
 
+    // A CellValue rule is saved only with a comparison.
+    private static string Comparison(string type) => type == "CellValue" ? """, "operator": "GreaterThan", "formula1": "1" """ : "";
+
     [Theory]
     [MemberData(nameof(RowMembers))]
     public void Every_member_a_settable_row_offers_is_held_by_the_saved_file(string row, string member)
@@ -53,9 +56,9 @@ public sealed class EnumTests : IDisposable
         const string Format = """{"add": "conditionalFormatting", "in": "sheet/Sheet1", "args": {"area": "B2:B9", "type": "Expression", "formula1": "1"}}""";
         string[] ops = argument switch
         {
-            "conditionalFormatting.type" => [Add("conditionalFormatting", $$"""{"area": "B2:B9", "type": "{{member}}"}""")],
+            "conditionalFormatting.type" => [Add("conditionalFormatting", $$"""{"area": "B2:B9", "type": "{{member}}"{{Comparison(member)}} }""")],
             "conditionalFormatting.operator" => [Add("conditionalFormatting", $$"""{"area": "B2:B9", "type": "CellValue", "operator": "{{member}}", "formula1": "1", "formula2": "2"}""")],
-            "rule.type" => [Format, Add("rule", $$"""{"type": "{{member}}"}""", "sheet/Sheet1/conditionalFormatting/B2:B9")],
+            "rule.type" => [Format, Add("rule", $$"""{"type": "{{member}}"{{Comparison(member)}} }""", "sheet/Sheet1/conditionalFormatting/B2:B9")],
             "rule.operator" => [Format, Add("rule", $$"""{"type": "CellValue", "operator": "{{member}}", "formula1": "1", "formula2": "2"}""", "sheet/Sheet1/conditionalFormatting/B2:B9")],
             "shape.type" => [Add("shape", $$"""{"type": "{{member}}", "area": "B2:C3"}""")],
             "chart.type" => [

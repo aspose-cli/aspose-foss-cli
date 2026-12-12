@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
 using Aspose.Pdf;
 using Aspose.Pdf.Facades;
+using SkiaSharp;
 
 namespace Aspose.Foss.Cli.Pdf.Tests;
 
@@ -63,6 +64,35 @@ public class SplitTests
         Assert.Equal([""], Engine.PageTexts(part));
         Assert.Equal([0], Engine.PicturesPerPage(part));
     }
+
+    // What a page draws through the resources the pages share stays in its part: a pattern and a soft mask that draw a
+    // picture no content stream names. The same renderer draws the part's page and the input's, so they are equal.
+    [Fact]
+    public void A_part_shows_its_page_as_the_input_does_where_a_pattern_and_a_soft_mask_draw_from_resources_the_pages_share()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.SharedTint(workspace.PathOf("in.pdf"));
+        string parts = workspace.PathOf("parts");
+
+        Expect.Success(Cli.Run("pdf", "split", input, "--pages", "2", "--out-dir", parts));
+
+        using SKBitmap page = Render(input, "2", workspace.PathOf("input-page"));
+        using SKBitmap part = Render(Path.Combine(parts, "part-1.pdf"), "1", workspace.PathOf("part-page"));
+        Assert.True(Drawn(page, Samples.TiledArea) && Drawn(page, Samples.MaskedArea), "the input's page must show the pattern and the masked fill for this test to see them");
+        Assert.Equal((page.Width, page.Height), (part.Width, part.Height));
+        Assert.True(page.GetPixelSpan().SequenceEqual(part.GetPixelSpan()), "the part's page does not look like the input's");
+    }
+
+    private static SKBitmap Render(string file, string pages, string directory)
+    {
+        JsonObject result = Expect.Success(Cli.Run("pdf", "render", file, "--to", "png", "--dpi", "72", "--pages", pages, "--out-dir", directory));
+        return SKBitmap.Decode((string)Assert.Single(result["outputs"]!.AsArray())!["path"]!);
+    }
+
+    /// <summary>Whether a pixel of this area of a page rendered at 72 dpi, one pixel a point, is not white.</summary>
+    private static bool Drawn(SKBitmap page, (int Left, int Bottom, int Right, int Top) area) =>
+        Enumerable.Range(area.Left, area.Right - area.Left).Any(x =>
+            Enumerable.Range(page.Height - area.Top, area.Top - area.Bottom).Any(y => page.GetPixel(x, y) != SKColors.White));
 
     [Fact]
     public void An_encrypted_input_gives_parts_that_open_with_its_password_and_keep_its_restrictions()

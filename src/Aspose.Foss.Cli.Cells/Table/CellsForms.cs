@@ -110,13 +110,6 @@ internal static partial class CellsForms
         static written => ValueKinds.Color.Decode(written) is { IsEmpty: false } color ? EngineColor.FromArgb(255, color.R, color.G, color.B) : EngineColor.Empty,
         static color => color.Equals(EngineColor.Empty) ? null : ValueKinds.Color.Encode(System.Drawing.Color.FromArgb(255, color.R, color.G, color.B)));
 
-    /// <summary>The members of an engine enumeration but those the engine accepts and then cannot write.</summary>
-    public static ValueKind<T> EnumWithout<T>(params T[] unwritable) where T : struct, Enum
-    {
-        T[] members = [.. Enum.GetValues<T>().Except(unwritable)];
-        return ValueKinds.Enum(members[0], members[1..]);
-    }
-
     /// <summary>The reference of a chart's data, such as <c>Sheet1!$B$2:$B$9</c>.</summary>
     /// <remarks>
     /// The engine writes the reference into the chart's XML as it is, so an &amp; or a &lt;, mostly from a sheet's
