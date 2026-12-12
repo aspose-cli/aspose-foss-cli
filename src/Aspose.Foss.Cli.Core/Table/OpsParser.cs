@@ -144,22 +144,11 @@ internal sealed class OpsParser(TableModel model)
         }
 
         string[] settable = [.. kind.Rows.Where(static row => row.Write is not null).Select(static row => row.Name).Distinct()];
-        var values = new List<Prop>();
-        foreach (JsonProperty member in props.EnumerateObject())
-        {
-            if (values.Any(value => value.Name == member.Name))
-            {
-                throw Invalid($"props.{member.Name} is written twice", at);
-            }
-
-            RowEntry row = kind.Rows.FirstOrDefault(row => row.Name == member.Name && row.Write is not null)
-                ?? throw Invalid(kind.Rows.Any(row => row.Name == member.Name)
-                    ? $"row '{member.Name}' of a {kind.Name} is only read"
-                    : $"a {kind.Name} has no row '{member.Name}'", at, member.Name, settable);
-            values.Add(new Prop(member.Name, Decode(row.Kind, member.Value, $"props.{member.Name}", at)));
-        }
-
-        return values;
+        return Decode("props", at, () => ValueKinds.Members(
+            props,
+            name => kind.Rows.FirstOrDefault(row => row.Name == name && row.Write is not null)?.Kind,
+            name => kind.Rows.Any(row => row.Name == name) ? $"row '{name}' of a {kind.Name} is only read" : $"a {kind.Name} has no row '{name}'",
+            settable).ConvertAll(static value => new Prop(value.Key, value.Value)));
     }
 
     /// <summary>The arguments in the order they were declared, which is the order they are fetched in.</summary>
@@ -198,7 +187,7 @@ internal sealed class OpsParser(TableModel model)
         string field = $"args.{argument.Name}";
         return argument switch
         {
-            ValueArgument declared => Decode(declared.Kind, value, field, null),
+            ValueArgument declared => Decode(field, null, () => declared.Kind.DecodeObject(value)),
             AddressArgument declared => AddressArgument(declared, Text(value, field)),
             DocumentArgument { PasswordName: { } password } when args.TryGetProperty(password, out JsonElement variable) =>
                 Reference(index, argument, Text(value, field), Text(variable, $"args.{password}")),
@@ -227,15 +216,17 @@ internal sealed class OpsParser(TableModel model)
     private static string Text(JsonElement value, string field) =>
         value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text ? text : throw Invalid($"{field} is a non-empty string");
 
-    private static object? Decode(ValueKind kind, JsonElement value, string field, string? at)
+    /// <summary>Reads what was written in <paramref name="field"/>; a refusal names the field and the keys below it.</summary>
+    private static T Decode<T>(string field, string? at, Func<T> decode)
     {
         try
         {
-            return kind.DecodeObject(value);
+            return decode();
         }
         catch (FormatException invalid)
         {
-            throw Invalid($"{field}: {invalid.Message}", at);
+            KeyRefusal refused = KeyRefusal.Below(field, invalid);
+            throw Invalid($"{refused.Path}: {refused.Message}", at, refused.Requested, refused.Available);
         }
     }
 

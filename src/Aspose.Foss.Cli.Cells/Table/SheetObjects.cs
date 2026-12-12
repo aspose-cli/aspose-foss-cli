@@ -127,7 +127,7 @@ internal static class SheetObjects
         rule.Add(RuleStyle("style.font.color", "The font's color where the rule applies; null for unchanged.", CellsForms.Color, static s => s.Font.Color, static (s, v) => s.Font.Color = v));
         rule.Add(RuleStyle("style.font.isBold", "Whether the font is bold where the rule applies.", ValueKinds.Boolean, static s => s.Font.IsBold, static (s, v) => s.Font.IsBold = v));
         rule.Add(RuleStyle("style.font.isItalic", "Whether the font is italic where the rule applies.", ValueKinds.Boolean, static s => s.Font.IsItalic, static (s, v) => s.Font.IsItalic = v));
-        rule.Add(RuleStyle("style.pattern", "The fill's pattern where the rule applies; Solid fills with style.foregroundColor.", Patterns, static s => s.Pattern, static (s, v) => s.Pattern = v));
+        rule.Add(RuleStyle("style.pattern", "The fill's pattern where the rule applies; Solid fills with style.foregroundColor.", CellsForms.Patterns, static s => s.Pattern, static (s, v) => s.Pattern = v));
         rule.Add(RuleStyle("style.foregroundColor", "The fill's color where the rule applies.", CellsForms.Color, static s => s.ForegroundColor, static (s, v) => s.ForegroundColor = v));
         table.Place(format, rule, CellsTable.ByOrdinal<FormatConditionCollection, FormatCondition>("rule", static f => f.Count, static (f, index) => f[index]),
             new Adder<FormatConditionCollection, Numbered<FormatCondition>>(
@@ -305,11 +305,6 @@ internal static class SheetObjects
         FormatConditionType.BeginsWith, FormatConditionType.EndsWith, FormatConditionType.DuplicateValues, FormatConditionType.UniqueValues,
         FormatConditionType.Top10, FormatConditionType.Bottom10, FormatConditionType.AboveAverage, FormatConditionType.BelowAverage,
         FormatConditionType.ColorScale, FormatConditionType.DataBar, FormatConditionType.IconSet);
-
-    private static readonly ValueKind<FillPattern> Patterns = ValueKinds.Enum(
-        FillPattern.None, FillPattern.Solid, FillPattern.MediumGray, FillPattern.DarkGray, FillPattern.LightGray, FillPattern.Gray125, FillPattern.Gray0625,
-        FillPattern.DarkHorizontal, FillPattern.DarkVertical, FillPattern.DarkDown, FillPattern.DarkUp, FillPattern.DarkGrid, FillPattern.DarkTrellis,
-        FillPattern.LightHorizontal, FillPattern.LightVertical, FillPattern.LightDown, FillPattern.LightUp, FillPattern.LightGrid, FillPattern.LightTrellis);
 
     // No Custom: the engine does not keep it.
     private static readonly ValueKind<TableStyleType> TableStyles = ValueKinds.Enum(

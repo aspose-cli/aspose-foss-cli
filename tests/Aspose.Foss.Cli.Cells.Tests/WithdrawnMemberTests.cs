@@ -24,6 +24,8 @@ public sealed class WithdrawnMemberTests : IDisposable
         JsonObject error = Cli.CreateFails("OPS_INVALID", workspace.PathOf("book.xlsx"), Data, Format, op);
 
         Assert.Equal(2, (int)error["details"]!["index"]!);
+        Assert.Equal(withdrawn, (string?)error["details"]!["requested"]);
+        Assert.Equal(Types(add), Expect.Strings(error["details"]!["available"]));
         string[] offered = Types(add);
         Assert.DoesNotContain(withdrawn, offered);
         Assert.Contains(kept, offered);

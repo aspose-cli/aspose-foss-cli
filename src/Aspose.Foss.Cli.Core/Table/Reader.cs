@@ -56,7 +56,8 @@ internal static class Reader
 
     /// <summary>
     /// Takes what each object yields from <paramref name="from"/> on. Once <paramref name="limit"/> is reached
-    /// the window ends before the next object, so the hits of one object are never split.
+    /// the window ends before the next object whose address names it alone, so the hits of one object are never
+    /// split and <c>next</c> always works as <c>--from</c>.
     /// </summary>
     private static Window<V> Window<V>(TableModel model, object document, IEnumerable<Reached> selected, string? from, int limit, Func<Reached, IReadOnlyList<V>> take)
     {
@@ -71,7 +72,7 @@ internal static class Reader
                 continue;
             }
 
-            if (items.Count >= limit)
+            if (items.Count >= limit && NamesOne(model, document, found.Address))
             {
                 return new Window<V>(items, found.Address);
             }
@@ -82,6 +83,20 @@ internal static class Reader
         return started
             ? new Window<V>(items, null)
             : throw Refusals.Error(ErrorCode.OPTION_INVALID, $"--from: {first} is not among the objects this command walks", at: first);
+    }
+
+    /// <summary>Whether <c>--from</c> could start at the address: an engine may give two objects the same key, such as two conditional formats over one area.</summary>
+    private static bool NamesOne(TableModel model, object document, string address)
+    {
+        try
+        {
+            Start(model, document, address);
+            return true;
+        }
+        catch (CliError refused) when (refused.Code is ErrorCode.ADDRESS_AMBIGUOUS or ErrorCode.ADDRESS_NOT_FOUND)
+        {
+            return false;
+        }
     }
 
     private static Reached Start(TableModel model, object document, string? at)

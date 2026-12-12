@@ -52,14 +52,15 @@ internal static class CellsActions
         static (_, args) =>
         {
             SheetRange range = args.Get<SheetRange>("range");
-            IReadOnlyList<Action<Style>> settings = args.Get<IReadOnlyList<Action<Style>>>("style");
+            (StyleMember Member, object? Value)[] settings = [.. args.Get<IReadOnlyList<KeyValuePair<string, object?>>>("style")
+                .Select(static setting => (CellStyles.Members.First(member => member.Name == setting.Key), setting.Value))];
             foreach (A1 reference in range.Area.Cells())
             {
                 Cell cell = range.Worksheet.Cells[reference.Row, reference.Column];
                 Style style = cell.GetStyle();
-                foreach (Action<Style> set in settings)
+                foreach ((StyleMember member, object? value) in settings)
                 {
-                    set(style);
+                    member.Set(style, value);
                 }
 
                 cell.SetStyle(style);

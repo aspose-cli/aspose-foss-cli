@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Aspose.Foss.Cli.Core;
 using EngineColor = Aspose.Cells_FOSS.Color;
+using FillPattern = Aspose.Cells_FOSS.FillPattern;
 
 namespace Aspose.Foss.Cli.Cells;
 
@@ -105,6 +106,12 @@ internal static partial class CellsForms
         static rows => new JsonArray([.. rows.Select(static row => (JsonNode)new JsonArray([.. row.Select(Stored.Encode)]))]));
 
     /// <summary>A color written <c>#RRGGBB</c>, or null for none: the form of <see cref="ValueKinds.Color"/>, on the engine's own color type.</summary>
+    /// <summary>The patterns of a fill, of a cell's style and of a conditional format's rule alike.</summary>
+    public static ValueKind<FillPattern> Patterns { get; } = ValueKinds.Enum(
+        FillPattern.None, FillPattern.Solid, FillPattern.MediumGray, FillPattern.DarkGray, FillPattern.LightGray, FillPattern.Gray125, FillPattern.Gray0625,
+        FillPattern.DarkHorizontal, FillPattern.DarkVertical, FillPattern.DarkDown, FillPattern.DarkUp, FillPattern.DarkGrid, FillPattern.DarkTrellis,
+        FillPattern.LightHorizontal, FillPattern.LightVertical, FillPattern.LightDown, FillPattern.LightUp, FillPattern.LightGrid, FillPattern.LightTrellis);
+
     public static ValueKind<EngineColor> Color { get; } = new(
         ValueKinds.Color.Schema,
         static written => ValueKinds.Color.Decode(written) is { IsEmpty: false } color ? EngineColor.FromArgb(255, color.R, color.G, color.B) : EngineColor.Empty,

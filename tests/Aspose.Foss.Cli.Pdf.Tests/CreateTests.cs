@@ -47,6 +47,25 @@ public class CreateTests
         Assert.Equal(400.0, (double)reports[1]["now"]!["height"]!);
     }
 
+    // 9007199254740993 has no double of its own; the page would silently get the width next to it.
+    [Fact]
+    public void A_page_size_written_as_a_whole_number_past_2_to_the_53_is_refused_and_nothing_is_written()
+    {
+        using var workspace = new Workspace();
+        string target = workspace.PathOf("new.pdf");
+        const string ops = """
+            {"ops": [
+              {"set": "document", "props": {"title": "Made here"}},
+              {"add": "page", "in": "document", "args": {"width": 9007199254740993, "height": 400}}
+            ]}
+            """;
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "create", "--ops", ops, "--out", target), "OPS_INVALID", 4);
+
+        Assert.Equal(1, (int)error["details"]!["index"]!);
+        Assert.False(File.Exists(target));
+    }
+
     [Fact]
     public void Create_to_an_extension_other_than_pdf_is_FORMAT_UNSUPPORTED_naming_pdf()
     {

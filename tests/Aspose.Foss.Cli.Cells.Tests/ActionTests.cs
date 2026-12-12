@@ -7,6 +7,9 @@ namespace Aspose.Foss.Cli.Cells.Tests;
 // The two bulk actions, rule by rule as the contract states them, checked with the engine on the saved file.
 public sealed class ActionTests : IDisposable
 {
+    // An op before the refused one, so the index a refusal is reported with is not the default.
+    private const string First = """{"set": "sheet/Sheet1/cell/A1", "props": {"value": 1}}""";
+
     private readonly Workspace workspace = new();
     private readonly string book;
 
@@ -178,12 +181,41 @@ public sealed class ActionTests : IDisposable
         Assert.Null(ops[0]!["returned"]);
     }
 
-    [Theory]
-    [InlineData("{}")]
-    [InlineData("""{"font.bold": true}""")]
-    [InlineData("""{"font.size": "big"}""")]
-    public void Apply_style_without_a_row_with_a_row_style_lacks_or_with_a_wrong_value_is_refused(string style)
+    [Fact]
+    public void Apply_style_without_a_row_is_refused()
     {
-        Cli.CreateFails("OPS_INVALID", book, ApplyStyle("A1:B2", style));
+        Cli.CreateFails("OPS_INVALID", book, ApplyStyle("A1:B2", "{}"));
+    }
+
+    // A style is refused as a set of the same rows on one cell's style is, so a caller reads one kind of refusal.
+    [Fact]
+    public void Apply_style_with_a_row_style_lacks_is_refused_naming_it_and_the_rows_as_a_set_of_the_style_is()
+    {
+        const string Rows = """{"font.isBold": true, "font.bold": true}""";
+
+        JsonObject applied = Cli.CreateFails("OPS_INVALID", book, First, ApplyStyle("A1:A1", Rows));
+        JsonObject set = Cli.CreateFails("OPS_INVALID", book, First, """{"set": "sheet/Sheet1/cell/A1/style", "props": """ + Rows + "}");
+
+        Assert.Equal("font.bold", (string?)applied["details"]!["requested"]);
+        Assert.Equal((string?)set["details"]!["requested"], (string?)applied["details"]!["requested"]);
+        Assert.Equal((int)set["details"]!["index"]!, (int)applied["details"]!["index"]!);
+        Assert.Equal(Expect.Strings(set["details"]!["available"]), Expect.Strings(applied["details"]!["available"]));
+    }
+
+    [Fact]
+    public void Apply_style_with_a_row_written_twice_is_refused()
+    {
+        JsonObject error = Cli.CreateFails("OPS_INVALID", book, First, ApplyStyle("A1:A1", """{"font.isBold": true, "font.isBold": false}"""));
+
+        Assert.Equal(1, (int)error["details"]!["index"]!);
+    }
+
+    [Fact]
+    public void Apply_style_with_a_wrong_value_is_refused_naming_the_row_in_the_message()
+    {
+        JsonObject error = Cli.CreateFails("OPS_INVALID", book, First, ApplyStyle("A1:A1", """{"font.size": "big"}"""));
+
+        Assert.Equal(1, (int)error["details"]!["index"]!);
+        Assert.Contains("args.style.font.size", (string?)error["message"]);
     }
 }

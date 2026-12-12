@@ -19,6 +19,8 @@ public class WithdrawnMemberTests
             """, "OPS_INVALID", 4);
 
         Assert.Equal(1, (int)error["details"]!["index"]!);
+        Assert.Equal("Picture", (string?)error["details"]!["requested"]);
+        Assert.Equal(BulletTypes(), Expect.Strings(error["details"]!["available"]));
         string[] offered = BulletTypes();
         Assert.DoesNotContain("Picture", offered);
         Assert.Contains("Symbol", offered);
