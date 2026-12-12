@@ -17,9 +17,9 @@ internal static class Stamps
             .. Placing,
             // The engine's other members add nothing: None, Justify and FullJustify place the stamp as Left does, and the
             // vertical None moves it down from y, off the page's bottom edge when y is not given.
-            Argument.Value("horizontalAlignment", "Left puts its left edge at x, or at 0 when x is not given, as no alignment does; Center and Right place it at the middle or the right edge of the page and ignore x.",
+            Argument.Value("horizontalAlignment", "Left puts its left edge at x, as no alignment does; Center and Right place it at the middle or the right edge of the page and ignore x.",
                 ValueKinds.Enum(HorizontalAlignment.Left, HorizontalAlignment.Center, HorizontalAlignment.Right), required: false),
-            Argument.Value("verticalAlignment", "Bottom puts its bottom edge at y, or at 0 when y is not given, as no alignment does; Top and Center place it at the top edge or the middle of the page and ignore y.",
+            Argument.Value("verticalAlignment", "Bottom puts its bottom edge at y, as no alignment does; Top and Center place it at the top edge or the middle of the page and ignore y.",
                 ValueKinds.Enum(VerticalAlignment.Top, VerticalAlignment.Center, VerticalAlignment.Bottom), required: false),
             Argument.Value("fontSize", "The font size in points; 10 when not given.", ValueKinds.Number, required: false),
             Argument.Value("color", "The text color; black when not given.", ValueKinds.Color, required: false),
