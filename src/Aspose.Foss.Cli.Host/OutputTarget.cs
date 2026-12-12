@@ -55,13 +55,12 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         }
         catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
         {
-            throw Refusals.FileSystem(ErrorCode.OUTPUT_UNWRITABLE, $"Cannot write beside {Path}.", Path, cause);
+            throw Unwritable($"Cannot write beside {Path}.", stage, cause);
         }
     }
 
     // A name the file system does not take, too long or with a character it refuses, would otherwise fail only
-    // when the command saves, as an engine error about the stage. The system's words name the staged file, which
-    // the caller never gave, so they name the target instead.
+    // when the command saves, as an engine error about the stage.
     private void CheckName(string stage)
     {
         if (Kind != OutputKind.File)
@@ -69,7 +68,15 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
             return;
         }
 
-        string staged = System.IO.Path.Combine(stage, FileName!);
+        // On NTFS a colon names a stream of another file, which the file system creates without a complaint and
+        // a rename cannot publish.
+        if (FileName!.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
+        {
+            throw new CliError(ErrorCode.OUTPUT_UNWRITABLE, $"Cannot create {Path}: its name holds a character this system does not take in a file name.",
+                new JsonObject { ["path"] = Path });
+        }
+
+        string staged = System.IO.Path.Combine(stage, FileName);
         try
         {
             File.Create(staged).Dispose();
@@ -77,9 +84,13 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         }
         catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
         {
-            throw Refusals.FileSystem(ErrorCode.OUTPUT_UNWRITABLE, $"Cannot create {Path}.", Path, cause.Message.Replace(staged, Path, StringComparison.Ordinal));
+            throw Unwritable($"Cannot create {Path}.", stage, cause);
         }
     }
+
+    // The system's words name the stage, which the caller never gave; they name the target instead.
+    private CliError Unwritable(string message, string stage, Exception cause) => Refusals.FileSystem(ErrorCode.OUTPUT_UNWRITABLE, message, Path,
+        cause.Message.Replace(FileName is null ? stage : System.IO.Path.Combine(stage, FileName), Path, StringComparison.Ordinal).Replace(stage, Path, StringComparison.Ordinal));
 
     // Adds output or outputs to the result. Sizes are read in the stage: after the rename another
     // invocation may already have replaced the target.
@@ -89,7 +100,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         {
             string staged = System.IO.Path.Combine(stage, FileName!);
             long size = new FileInfo(staged).Length;
-            Rename(() =>
+            Rename(stage, () =>
             {
                 if (Overwrite)
                 {
@@ -107,7 +118,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
             .Select(file => (Path: System.IO.Path.Combine(Path, System.IO.Path.GetRelativePath(stage, file)), Size: new FileInfo(file).Length))
             .OrderBy(file => file.Path, StringComparer.Ordinal)
             .ToList();
-        Rename(() => NoReplaceRename.Move(stage, Path, directory: true));
+        Rename(stage, () => NoReplaceRename.Move(stage, Path, directory: true));
         result["outputs"] = new JsonArray([.. files.Select(file => Describe(file.Path, file.Size))]);
     }
 
@@ -128,7 +139,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         }
     }
 
-    private void Rename(Action rename)
+    private void Rename(string stage, Action rename)
     {
         try
         {
@@ -140,7 +151,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         }
         catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
         {
-            throw Refusals.FileSystem(ErrorCode.OUTPUT_UNWRITABLE, $"Cannot publish {Path}.", Path, cause);
+            throw Unwritable($"Cannot publish {Path}.", stage, cause);
         }
     }
 

@@ -225,17 +225,17 @@ public class OutputTests
         Expect.Failure(Toy.Run("toy", "write", "--out", workspace.PathOf(Path.Combine("missing", "out.txt"))), "OUTPUT_UNWRITABLE", 5);
     }
 
-    // 300 characters is past one name on NTFS (255 UTF-16 characters) and on ext4 (255 bytes); only
-    // Windows refuses a character that Linux takes in a name.
-    public static TheoryData<string> NamesNoFileSystemTakes =>
+    // 300 characters is past one name on NTFS (255 UTF-16 characters) and on ext4 (255 bytes), and the system
+    // says so; only Windows refuses a character that Linux takes in a name, and on NTFS a colon would name a stream.
+    public static TheoryData<string, bool> NamesNoFileSystemTakes =>
     [
-        new string('a', 300) + ".txt",
-        .. OperatingSystem.IsWindows() ? new[] { "a|b.txt" } : [],
+        (new string('a', 300) + ".txt", true),
+        .. OperatingSystem.IsWindows() ? new[] { ("a|b.txt", false), ("bad:name.txt", false) } : [],
     ];
 
     [Theory]
     [MemberData(nameof(NamesNoFileSystemTakes))]
-    public void A_file_name_the_file_system_cannot_create_is_OUTPUT_UNWRITABLE_naming_the_full_target_before_anything_runs(string name)
+    public void A_file_name_the_file_system_cannot_create_is_OUTPUT_UNWRITABLE_naming_the_full_target_before_anything_runs(string name, bool systemSays)
     {
         using var workspace = new Workspace();
         bool ran = false;
@@ -250,7 +250,7 @@ public class OutputTests
 
         JsonObject error = Expect.Failure(run, "OUTPUT_UNWRITABLE", 5);
         Assert.Equal(workspace.PathOf(name), (string?)error["details"]!["path"]);
-        Assert.False(string.IsNullOrWhiteSpace((string?)error["details"]!["os"]), error.ToJsonString());
+        Assert.Equal(systemSays, !string.IsNullOrWhiteSpace((string?)error["details"]!["os"]));
         Assert.DoesNotContain(".aspose-foss-", run.Stderr, StringComparison.Ordinal);
         Assert.False(ran);
         Assert.False(File.Exists(workspace.PathOf(name)));
