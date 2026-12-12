@@ -88,6 +88,15 @@ public static class ValueKinds
             static value => System.Enum.GetName(value) ?? Convert.ToInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture));
     }
 
+    /// <summary>
+    /// An object whose keys are named members, at least one, each written in its member's form. It reads as the members
+    /// written with their values, in the order written. A key no member has, a key written twice and a value not in its
+    /// member's form are refused as a row of <c>props</c> is: the refusal names the key and lists the members.
+    /// </summary>
+    /// <param name="members">Each member's name and form, in the order the schema lists them.</param>
+    public static ValueKind<IReadOnlyList<KeyValuePair<string, object?>>> Object(IReadOnlyList<KeyValuePair<string, ValueKind>> members) =>
+        throw new NotImplementedException();
+
     /// <summary>The form of one part of an address key: text that matches a pattern, such as an ordinal or a name.</summary>
     /// <param name="name">What the part is, as the table's description states it, such as <c>ordinal</c>.</param>
     /// <param name="pattern">A regular expression the whole part matches.</param>
