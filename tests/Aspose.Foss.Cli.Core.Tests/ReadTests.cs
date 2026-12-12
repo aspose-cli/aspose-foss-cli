@@ -83,6 +83,20 @@ public class ReadTests
         Assert.Equal(Read().Items.Select(i => i.At), seen);
     }
 
+    // An engine can hold an object that no address can name, such as a PDF field without a name: a window goes on
+    // past it, so that next still works as --from.
+    [Fact]
+    public void A_window_does_not_end_before_an_object_no_address_can_name()
+    {
+        ToyDoc doc = ToyTable.Sample();
+        doc.Pages[0].Shapes.Insert(1, new Shape { Name = "" });
+
+        Window<Item> window = Table.Read(ToyTable.Build(), doc, null, [], null, 3);
+
+        Assert.Equal(4, window.Items.Count);
+        Assert.Equal(window.Next, Table.Read(ToyTable.Build(), doc, null, [], window.Next, 3).Items[0].At);
+    }
+
     [Fact]
     public void Next_is_the_address_of_the_first_object_left_out()
     {

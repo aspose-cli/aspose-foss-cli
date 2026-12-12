@@ -85,7 +85,10 @@ internal static class Reader
             : throw Refusals.Error(ErrorCode.OPTION_INVALID, $"--from: {first} is not among the objects this command walks", at: first);
     }
 
-    /// <summary>Whether <c>--from</c> could start at the address: an engine may give two objects the same key, such as two conditional formats over one area.</summary>
+    /// <summary>
+    /// Whether <c>--from</c> could start at the address: an engine may give two objects the same key, such as two conditional
+    /// formats over one area, or an object a key that no address can hold, such as a PDF field without a name.
+    /// </summary>
     private static bool NamesOne(TableModel model, object document, string address)
     {
         try
@@ -93,7 +96,7 @@ internal static class Reader
             Start(model, document, address);
             return true;
         }
-        catch (CliError refused) when (refused.Code is ErrorCode.ADDRESS_AMBIGUOUS or ErrorCode.ADDRESS_NOT_FOUND)
+        catch (CliError refused) when (refused.Code is ErrorCode.ADDRESS_AMBIGUOUS or ErrorCode.ADDRESS_NOT_FOUND or ErrorCode.OPTION_INVALID)
         {
             return false;
         }

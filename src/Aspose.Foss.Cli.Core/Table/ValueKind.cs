@@ -105,9 +105,8 @@ public static class ValueKinds
             new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. names.Select(static name => (JsonNode)name)]) },
             value => value.ValueKind == JsonValueKind.String && names.Contains(value.GetString(), StringComparer.Ordinal)
                 ? System.Enum.Parse<TEnum>(value.GetString()!)
-                : throw (value.ValueKind == JsonValueKind.String
-                    ? new KeyRefusal(null, $"{Describe(value)} is not one of {string.Join(", ", names)}", value.GetString(), names)
-                    : Expected($"one of {string.Join(", ", names)}", value)),
+                : throw new KeyRefusal(null, $"{Describe(value)} is not one of {string.Join(", ", names)}",
+                    value.ValueKind == JsonValueKind.String ? value.GetString() : null, names),
             // A value the enumeration does not name, such as a combination of flags, keeps its number.
             static value => System.Enum.GetName(value) ?? Convert.ToInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture));
     }

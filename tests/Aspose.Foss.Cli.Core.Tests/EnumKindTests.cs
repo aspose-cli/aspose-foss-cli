@@ -11,6 +11,17 @@ public class EnumKindTests
         CliError error = Batches.RefusalWithEdges(ToyTable.Sample(), """{"ops": [{"set": "page/1", "props": {"align": "Center"}}]}""");
 
         Assert.Equal(ErrorCode.OPS_INVALID, error.Code);
+        Assert.Equal("Center", (string?)error.Details!["requested"]);
+        Assert.Equal(["Right", "Left"], error.Details!["available"]!.Strings());
+    }
+
+    [Fact]
+    public void A_value_that_is_no_name_is_refused_listing_the_members()
+    {
+        CliError error = Batches.RefusalWithEdges(ToyTable.Sample(), """{"ops": [{"set": "page/1", "props": {"align": 0}}]}""");
+
+        Assert.Equal(ErrorCode.OPS_INVALID, error.Code);
+        Assert.Equal(["Right", "Left"], error.Details!["available"]!.Strings());
     }
 
     [Fact]
