@@ -1,0 +1,7 @@
+# Changes to the gates that judge every change need the owner's review.
+/tests/Aspose.Foss.Cli.Tests/ArchitectureTests.cs @gordonge
+/tests/Aspose.Foss.Cli.TestKit/ @gordonge
+/eng/pack.cs @gordonge
+/.editorconfig @gordonge
+/.github/workflows/ @gordonge
+/.github/CODEOWNERS @gordonge

@@ -1,0 +1,73 @@
+name: Release
+# A release is built only from a protected version tag, v<Version from Directory.Build.props>,
+# that names a commit on master whose CI run on master has passed. This job packages that commit
+# and publishes the three packages as a GitHub release, with the notes in .github/releases/<tag>.md
+# and the packages' checksums. It does not run the tests again: CI ran them on both systems.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+jobs:
+  release:
+    if: github.ref_protected
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history, so the next step can see whether master contains the tagged commit.
+          fetch-depth: 0
+      - name: Require the tag to name a commit on master
+        run: |
+          $commit = git rev-parse --verify --quiet "$($env:GITHUB_REF)^{commit}"
+          if ($LASTEXITCODE -ne 0) { throw "Tag $env:GITHUB_REF_NAME does not name a commit." }
+          git merge-base --is-ancestor $commit refs/remotes/origin/master
+          if ($LASTEXITCODE -eq 1) { throw "Tag $env:GITHUB_REF_NAME names commit $commit, which is not on master." }
+          if ($LASTEXITCODE -ne 0) { throw "Could not check whether master contains commit $commit (git exit code $LASTEXITCODE)." }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Require the tag to name the declared version
+        run: |
+          [xml] $props = Get-Content -LiteralPath Directory.Build.props -Raw
+          $version = $props.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+          if ("v$version" -cne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME does not name the declared version $version." }
+      - name: Require CI on master to have passed on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $commit = git rev-parse "$($env:GITHUB_REF)^{commit}"
+          $passed = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=master&event=push&head_sha=$commit" --jq '[.workflow_runs[] | select(.conclusion == "success")] | length'
+          if ($LASTEXITCODE -ne 0) { throw "Could not read the CI runs for commit $commit (gh exit code $LASTEXITCODE)." }
+          if ([int]$passed -lt 1) { throw "CI on master has not passed on commit $commit; tag a commit whose master CI run is green." }
+      - name: Require release notes
+        run: |
+          $notes = ".github/releases/$env:GITHUB_REF_NAME.md"
+          if (-not (Test-Path -LiteralPath $notes)) { throw "The release has no notes: add $notes in a pull request first." }
+      - run: dotnet run eng/pack.cs
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = @(Get-ChildItem -LiteralPath artifacts -File | Sort-Object Name | ForEach-Object FullName)
+          $sums = $assets | ForEach-Object { "$((Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path -Leaf $_)" }
+          $notes = (Get-Content -LiteralPath ".github/releases/$env:GITHUB_REF_NAME.md" -Raw).TrimEnd()
+          (@($notes, '', 'SHA-256:', '', '```') + $sums + '```') -join "`n" | Set-Content -LiteralPath release-notes.md
+          # A pre-release version (v0.2.0-rc.1) never becomes releases/latest, which README's Install links to.
+          $prerelease = @(if ($env:GITHUB_REF_NAME.Contains('-')) { '--prerelease' })
+          gh release create $env:GITHUB_REF_NAME @assets --verify-tag --title "Aspose FOSS CLI $($env:GITHUB_REF_NAME.Substring(1))" --notes-file release-notes.md @prerelease
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE." }

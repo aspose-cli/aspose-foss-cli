@@ -1,0 +1,54 @@
+name: Pull request
+# Checks the branch name, the title and every commit subject against CONTRIBUTING.md.
+# It reruns when the title is edited, which does not rerun CI.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+permissions:
+  contents: read
+jobs:
+  conventions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the branch name, title and commit subjects
+        env:
+          BRANCH: ${{ github.head_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          types='feat|fix|refactor|perf|test|docs|build|ci|chore|revert'
+          scopes='core|host|cli|cells|pdf|slides|skills|release|deps'
+          subject="^($types)(\(($scopes)\))?: [a-z0-9].*[^.]$"
+          dependabot=false
+          case "$BRANCH" in dependabot/*) dependabot=true ;; esac
+          status=0
+          if ! printf '%s' "$BRANCH" | grep -Eq "^(($types)/[a-z0-9]+(-[a-z0-9]+)*|revert-[0-9]+-.+|dependabot/.+)$"; then
+            echo "::error::Branch '$BRANCH' must be <type>/<kebab-case-summary> (CONTRIBUTING.md#pull-requests)."
+            status=1
+          fi
+          # check NAME TEXT: the conventional form and, except for Dependabot, the length limit.
+          check() {
+            if ! printf '%s' "$2" | grep -Eq "$subject"; then
+              echo "::error::$1 '$2' must be <type>(<scope>): <summary> starting in lower case, without a final period (CONTRIBUTING.md#pull-requests)."
+              status=1
+            fi
+            if [ "${#2}" -gt 85 ] && [ "$dependabot" = false ]; then
+              echo "::error::$1 '$2' is ${#2} characters; the limit is 85."
+              status=1
+            fi
+          }
+          check Title "$TITLE"
+          # Rebase merging keeps every commit, so every subject follows the title's form; a
+          # GitHub-generated revert keeps its own subject. A merge of master fails here too.
+          subjects=$(git log --format=%s "origin/$GITHUB_BASE_REF..$HEAD")
+          while IFS= read -r line; do
+            case "$line" in ''|'Revert "'*) continue ;; esac
+            check "Commit subject" "$line"
+          done <<< "$subjects"
+          exit $status

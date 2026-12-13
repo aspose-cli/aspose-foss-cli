@@ -204,7 +204,8 @@ dotnet build -c Release
 dotnet test -c Release --no-build
 ```
 
-[AGENTS.md](https://github.com/aspose-cli/aspose-foss-cli/blob/master/AGENTS.md) holds the architecture and the rules for a change.
+[AGENTS.md](https://github.com/aspose-cli/aspose-foss-cli/blob/master/AGENTS.md) holds the architecture and the rules for a change,
+and [CONTRIBUTING.md](https://github.com/aspose-cli/aspose-foss-cli/blob/master/CONTRIBUTING.md) how to propose one.
 
 ## License
 
