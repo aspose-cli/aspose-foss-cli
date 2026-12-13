@@ -18,6 +18,9 @@
     <PackageTags>pdf pptx xlsx cli agent skill aspose</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/aspose-cli/aspose-foss-cli</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/aspose-cli/aspose-foss-cli</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
   <ItemGroup>

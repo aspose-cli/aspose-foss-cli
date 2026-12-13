@@ -22,26 +22,24 @@ lists every object, what can be set on it and every operation. `--help` works at
 
 ## Install
 
-There is no published package yet. Make the packages with the .NET 10 SDK (10.0.300 or later), in a
-clone of this repository:
-
-```sh
-dotnet run eng/pack.cs
-```
-
-They are in `artifacts`:
+Download a package of the [latest release](https://github.com/aspose-cli/aspose-foss-cli/releases/latest):
 
 - **An archive that needs no .NET**, for Windows (`aspose-foss-<version>-win-x64.zip`) and for Linux
-  with glibc, so not for Alpine (`aspose-foss-<version>-linux-x64.tar.gz`). Unpack it and put its folder `aspose-foss` on the `PATH`.
-  For a newer version, delete the folder first.
-- **A .NET tool**, for a machine with the .NET 10 SDK:
+  with glibc, so not for Alpine (`aspose-foss-<version>-linux-x64.tar.gz`). Unpack it and put its
+  folder `aspose-foss` on the `PATH`. For a newer version, delete the folder first.
+- **A .NET tool**, for a machine with the .NET 10 SDK. Put `Aspose.Foss.Cli.<version>.nupkg` in a
+  folder of its own and install it from there:
 
   ```sh
-  dotnet tool install --global --source artifacts Aspose.Foss.Cli
+  dotnet tool install --global --source <that folder> Aspose.Foss.Cli
   ```
 
-  `--source` matters: nobody has published this name, so a package of that name elsewhere is not ours.
-  To replace a build of the same version, run `dotnet tool uninstall --global Aspose.Foss.Cli` first.
+  `--source` matters: the package is published only with the releases here, so a package of that
+  name elsewhere is not ours. To replace a build of the same version, run
+  `dotnet tool uninstall --global Aspose.Foss.Cli` first.
+
+To make the packages yourself, use the .NET 10 SDK (10.0.300 or later) in a clone of this repository:
+`dotnet run eng/pack.cs` writes all three to `artifacts`.
 
 A desktop Linux has what the CLI needs from the system. A server or a container can lack it:
 
@@ -126,15 +124,16 @@ does not expand `~`; if your shell does not either, write the home directory out
 - **Helpful refusals.** An unknown command, option, format or property is refused, and
   `details.available` lists those there are. What an engine cannot do is refused with the reason.
 
-[SECURITY.md](SECURITY.md) says exactly how far these go, and what is not promised.
+[SECURITY.md](https://github.com/aspose-cli/aspose-foss-cli/blob/master/SECURITY.md) says exactly how far these go, and what is not promised.
 
 ## Known defects and limits
 
 Most of these are defects of the engines, and they go away only with a fixed engine. Where the CLI can
 tell beforehand, it refuses with `FEATURE_UNSUPPORTED` and says why; the others happen without an
 error. The Skill's product pages list them all, with what an agent does instead:
-[PDF](src/Aspose.Foss.Cli.Pdf/Skill/pdf.md#limits), [Slides](src/Aspose.Foss.Cli.Slides/Skill/slides.md#limits),
-[Cells](src/Aspose.Foss.Cli.Cells/Skill/cells.md#limits).
+[PDF](https://github.com/aspose-cli/aspose-foss-cli/blob/master/src/Aspose.Foss.Cli.Pdf/Skill/pdf.md#limits),
+[Slides](https://github.com/aspose-cli/aspose-foss-cli/blob/master/src/Aspose.Foss.Cli.Slides/Skill/slides.md#limits),
+[Cells](https://github.com/aspose-cli/aspose-foss-cli/blob/master/src/Aspose.Foss.Cli.Cells/Skill/cells.md#limits).
 
 Every product:
 
@@ -159,7 +158,7 @@ PDF:
   inherits from the page tree, and `UserUnit`. Other viewers show such a page, and what was placed on
   it, turned or larger.
 - Redacting, deleting and `split` do not erase content from the file, and a rewrite breaks signatures:
-  see [SECURITY.md](SECURITY.md).
+  see [SECURITY.md](https://github.com/aspose-cli/aspose-foss-cli/blob/master/SECURITY.md).
 - The alignments of `stamp_text` place the stamp within the page's full size counted from `0 0`, so
   on a page whose visible area (`rect`) is cropped or moved they can put it off the page. Give `x` and
   `y` there.
@@ -205,9 +204,9 @@ dotnet build -c Release
 dotnet test -c Release --no-build
 ```
 
-[AGENTS.md](AGENTS.md) holds the architecture and the rules for a change.
+[AGENTS.md](https://github.com/aspose-cli/aspose-foss-cli/blob/master/AGENTS.md) holds the architecture and the rules for a change.
 
 ## License
 
-[MIT](LICENSE). The engines, `Aspose.Cells.FOSS`, `Aspose.PDF.FOSS` and `Aspose.Slides.FOSS`, are NuGet
+[MIT](https://github.com/aspose-cli/aspose-foss-cli/blob/master/LICENSE). The engines, `Aspose.Cells.FOSS`, `Aspose.PDF.FOSS` and `Aspose.Slides.FOSS`, are NuGet
 packages under the same license.

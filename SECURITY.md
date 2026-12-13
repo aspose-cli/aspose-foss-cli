@@ -1,7 +1,7 @@
 # Security policy
 
-Report a vulnerability privately, through the private vulnerability reporting of the site that hosts
-this repository, never in a public issue. Name the commit, the operating system and the engine
+Report a vulnerability privately, through [private vulnerability reporting](https://github.com/aspose-cli/aspose-foss-cli/security/advisories/new),
+never in a public issue. Name the commit, the operating system and the engine
 version (`aspose-foss schema` prints it), and attach a small made-up document that shows the problem.
 Send no real documents, passwords or certificates.
 
