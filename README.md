@@ -160,8 +160,9 @@ PDF:
   it, turned or larger.
 - Redacting, deleting and `split` do not erase content from the file, and a rewrite breaks signatures:
   see [SECURITY.md](SECURITY.md).
-- The alignments of `stamp_text` count from `0 0`: on a page whose box starts elsewhere they put the
-  stamp off the page. Give `x` and `y` there.
+- The alignments of `stamp_text` place the stamp within the page's full size counted from `0 0`, so
+  on a page whose visible area (`rect`) is cropped or moved they can put it off the page. Give `x` and
+  `y` there.
 - A damaged form whose fields contain themselves makes the engine overflow its stack when it reads
   the fields: the process ends at once, without a JSON error. `render` still works on such a file.
 
