@@ -193,7 +193,8 @@ Cells:
 - No frozen panes, password on sheet protection, pivot tables, sorting or inserted rows; no `.xls`,
   `.xlsm` or `.csv` files. A workbook with a password cannot be opened; it is reported as
   `FILE_CORRUPT`.
-- In `convert --to pdf`, content wider than its column is cut off. A workbook from another program
+- In `convert --to pdf`, content wider than its column is cut off, and a conditional format that compares
+  text is not drawn (Excel shows it). A workbook from another program
   can lose its headers and footers, and fills that some libraries, such as openpyxl, write with a zero
   alpha. The text is drawn as outlines, so it cannot be searched or copied.
 

@@ -8,7 +8,7 @@ This page holds what is special to `.xlsx` files. The rules for every product ar
 |---|---|
 | `read`, `search` | Lists objects with their rows; finds text in the cells of a range |
 | `create` | Makes a new workbook from an ops document |
-| `convert` | Writes a workbook as PDF: every visible sheet |
+| `convert` | Writes a workbook as PDF: every visible sheet, so give a sheet `"visibilityType": "Hidden"` when you create it to leave it out |
 
 **There is no `edit`.** The CLI never changes an existing workbook. See Edit below.
 
@@ -113,7 +113,7 @@ aspose-foss pdf render sales.pdf --to png --out-dir sales-pages
 
 ## Limits
 
-- **In the PDF, content wider than its column is cut off, and a formatted number loses its first digits.** Set a `width` for every column, or `wrapText` for text, before you convert. Widths do not adjust by themselves.
+- **In the PDF, content wider than its column is cut off, and a formatted number loses its first digits.** Set a `width` for every column, or `wrapText` for text, before you convert. Widths do not adjust by themselves. A conditional format that compares text, such as a cell equal to `"未回款"`, is not drawn in the PDF, though Excel shows it: where the PDF must show it, set the fill itself.
 - The PDF uses the fonts of this system, so the number of pages can differ between systems. On a system without a Chinese, Japanese or Korean font, such text is drawn as boxes: ask the user to install a font.
 - An empty `formula` does not prove that the cell has no formula: a cell that shares the formula of another cell reads only its value.
 - Rename a sheet before you write formulas that name it: they are not updated. Sheets cannot be deleted or reordered.

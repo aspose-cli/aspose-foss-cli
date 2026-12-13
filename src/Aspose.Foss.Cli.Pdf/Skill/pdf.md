@@ -8,7 +8,7 @@ This page holds what is special to `.pdf` files. The rules for every product are
 |---|---|
 | `read`, `search` | Lists objects with their rows; finds text, with its page and rectangle |
 | `create`, `edit` | Makes a new file; writes a changed copy of a file |
-| `merge`, `split` | Joins files in the order given; writes one file for each `--pages` list |
+| `merge`, `split` | Joins files in the order given; writes one file for each `--pages` list. A part can hold other pages' content: before you hand some pages to someone, read Limits |
 | `render` | One PNG or JPEG picture for each page, so that you can look at it; `--dpi` is 72 to 600, 150 when not given |
 | `convert` | To `pdf`, `html`, `txt`, `tiff`, `pdfa-1b`, `pdfa-2b` or `pdfa-3b` with `--out`; to `md` or `svg` with `--out-dir`. Also a `.txt` file to `pdf` |
 | `extract` | Page images, attachments or form data, as files |

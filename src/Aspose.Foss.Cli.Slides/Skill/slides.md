@@ -8,7 +8,7 @@ This page holds what is special to `.pptx`, `.ppsx` (show) and `.potx` (template
 |---|---|
 | `read`, `search` | Lists objects with their rows; finds text in shapes, tables and notes |
 | `create`, `edit` | Makes a new presentation with one blank slide; writes a changed copy of a presentation |
-| `convert` | Writes the presentation as `pptx`, `ppsx` or `potx` |
+| `convert` | Writes the presentation as `pptx`, `ppsx` or `potx`; there is no PDF and no picture of a slide |
 | `extract` | Writes the pictures as files |
 
 ## Objects
