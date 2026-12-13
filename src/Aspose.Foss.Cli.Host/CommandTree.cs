@@ -48,7 +48,7 @@ internal static class CommandTree
         string[] options = [.. words.Where(arg => arg.StartsWith("--", StringComparison.Ordinal))];
         string? stray = StrayOption(parsed, options);
         string? empty = options.FirstOrDefault(option => option.IndexOfAny(Separators) == option.Length - 1);
-        string? valueless = Valueless(command, words);
+        string? valueless = Valueless(parsed, words);
         bool group = command.Action is null;
         bool runs = parsed.Action == command.Action;
         // The parser reads --name= as --name alone and takes the next word, if any, as its value, and takes an option
@@ -102,13 +102,17 @@ internal static class CommandTree
     }
 
     // Each time an option that takes a value is written as a word of its own, a value must follow it. The parser says
-    // nothing when the line or a lone -- comes first but another occurrence has a value, and takes an option name that
-    // follows as the value. A value after = or : is in the option's own word, so it may start with --.
-    private static string? Valueless(Command command, string[] words)
+    // nothing when the line or a lone -- comes first but another occurrence has a value, and takes an option name or a
+    // short name of help, such as -h, that follows as the value. A value after = or : is in the option's own word, so it
+    // may be any of these.
+    private static string? Valueless(ParseResult parsed, string[] words)
     {
-        HashSet<string> valued = [.. command.Options.Where(option => option.Arity.MinimumNumberOfValues > 0).Select(option => option.Name)];
+        HashSet<string> valued = [.. parsed.CommandResult.Command.Options.Where(option => option.Arity.MinimumNumberOfValues > 0).Select(option => option.Name)];
+        // Only the names that start with -: on Linux /h is a path.
+        HashSet<string> help = [.. parsed.RootCommandResult.Command.Options.OfType<HelpOption>()
+            .SelectMany(option => option.Aliases.Append(option.Name)).Where(name => name.StartsWith('-'))];
         return words.Where((word, at) => valued.Contains(word)
-            && (at + 1 == words.Length || words[at + 1].StartsWith("--", StringComparison.Ordinal))).FirstOrDefault();
+            && (at + 1 == words.Length || words[at + 1].StartsWith("--", StringComparison.Ordinal) || help.Contains(words[at + 1]))).FirstOrDefault();
     }
 
     private static Command ProductCommand(ProductDefinition product, TextWriter output)

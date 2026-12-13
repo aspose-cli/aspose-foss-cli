@@ -50,6 +50,8 @@ public class OptionValueTests
     [InlineData("--part a --part --part b")]
     [InlineData("--part a --part --")]
     [InlineData("--part a --part --part b --help")]
+    [InlineData("--part -h")]
+    [InlineData("--part a --part -?")]
     public void Every_occurrence_of_an_option_that_takes_a_value_needs_one_and_nothing_is_written_without_it(string parts)
     {
         using var workspace = new Workspace();
@@ -68,6 +70,7 @@ public class OptionValueTests
     [InlineData("--part=b", new[] { "b" })]
     [InlineData("--part=--a --part b", new[] { "--a", "b" })]
     [InlineData("--part b --part=--a", new[] { "b", "--a" })]
+    [InlineData("--part=-h --part:-?", new[] { "-h", "-?" })]
     public void Each_occurrence_with_its_own_value_is_one_part_in_the_order_given(string parts, string[] expected)
     {
         using var workspace = new Workspace();
