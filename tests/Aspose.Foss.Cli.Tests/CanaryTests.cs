@@ -23,6 +23,8 @@ public class CanaryTests
 
         File.OpenHandle(path).Dispose();
 
+        // The pipe server sees the connection on a pool thread, which a loaded machine delays past its settle time.
+        Assert.True(SpinWait.SpinUntil(() => canaries.Touched().Count > 0, TimeSpan.FromSeconds(5)));
         Assert.Equal([path], canaries.Touched());
     }
 
