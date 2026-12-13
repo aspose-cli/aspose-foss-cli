@@ -37,6 +37,18 @@ public class StampAlignmentTests
         else
         {
             Assert.All(edges, edge => Assert.Equal(edges[0], edge, 0.01));
+            using Aspose.Pdf.Document document = Engine.Open(output);
+            Aspose.Pdf.Rectangle page = document.Pages[1].MediaBox;
+            Aspose.Pdf.Rectangle stamp = Engine.Find(output, Mark).Single(hit => hit.Page == 1).Rect;
+            double off = (argument, alignment) switch
+            {
+                ("horizontalAlignment", "Center") => (stamp.LLX + stamp.URX) / 2 - page.Width / 2,
+                ("horizontalAlignment", _) => stamp.URX - page.Width,
+                (_, "Top") => stamp.URY - page.Height,
+                _ => (stamp.LLY + stamp.URY) / 2 - page.Height / 2,
+            };
+            // The box of the found text can differ from the stamp's own by a few points.
+            Assert.InRange(off, -5, 5);
         }
     }
 

@@ -203,9 +203,22 @@ internal static partial class CellsForms
         JsonValueKind.String => Savable(written.GetString()!),
         JsonValueKind.True => true,
         JsonValueKind.False => false,
-        JsonValueKind.Number => ValueKinds.Number.Decode(written),
+        JsonValueKind.Number => Number(written),
         _ => throw new FormatException($"{written.GetRawText()} is not text, a number, a boolean or null"),
     };
+
+    // A cell takes text as well, which keeps every digit of a number a double cannot hold.
+    private static double Number(JsonElement written)
+    {
+        try
+        {
+            return ValueKinds.Number.Decode(written);
+        }
+        catch (FormatException refused)
+        {
+            throw new FormatException($"{refused.Message}; write it as text, \"{written.GetRawText()}\", to keep it as written");
+        }
+    }
 
     private static ValueKind<V?> Optional<V>(ValueKind<V> kind) where V : struct => new(
         new JsonObject { ["type"] = new JsonArray(kind.Schema["type"]!.DeepClone(), "null") },

@@ -34,7 +34,7 @@ aspose-foss <product> search <file> --pattern "<text>" --at <address>
 
 ## Addresses
 
-- An address names one object. The document itself is a single word, given on the product's page. Everything else is a path from the document down: `<segment>/<key>/<segment>/<key>`.
+- An address names one object; a file made elsewhere can hold two at one address, such as two comments on one cell, and a change there is refused with `ADDRESS_AMBIGUOUS`: tell the user. The document itself is a single word, given on the product's page. Everything else is a path from the document down: `<segment>/<key>/<segment>/<key>`.
 - Copy addresses from `at` in a result. Do not invent them.
 - A key is a name, an id, or a position counted from 1. A position changes when an object before it is added or deleted, so read the file again after you have changed it.
 - Put an address that holds a space in double quotes on the command line.

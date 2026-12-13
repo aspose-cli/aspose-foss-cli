@@ -82,7 +82,7 @@ aspose-foss cells read sales.xlsx --at sheet/Sales/range/A1:D4 --kind cell
 - **Formulas are stored, not calculated.** Work out the result yourself and write `value` before `formula` in the same `set`. The other way round, the formula is lost. With `formula` alone, the cell reads empty and prints blank.
 - **A date is a number with a date format**: the days since 1899-12-30, so 2026-09-28 is 46293. The text `"2026-09-28"` stays text.
 - `write_values` takes one array for each row. `null` skips a cell. Text stays text, also `"12"` and `"=A1"`.
-- **Write an ID, a card or phone number, or any code that must keep every digit as text**, such as `"110101199003071234"`: Excel keeps 15 significant digits of a number. A whole number past 9007199254740992 is refused.
+- **Write an ID, a card or phone number, or any code that must keep every digit as text**, such as `"110101199003071234"`: Excel keeps 15 significant digits of a number. A whole number past 9007199254740992 is refused; written with a point or an exponent, it is rounded instead.
 - **One `write_values`, and any range, holds at most 10,000 cells.** Split larger blocks by rows: for 1,200 rows of 20 columns, write rows 1 to 500 with the `cell` `A1`, rows 501 to 1000 with `A501` and the rest with `A1001`, and style `A1:T500`, `A501:T1000` and `A1001:T1200`.
 - An `area` in `args` always has two corners: write one cell as `B2:B2`. The address of the new object then ends in `B2`.
 - **`fitToPagesWide` alone also fits the sheet on one page in height**, however long it is. Add `"fitToPagesTall": 0`, as above, to let it run over as many pages as it needs.

@@ -57,7 +57,7 @@ After each boundary come the tests that check it: a project under `tests/`, with
   as the resources of another page or the structure of a tagged document. Copies in a bookmark, the
   title or an attachment stay as well. **To erase, render the redacted pages and create a new PDF from
   the pictures**; it holds those pixels and nothing else of the old file. Test: `Pdf.Tests/ErasedFileTests`.
-- **`pdf split` does not remove content.** A part can still hold images of pages it does not show.
+- **`pdf split` does not remove content.** A part can still hold the text, images and drawings of pages it does not show.
 - **Encryption is not kept everywhere.** `pdf edit`, `sign`, `split` and `convert --to pdf` keep it.
   Rendered pages, extracted files and other conversions of an encrypted PDF are not encrypted, nor are
   its pages once inserted into an unencrypted document.

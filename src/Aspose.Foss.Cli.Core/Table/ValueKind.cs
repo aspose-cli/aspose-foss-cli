@@ -62,7 +62,7 @@ public static class ValueKinds
         bool whole = !written.AsSpan().ContainsAny('.', 'e', 'E');
         if (whole && !(value.TryGetInt64(out long exact) && exact is >= -Exact and <= Exact))
         {
-            throw new FormatException($"{written} is a whole number beyond 2^53 ({Exact}), which a double cannot hold; write it as text, \"{written}\", to keep it");
+            throw new FormatException($"{written} is a whole number beyond 2^53 ({Exact}), where a double cannot hold every whole number exactly");
         }
 
         return double.IsFinite(value.GetDouble()) ? value.GetDouble() : throw Expected("a number", value);
