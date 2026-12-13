@@ -83,6 +83,8 @@ Where a change lands:
 ## Conventions
 
 - Code, identifiers, comments and commit messages are in English. A comment says why, not what.
+- A change reaches `master` only through a pull request. Its branch name, title and every commit
+  subject follow [CONTRIBUTING.md](CONTRIBUTING.md#pull-requests), which a required check enforces.
 - Package versions live in `Directory.Packages.props` only.
 - A test guards one rule a caller cares about. Tests are written from the interface contract,
   not from the implementation.
