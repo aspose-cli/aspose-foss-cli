@@ -21,6 +21,7 @@ public class EnumKindTests
         CliError error = Batches.RefusalWithEdges(ToyTable.Sample(), """{"ops": [{"set": "page/1", "props": {"align": 0}}]}""");
 
         Assert.Equal(ErrorCode.OPS_INVALID, error.Code);
+        Assert.Equal("0", (string?)error.Details!["requested"]);
         Assert.Equal(["Right", "Left"], error.Details!["available"]!.Strings());
     }
 

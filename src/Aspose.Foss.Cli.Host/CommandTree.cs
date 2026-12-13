@@ -51,9 +51,10 @@ internal static class CommandTree
         string? valueless = Valueless(command, words);
         bool group = command.Action is null;
         bool runs = parsed.Action == command.Action;
-        // The parser reads --name= as --name alone and takes the next word, if any, as its value; asked for
-        // help or the version, it would not look at the line at all.
-        if (empty is null && parsed.Action is not ParseErrorAction && !(runs && (group || stray is not null || valueless is not null)))
+        // The parser reads --name= as --name alone and takes the next word, if any, as its value, and takes an option
+        // name as the value of an option written without one; asked for help or the version, it would not look at the
+        // line at all.
+        if (empty is null && valueless is null && parsed.Action is not ParseErrorAction && !(runs && (group || stray is not null)))
         {
             return null;
         }

@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Aspose.Cells_FOSS;
 using Aspose.Foss.Cli.TestKit;
 
@@ -46,9 +48,43 @@ public sealed class SharedAddressWindowTests : IDisposable
     [InlineData(null)]
     [InlineData("conditionalFormatting")]
     [InlineData("rule")]
-    public void Windows_of_one_chained_by_next_and_from_reach_every_object_once_in_order(string? kind)
+    public void Windows_of_one_chained_by_next_and_from_reach_every_object_once_in_order(string? kind) =>
+        AssertWindowsOfOneReachEveryObject(["cells", "read", book, .. kind is null ? Array.Empty<string>() : ["--kind", kind]]);
+
+    // A file made elsewhere can hold two comments on one cell, which share one address the same way.
+    [Fact]
+    public void Two_comments_on_one_cell_are_each_read_once_in_windows_of_one()
     {
-        string[] read = ["cells", "read", book, .. kind is null ? Array.Empty<string>() : ["--kind", kind]];
+        string comments = workspace.PathOf("comments.xlsx");
+        Cli.Create(comments,
+            """{"add": "comment", "in": "sheet/Sheet1", "args": {"cell": "A1"}, "props": {"note": "first"}}""",
+            """{"add": "comment", "in": "sheet/Sheet1", "args": {"cell": "B2"}, "props": {"note": "later"}}""");
+        CopyComment(comments, "A1", "first", "second");
+
+        AssertWindowsOfOneReachEveryObject(["cells", "read", comments, "--kind", "comment"]);
+    }
+
+    /// <summary>Writes a second comment on the cell, the copy of its first one with another note, as some programs do.</summary>
+    private static void CopyComment(string path, string cell, string note, string copy)
+    {
+        using ZipArchive package = ZipFile.Open(path, ZipArchiveMode.Update);
+        ZipArchiveEntry part = package.Entries.Single(entry => Regex.IsMatch(entry.FullName, @"^xl/comments\d*\.xml$"));
+        string name = part.FullName;
+        string xml;
+        using (var reader = new StreamReader(part.Open()))
+        {
+            xml = reader.ReadToEnd();
+        }
+
+        Match first = Regex.Match(xml, $"<comment ref=\"{cell}\".*?</comment>", RegexOptions.Singleline);
+        Assert.True(first.Success, $"no comment on {cell} in {name}");
+        part.Delete();
+        using var writer = new StreamWriter(package.CreateEntry(name).Open());
+        writer.Write(xml.Insert(first.Index + first.Length, first.Value.Replace(note, copy, StringComparison.Ordinal)));
+    }
+
+    private static void AssertWindowsOfOneReachEveryObject(string[] read)
+    {
         JsonArray objects = Cli.Objects(Cli.Success(read));
         Assert.True(Cli.Ats(objects).GroupBy(at => at).Any(group => group.Count() > 1), "the read lists no two objects at one address");
         string[] all = [.. objects.Select(item => item!.ToJsonString())];

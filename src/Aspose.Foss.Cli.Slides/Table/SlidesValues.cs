@@ -13,10 +13,11 @@ internal static class SlidesValues
     /// <summary>A list of lengths in points, such as a table's column widths.</summary>
     public static ValueKind<double[]> Lengths { get; } = new(
         new JsonObject { ["type"] = "array", ["minItems"] = 1, ["items"] = new JsonObject { ["type"] = "number", ["exclusiveMinimum"] = 0 } },
-        static value => value.ValueKind == JsonValueKind.Array && value.GetArrayLength() > 0
-            && value.EnumerateArray().All(static item => item.ValueKind == JsonValueKind.Number && item.GetDouble() > 0 && double.IsFinite(item.GetDouble()))
-                ? [.. value.EnumerateArray().Select(static item => item.GetDouble())]
-                : throw new FormatException("the value is not a non-empty array of positive numbers"),
+        static value =>
+        {
+            double[] lengths = value.ValueKind == JsonValueKind.Array ? [.. value.EnumerateArray().Select(ValueKinds.Number.Decode)] : [];
+            return lengths.Length > 0 && lengths.All(static length => length > 0) ? lengths : throw new FormatException("the value is not a non-empty array of positive numbers");
+        },
         static value => new JsonArray([.. value.Select(static item => (JsonNode)item)]));
 
     /// <summary>The engine's tri-state flag as a JSON boolean; null when the object inherits it, and null sets it back to inherited.</summary>

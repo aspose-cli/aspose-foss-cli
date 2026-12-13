@@ -18,9 +18,9 @@ public class PersistenceTests
     private const string Run = Paragraph + "/run/1";
     private const string Cell = "slide/1/shape/2/cell/1/1";
 
-    private static readonly Persistence Table = new("slides", ".pptx", Slides.Run);
+    internal static readonly Persistence Table = new("slides", ".pptx", Slides.Run);
 
-    private static readonly SetCase[] Cases =
+    internal static readonly SetCase[] Cases =
     [
         new("presentation.title", "Quarterly review") { At = "presentation" },
         new("presentation.subject", "Results") { At = "presentation" },

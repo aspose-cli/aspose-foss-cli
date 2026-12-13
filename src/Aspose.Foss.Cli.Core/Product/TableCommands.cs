@@ -13,7 +13,7 @@ public static class TableCommands
 
     private static readonly Parameter From = new("from", "The address a window starts at: the next of an earlier result.", ParameterKind.Text);
 
-    private static readonly Parameter Limit = new("limit", "The entries after which a window ends. A search keeps the hits of one object together, so it can hold more.", ParameterKind.Integer) { Default = 50, Min = 1, Max = 500 };
+    private static readonly Parameter Limit = new("limit", "The entries after which a window ends. It can hold more: a search keeps the hits of one object together, and no window ends before an object whose address names others too.", ParameterKind.Integer) { Default = 50, Min = 1, Max = 500 };
 
     private static readonly Parameter Kind = new("kind", "Keep only objects of this kind.", ParameterKind.Text) { Repeatable = true };
 

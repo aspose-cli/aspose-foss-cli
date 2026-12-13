@@ -30,9 +30,14 @@ internal static class SheetObjects
             "comment",
             [CellsForms.CellKey],
             static (_, c) => [new A1(c.Row, c.Column).ToString()],
-            static (parent, key) => parent.Worksheet.Comments[key[0]] is { } found ? [found] : [])
+            // A file made elsewhere can hold two comments on one cell, which the engine's lookup by cell does not tell apart.
+            static (parent, key) =>
+            {
+                A1 cell = A1.Parse(key[0]);
+                return Comments(parent).Where(c => c.Row == cell.Row && c.Column == cell.Column);
+            })
         {
-            List = static parent => Enumerable.Range(0, parent.Worksheet.Comments.Count).Select(index => parent.Worksheet.Comments[index]),
+            List = Comments,
         },
         new Adder<Sheet, Comment>(
             "comment",
@@ -269,6 +274,8 @@ internal static class SheetObjects
 
     /// <summary>The area that names a conditional format, and with it the place of its rules.</summary>
     public static Area FirstArea(FormatConditionCollection format) => CellsTable.FirstOf(Enumerable.Range(0, format.RangeCount).Select(format.GetCellArea));
+
+    private static IEnumerable<Comment> Comments(Sheet parent) => Enumerable.Range(0, parent.Worksheet.Comments.Count).Select(index => parent.Worksheet.Comments[index]);
 
     private static string Areas(IEnumerable<CellArea> areas) => string.Join(' ', areas.Select(static area => CellsTable.AreaOf(area).ToString()));
 

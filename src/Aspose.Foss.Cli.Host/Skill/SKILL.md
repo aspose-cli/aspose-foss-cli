@@ -28,7 +28,7 @@ aspose-foss <product> search <file> --pattern "<text>" --at <address>
 - `read` lists objects in document order. Each has `at` (its address), `kind`, and `props` (its rows, by name). A row without a value is left out.
 - `--at` starts at one object and covers everything below it. Without it the whole document is read.
 - `--kind` keeps only objects of that kind. Give it several times for several kinds.
-- One result is a window that ends after `--limit` entries: 50 when not given, 500 at most. A search can return more, because it keeps the hits of one object together. **When the result has `next`, there is more**: run the same command with `--from "<next>"`, until no `next` comes back.
+- One result is a window that ends after `--limit` entries: 50 when not given, 500 at most. A window can hold more: a search keeps the hits of one object together, and no window ends before an object whose address another object shares. **When the result has `next`, there is more**: run the same command with `--from "<next>"`, until no `next` comes back.
 - `search` ignores case unless you give `--match-case`. `--regex` makes the pattern a regular expression. A hit has `at`, the `row` it is in, and the `text` that matched. A window without hits can still have `next`: go on.
 - `search` looks only in the rows the schema marks `searched`. No hit means "not in those rows". The warning `NOT_LISTED` names objects that were not looked at at all: look there with `--at` before you say that something is not in the file.
 

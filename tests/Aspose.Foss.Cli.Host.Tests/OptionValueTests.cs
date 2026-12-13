@@ -49,6 +49,7 @@ public class OptionValueTests
     [InlineData("--part a --part")]
     [InlineData("--part a --part --part b")]
     [InlineData("--part a --part --")]
+    [InlineData("--part a --part --part b --help")]
     public void Every_occurrence_of_an_option_that_takes_a_value_needs_one_and_nothing_is_written_without_it(string parts)
     {
         using var workspace = new Workspace();
