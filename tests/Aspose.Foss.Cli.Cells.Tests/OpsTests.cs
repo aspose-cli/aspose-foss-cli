@@ -116,6 +116,45 @@ public sealed class OpsTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Hidden")]
+    [InlineData("VeryHidden")]
+    public void A_hidden_active_sheet_is_refused_even_when_another_sheet_is_visible(string visibility)
+    {
+        JsonObject error = Cli.CreateFails("FEATURE_UNSUPPORTED", book,
+            """{"add": "sheet", "in": "workbook", "args": {"name": "Raw data"}}""",
+            """{"set": "workbook", "props": {"activeSheet": "Raw data"}}""",
+            $$$"""{"set": "sheet/Raw data", "props": {"visibilityType": "{{{visibility}}}"}}""");
+
+        Assert.Equal("sheet/Raw data", (string?)error["details"]!["at"]);
+        Assert.Contains("activeSheet", (string)error["message"]!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Hiding_the_only_sheet_leaves_an_existing_output_untouched()
+    {
+        File.WriteAllText(book, "original");
+        string ops = Cli.OpsDocument("""{"set": "sheet/Sheet1", "props": {"visibilityType": "Hidden"}}""");
+
+        Cli.Failure("FEATURE_UNSUPPORTED", 6, "cells", "create", "--ops", ops, "--out", book, "--overwrite");
+
+        Assert.Equal("original", File.ReadAllText(book));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Fact]
+    public void A_later_op_can_make_a_visible_sheet_active_after_hiding_the_first_sheet()
+    {
+        Cli.Create(book,
+            """{"set": "sheet/Sheet1", "props": {"visibilityType": "Hidden"}}""",
+            """{"add": "sheet", "in": "workbook", "args": {"name": "Summary"}}""",
+            """{"set": "workbook", "props": {"activeSheet": "Summary"}}""");
+
+        using var saved = new Workbook(book);
+        Assert.Equal("Summary", saved.Worksheets.ActiveSheetName);
+        Assert.Equal(VisibilityType.Hidden, saved.Worksheets["Sheet1"].VisibilityType);
+    }
+
+    [Theory]
     [InlineData("""{"set": "workbook", "props": {"sheetCount": 3}}""", "sheetCount")]
     [InlineData("""{"set": "sheet/Sheet1/cell/A1", "props": {"text": "x"}}""", "text")]
     [InlineData("""{"set": "sheet/Sheet1/cell/A1", "props": {"colour": "x"}}""", "colour")]

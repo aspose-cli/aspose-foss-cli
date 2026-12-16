@@ -5,8 +5,7 @@ using Aspose.Foss.Cli.Core;
 namespace Aspose.Foss.Cli.Cells;
 
 /// <summary>
-/// What Excel requires of the tables and conditional formats of a workbook and the engine does not check. It is
-/// checked when the workbook is saved, so that it holds after every operation, whichever wrote what is involved.
+/// Excel requires these conditions only in the saved workbook. Later operations in a batch can still satisfy them.
 /// </summary>
 internal static class TableChecks
 {
@@ -39,6 +38,14 @@ internal static class TableChecks
             }
 
             CheckComparisons(sheet);
+        }
+
+        Worksheet active = book.Worksheets[book.Worksheets.ActiveSheetIndex];
+        if (active.VisibilityType != VisibilityType.Visible)
+        {
+            throw Refusal($"The active sheet '{active.Name}' is {active.VisibilityType}. Excel requires a visible active sheet. "
+                + "Set its visibilityType to Visible or set workbook.activeSheet to the name of a visible sheet.",
+                Locators.Address("sheet", active.Name));
         }
     }
 
