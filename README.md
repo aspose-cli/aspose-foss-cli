@@ -183,6 +183,8 @@ Cells:
 
 - An existing workbook can be read, searched and converted, not edited: saving it would lose what the
   engine does not model, such as pivot tables and macros.
+- `cells create` refuses to save a workbook whose active sheet is hidden. If you hide it, set
+  `workbook.activeSheet` to the name of a visible sheet in the same batch.
 - Formulas are stored, not calculated. A formula without a cached value reads empty and is printed
   blank; a cell that shares the formula of another reads only its value.
 - A new chart shows one series, titled "Chart 1", with the legend "Series1" and no category names.

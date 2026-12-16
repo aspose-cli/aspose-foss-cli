@@ -79,6 +79,7 @@ aspose-foss cells create --ops sales.json --out sales.xlsx
 aspose-foss cells read sales.xlsx --at sheet/Sales/range/A1:D4 --kind cell
 ```
 
+- **The active sheet must be visible at the end of the batch.** If you hide it, choose a visible sheet in the same batch. For example, use `{"set":"workbook","props":{"activeSheet":"Sales"}}` to open on the visible Sales sheet. The CLI never switches sheets for you.
 - **Formulas are stored, not calculated.** Work out the result yourself and write `value` before `formula` in the same `set`. The other way round, the formula is lost. With `formula` alone, the cell reads empty and prints blank.
 - **A date is a number with a date format**: the days since 1899-12-30, so 2026-09-28 is 46293. The text `"2026-09-28"` stays text.
 - `write_values` takes one array for each row. `null` skips a cell. Text stays text, also `"12"` and `"=A1"`.
