@@ -10,7 +10,7 @@ internal static class SheetKinds
     {
         ObjectKind<Workbook> workbook = new("workbook", "The workbook.");
         workbook.Add(new Row<Workbook, int>("sheetCount", "The number of sheets.", ValueKinds.Integer, static book => book.Worksheets.Count));
-        workbook.Add(new Row<Workbook, string>("activeSheet", "The name of the sheet the workbook opens at.", CellsForms.Text, static book => book.Worksheets.ActiveSheetName) { Set = static (book, name) => book.Worksheets.ActiveSheetName = name });
+        workbook.Add(new Row<Workbook, string>("activeSheet", "The name of the sheet the workbook opens at. It must be visible at the end of the batch.", CellsForms.Text, static book => book.Worksheets.ActiveSheetName) { Set = static (book, name) => book.Worksheets.ActiveSheetName = name });
         workbook.Add(Property("title", static p => p.Title, static (p, v) => p.Title = v));
         workbook.Add(Property("subject", static p => p.Subject, static (p, v) => p.Subject = v));
         workbook.Add(Property("author", static p => p.Author, static (p, v) => p.Author = v));
@@ -30,7 +30,7 @@ internal static class SheetKinds
             Set = static (found, name) => found.Worksheet.Name = Unique(found.Book, name, found.Worksheet.Name),
         });
         sheet.Add(new Row<Sheet, int>("index", "The position in the workbook, from 0.", ValueKinds.Integer, static found => found.Index));
-        sheet.Add(new Row<Sheet, VisibilityType>("visibilityType", "Whether the sheet shows; VeryHidden cannot be shown from Excel's menus.", ValueKinds.Enum(VisibilityType.Visible, VisibilityType.Hidden, VisibilityType.VeryHidden), static found => found.Worksheet.VisibilityType) { Set = static (found, value) => found.Worksheet.VisibilityType = value });
+        sheet.Add(new Row<Sheet, VisibilityType>("visibilityType", "The active sheet must be Visible when saved. Excel's menus cannot unhide a VeryHidden sheet.", ValueKinds.Enum(VisibilityType.Visible, VisibilityType.Hidden, VisibilityType.VeryHidden), static found => found.Worksheet.VisibilityType) { Set = static (found, value) => found.Worksheet.VisibilityType = value });
         sheet.Add(new Row<Sheet, Color>("tabColor", "The color of the sheet's tab; null for none.", CellsForms.Color, static found => found.Worksheet.TabColor) { Set = static (found, value) => found.Worksheet.TabColor = value });
         sheet.Add(Flag("showGridlines", "Whether gridlines show.", static w => w.ShowGridlines, static (w, v) => w.ShowGridlines = v));
         sheet.Add(Flag("showRowColumnHeaders", "Whether row numbers and column letters show.", static w => w.ShowRowColumnHeaders, static (w, v) => w.ShowRowColumnHeaders = v));
