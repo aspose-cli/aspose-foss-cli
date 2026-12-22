@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Aspose.Foss.Cli.Core;
@@ -18,7 +19,7 @@ internal static class Reader
         }
 
         Reached start = Start(model, document, at);
-        IEnumerable<Reached> selected = Walk(model, start).Where(found => kinds.Count == 0 || kinds.Contains(found.Kind.Name));
+        IEnumerable<Reached> selected = Walk(model, start, Reachable(model, kinds)).Where(found => kinds.Count == 0 || kinds.Contains(found.Kind.Name));
         return Window<Item>(model, document, selected, from, limit,
             found => [new Item(found.Address, found.Kind.Name, TableModel.ReadRows(found.Kind, found.Item))])
             with { Skipped = Skipped(model, start, kind => kinds.Contains(kind.Name)) };
@@ -113,16 +114,40 @@ internal static class Reader
         return new Reached(trail.Kind, trail.Item, trail.Address(model.Root));
     }
 
+    /// <summary>Kinds that are wanted or have a listed path in the model to one; null when every kind is wanted.</summary>
+    private static HashSet<IKind>? Reachable(TableModel model, IReadOnlyList<string> kinds)
+    {
+        if (kinds.Count == 0)
+        {
+            return null;
+        }
+
+        HashSet<IKind> reachable = [.. model.Kinds.Where(kind => kinds.Contains(kind.Name))];
+        var pending = new Queue<IKind>(reachable);
+        while (pending.TryDequeue(out IKind? target))
+        {
+            foreach (Placement placement in model.Placements)
+            {
+                if (placement.List is not null && placement.Child == target && reachable.Add(placement.Parent))
+                {
+                    pending.Enqueue(placement.Parent);
+                }
+            }
+        }
+
+        return reachable;
+    }
+
     /// <summary>The object, then each of its children's subtrees: placements in the order the product declared them, children in the engine's order.</summary>
-    private static IEnumerable<Reached> Walk(TableModel model, Reached start)
+    private static IEnumerable<Reached> Walk(TableModel model, Reached start, HashSet<IKind>? reachable = null)
     {
         yield return start;
-        foreach (Placement placement in model.Below(start.Kind).Where(static placement => placement.List is not null))
+        foreach (Placement placement in model.Below(start.Kind).Where(placement => placement.List is not null && (reachable is null || reachable.Contains(placement.Child))))
         {
             foreach (object child in placement.List!(start.Item))
             {
                 string address = Addresses.Below(start.Address, model.Root, Addresses.Step(placement, start.Item, child));
-                foreach (Reached found in Walk(model, new Reached(placement.Child, child, address)))
+                foreach (Reached found in Walk(model, new Reached(placement.Child, child, address), reachable))
                 {
                     yield return found;
                 }
@@ -142,11 +167,31 @@ internal static class Reader
                     yield return new Hit(found.Address, row.Name, match.Text, match.Offset, match.Rect);
                 }
             }
-            else if (row.Searchable && row.Read(item)?.GetValue<string>() is { } text)
+            else if (row.Searchable)
             {
-                foreach (System.Text.RegularExpressions.Match match in Matches(pattern, text))
+                switch (row.Read(item))
                 {
-                    yield return new Hit(found.Address, row.Name, match.Value, match.Index, null);
+                    case JsonValue value when value.TryGetValue(out string? text):
+                        foreach (System.Text.RegularExpressions.Match match in Matches(pattern, text))
+                        {
+                            yield return new Hit(found.Address, row.Name, match.Value, match.Index, null);
+                        }
+
+                        break;
+                    case JsonArray values:
+                        foreach (JsonNode? element in values)
+                        {
+                            if (element is JsonValue value && value.TryGetValue(out string? text))
+                            {
+                                foreach (System.Text.RegularExpressions.Match match in Matches(pattern, text))
+                                {
+                                    // A single offset is ambiguous across array elements.
+                                    yield return new Hit(found.Address, row.Name, match.Value, null, null);
+                                }
+                            }
+                        }
+
+                        break;
                 }
             }
         }
