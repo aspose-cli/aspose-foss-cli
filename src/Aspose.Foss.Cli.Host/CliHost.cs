@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.Core;
 
@@ -9,7 +10,9 @@ namespace Aspose.Foss.Cli.Host;
 /// <summary>Runs one invocation of the CLI over the products the executable lists.</summary>
 public static class CliHost
 {
-    internal static string Version { get; } = typeof(CliHost).Assembly.GetName().Version!.ToString(3);
+    // The informational version carries any pre-release label (e.g. 0.2.0-rc.1) followed by +<commit>; strip build metadata only.
+    internal static string Version { get; } =
+        typeof(CliHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
     /// <summary>The host's only entry. Returns the exit code.</summary>
     public static int Run(string[] args, IReadOnlyList<ProductDefinition> products, TextWriter output, TextWriter error)

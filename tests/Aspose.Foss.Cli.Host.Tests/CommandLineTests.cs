@@ -331,13 +331,14 @@ public class CommandLineTests
     }
 
     [Fact]
-    public void Version_is_one_line_holding_the_version_schema_reports_and_exits_0()
+    public void Version_is_one_line_holding_the_declared_version_that_schema_also_reports_and_exits_0()
     {
         string version = (string)Expect.Success(Toy.Run("schema"))["version"]!;
 
         CliRun run = Toy.Run("--version");
 
         Assert.Equal(0, run.ExitCode);
-        Assert.Equal(version, run.Stdout.TrimEnd('\r', '\n'));
+        Assert.Equal(RealCli.DeclaredVersion, version);
+        Assert.Equal(RealCli.DeclaredVersion, run.Stdout.TrimEnd('\r', '\n'));
     }
 }

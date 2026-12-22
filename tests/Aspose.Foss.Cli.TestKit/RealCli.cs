@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text;
 
 namespace Aspose.Foss.Cli.TestKit;
@@ -12,6 +13,11 @@ namespace Aspose.Foss.Cli.TestKit;
 public static class RealCli
 {
     public static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(60);
+
+    /// <summary>The package version declared to MSBuild when the tests were built (including any pre-release suffix).</summary>
+    public static string DeclaredVersion { get; } = typeof(RealCli).Assembly
+        .GetCustomAttributes<AssemblyMetadataAttribute>()
+        .Single(static item => item.Key == "DeclaredVersion").Value!;
 
     /// <summary>Kills the process and throws <see cref="TimeoutException"/> when it outlives <see cref="TimeLimit"/>.</summary>
     public static CliRun Run(params string[] args) => RunIn(Environment.CurrentDirectory, new Dictionary<string, string>(), args);

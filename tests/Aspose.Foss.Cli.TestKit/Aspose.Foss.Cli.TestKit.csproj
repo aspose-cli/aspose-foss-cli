@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <AssemblyMetadata Include="DeclaredVersion" Value="$(Version)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Aspose.Foss.Cli.Host\Aspose.Foss.Cli.Host.csproj" />
     <PackageReference Include="xunit.v3.assert" />
   </ItemGroup>
