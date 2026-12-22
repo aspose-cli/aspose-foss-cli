@@ -19,10 +19,9 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            unpack: Expand-Archive artifacts/aspose-foss-*-win-x64.zip installed
             extension: .exe
           - os: ubuntu-latest
-            unpack: mkdir installed && tar -xzf artifacts/aspose-foss-*-linux-x64.tar.gz -C installed
+            extension: ''
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -36,11 +35,26 @@ jobs:
       - run: dotnet test --configuration Release --no-build
       # Each package, installed as a user installs it, runs every example of the Skill.
       - run: dotnet run eng/pack.cs
-      - run: ${{ matrix.unpack }}
+      - name: Read the declared package version
+        shell: pwsh
+        run: |
+          $raw = dotnet msbuild src/Aspose.Foss.Cli/Aspose.Foss.Cli.csproj -getProperty:Version
+          if ($LASTEXITCODE -ne 0) { throw "Could not read Version from MSBuild." }
+          $version = ($raw | Out-String).Trim()
+          if ([string]::IsNullOrWhiteSpace($version)) { throw "MSBuild returned an empty Version." }
+          "CLI_VERSION=$version" >> $env:GITHUB_ENV
+      - name: Unpack Windows archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Expand-Archive -LiteralPath "artifacts/aspose-foss-$($env:CLI_VERSION)-win-x64.zip" installed
+      - name: Unpack Linux archive
+        if: runner.os == 'Linux'
+        shell: bash
+        run: mkdir installed && tar -xzf "artifacts/aspose-foss-${CLI_VERSION}-linux-x64.tar.gz" -C installed
       - run: dotnet test tests/Aspose.Foss.Cli.Tests --configuration Release --no-build
         env:
           ASPOSE_FOSS_CLI: ${{ github.workspace }}/installed/aspose-foss/aspose-foss${{ matrix.extension }}
-      - run: dotnet tool install --tool-path installed/tool --source artifacts Aspose.Foss.Cli
+      - run: dotnet tool install --tool-path installed/tool --source artifacts --version "${{ env.CLI_VERSION }}" Aspose.Foss.Cli
       - run: dotnet test tests/Aspose.Foss.Cli.Tests --configuration Release --no-build
         env:
           ASPOSE_FOSS_CLI: ${{ github.workspace }}/installed/tool/aspose-foss${{ matrix.extension }}
