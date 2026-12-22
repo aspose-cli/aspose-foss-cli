@@ -163,7 +163,8 @@ PDF:
   on a page whose visible area (`rect`) is cropped or moved they can put it off the page. Give `x` and
   `y` there.
 - A damaged form whose fields contain themselves makes the engine overflow its stack when it reads
-  the fields: the process ends at once, without a JSON error. `render` still works on such a file.
+  the fields: the process ends at once, without a JSON error. `render` and page reads (`read --kind
+  page`, `read --at page/1`) still work on such a file.
 
 Slides:
 

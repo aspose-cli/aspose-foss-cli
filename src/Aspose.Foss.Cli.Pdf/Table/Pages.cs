@@ -62,7 +62,11 @@ internal static class Pages
     {
         // The engine's own index takes a page at once, where a walk of a long document would read every page before it.
         Find = (d, key) => Locators.Index(key[0]) is int index && index < d.Pages.Count ? [d.Pages[index + 1]] : [],
-        Delete = (d, p) => d.Pages.Delete(d.Pages.IndexOf(p)),
+        Delete = (d, p) =>
+        {
+            PdfDocuments.RecordSignatures(d);
+            d.Pages.Delete(d.Pages.IndexOf(p));
+        },
     };
 
     private static Adder<Document, Page> AppendPage() => new(
