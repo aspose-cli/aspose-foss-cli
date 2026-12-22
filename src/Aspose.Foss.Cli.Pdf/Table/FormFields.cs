@@ -118,6 +118,7 @@ internal static class FormFields
     /// </summary>
     private static IReadOnlyList<string> Removed(Document document, Action flatten)
     {
+        PdfDocuments.RecordSignatures(document);
         (string Name, bool Signed)[] before = [.. Of(document).Select(static f => (f.FullName!, f is SignatureField { Signature: not null }))];
         flatten();
         HashSet<string> left = [.. Of(document).Select(static f => f.FullName!)];

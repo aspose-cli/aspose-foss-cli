@@ -9,8 +9,8 @@ internal static class PdfDocuments
 {
     public static DocumentAccess<Document> Access { get; } = new(PdfTable.Build, [PdfFormats.Pdf], Passwords: true, Open, Create, Save);
 
-    /// <summary>How many signatures the files held that a document was made from, counted before an operation can take one away.</summary>
-    private static readonly ConditionalWeakTable<Document, StrongBox<int>> Signed = [];
+    /// <summary>Signatures held by a target document and any sources inserted into it, captured lazily before a mutation can remove or copy them.</summary>
+    private static readonly ConditionalWeakTable<Document, SignatureBaseline> Signed = [];
 
     public static string EngineVersion() => typeof(Document).Assembly.GetName().Version!.ToString(3);
 
@@ -31,7 +31,6 @@ internal static class PdfDocuments
     private static Lease<Document> Open(OpenRequest request)
     {
         Document document = Load(request.Path, request.Password);
-        CountSignatures(document, document);
         return new Lease<Document>(document, document.IsEncrypted);
     }
 
@@ -40,11 +39,35 @@ internal static class PdfDocuments
     // The password is the document's own: a plain save keeps the encryption it was opened with, and encrypt and decrypt change it.
     private static void Save(Document document, SaveRequest request)
     {
-        WarnOfSignatures(Signed.GetOrCreateValue(document).Value, request.Warn);
+        SignatureBaseline baseline = Baseline(document);
+        WarnOfSignatures(baseline.Own + baseline.Sources, request.Warn);
         document.Save(request.Path, SaveFormat.Pdf);
     }
 
-    public static void CountSignatures(Document document, Document source) => Signed.GetOrCreateValue(document).Value += Signatures(source);
+    /// <summary>Captures the document's own initial signature count once, before an operation can remove or copy signature fields.</summary>
+    public static void RecordSignatures(Document document) => Baseline(document);
+
+    /// <summary>Captures the target's own initial signature count once and adds the source's signatures before its pages are copied in.</summary>
+    public static void CountSourceSignatures(Document document, Document source) => Baseline(document).Sources += Signatures(source);
+
+    private static SignatureBaseline Baseline(Document document)
+    {
+        SignatureBaseline baseline = Signed.GetOrCreateValue(document);
+        if (!baseline.OwnCounted)
+        {
+            baseline.Own = Signatures(document);
+            baseline.OwnCounted = true;
+        }
+
+        return baseline;
+    }
+
+    private sealed class SignatureBaseline
+    {
+        public bool OwnCounted;
+        public int Own;
+        public int Sources;
+    }
 
     public static int Signatures(Document document) =>
         document.Form.Fields.OfType<SignatureField>().Count(static field => field.Signature is not null);

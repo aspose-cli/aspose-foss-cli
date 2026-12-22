@@ -34,7 +34,7 @@ internal static class PdfActions
         {
             int before = document.Pages.Count;
             Document source = args.Get<Document>("source");
-            PdfDocuments.CountSignatures(document, source);
+            PdfDocuments.CountSourceSignatures(document, source);
             document.Pages.Add(source.Pages);
             return new Effect(Returned: JsonValue.Create(document.Pages.Count - before));
         });
