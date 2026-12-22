@@ -112,7 +112,7 @@ public sealed class Applied
     /// <summary>An action changed the document's password.</summary>
     public bool PasswordChanged { get; }
 
-    /// <summary>The password to save and reopen with after <see cref="PasswordChanged"/>; null means none.</summary>
+    /// <summary>The password to reopen with after <see cref="PasswordChanged"/>; null means none.</summary>
     public Secret? Password { get; }
 
     internal IReadOnlyList<Outcome> Outcomes { get; }

@@ -21,6 +21,10 @@ public sealed class ToyDoc : IDisposable
     public Dictionary<string, Cell> Cells { get; set; } = [];
 
     public List<string> Attachments { get; set; } = [];
+
+    // Kept on the document itself, as a real engine holds its own encryption state without putting it in the payload.
+    [JsonIgnore]
+    public string? Password { get; set; }
 }
 
 public sealed class Page
@@ -314,13 +318,20 @@ public static class ToyTable
             [Argument.Password("key", "The variable of the new password."), Argument.File("data", "The file.", ToyFormats.Bin)],
             (d, args) =>
             {
+                Secret password = args.Get<Secret>("key");
                 d.Attachments.Add(Convert.ToBase64String(args.Get<byte[]>("data")));
-                return new Effect { PasswordChanged = true, Password = args.Get<Secret>("key") };
+                d.Password = password.Reveal();
+                return new Effect { PasswordChanged = true, Password = password };
             }));
 
         table.Action(new TableAction<ToyDoc>("protect", "Sets the password.",
             [Argument.Password("password", "The variable of the new password.")],
-            (d, args) => new Effect { PasswordChanged = true, Password = args.Get<Secret>("password") }));
+            (d, args) =>
+            {
+                Secret password = args.Get<Secret>("password");
+                d.Password = password.Reveal();
+                return new Effect { PasswordChanged = true, Password = password };
+            }));
 
         table.Action(new TableAction<ToyDoc>("append", "Appends the pages of another document.",
             [Argument.Document("source", "The other document.", password: "sourcePassword")],
@@ -358,6 +369,13 @@ public static class ToyTable
                 "cli" => throw ToyFaults.Refuse("this action"),
                 "indexed" => throw new CliError(ErrorCode.FEATURE_UNSUPPORTED, ToyFaults.IndexedMessage, new JsonObject { ["index"] = ToyFaults.OwnIndex }),
                 _ => throw new InvalidOperationException(ToyFaults.BrokenMessage),
+            }));
+
+        table.Action(new TableAction<ToyDoc>("unprotect", "Clears the password.", [],
+            (d, _) =>
+            {
+                d.Password = null;
+                return new Effect { PasswordChanged = true };
             }));
     }
 

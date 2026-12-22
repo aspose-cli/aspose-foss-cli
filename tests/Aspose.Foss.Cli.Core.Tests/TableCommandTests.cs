@@ -282,31 +282,48 @@ public sealed class TableCommandTests : IDisposable
     }
 
     [Fact]
-    public void An_action_that_changes_the_password_makes_the_save_and_the_reopen_use_the_new_one()
+    public void An_action_that_changes_the_password_makes_the_reopen_use_the_new_one()
     {
         EditResult result = Edit("""{"ops": [{"do": "protect", "args": {"password": "NEW_PW"}}]}""");
 
-        Assert.Equal("s3cret", ToyFile.Read(Path.Combine(Stage, "out.toy")).Password);
         Assert.Equal("s3cret", engine.Opens[^1].Password!.Reveal());
+        Assert.Equal("s3cret", ToyFile.Read(Path.Combine(Stage, "out.toy")).Password);
         Assert.True(result.Encrypted);
     }
 
     [Fact]
-    public void An_encrypted_input_is_saved_with_the_password_it_was_opened_with()
+    public void An_action_that_clears_the_password_reopens_without_one()
+    {
+        ToyFile.Write(Input, ToyTable.Sample(), password: "pw");
+
+        var result = (EditResult)Run(
+            TableCommands.Edit(engine.Access(table: ToyTable.BuildWithEdges)),
+            new() { ["file"] = Input, ["ops"] = Json.Parse("""{"ops": [{"do": "unprotect"}]}"""), ["password"] = new Secret("pw") },
+            "out.toy");
+
+        Assert.Null(engine.Opens[^1].Password);
+        Assert.Null(ToyFile.Read(Path.Combine(Stage, "out.toy")).Password);
+        Assert.False(result.Encrypted);
+    }
+
+    [Fact]
+    public void An_encrypted_input_reopens_with_the_password_it_was_opened_with()
     {
         ToyFile.Write(Input, ToyTable.Sample(), password: "pw");
 
         EditResult result = Edit("""{"ops": [{"set": "page/1", "props": {"width": 1}}]}""", password: new Secret("pw"));
 
+        Assert.Equal("pw", engine.Opens[^1].Password!.Reveal());
         Assert.Equal("pw", ToyFile.Read(Path.Combine(Stage, "out.toy")).Password);
         Assert.True(result.Encrypted);
     }
 
     [Fact]
-    public void An_unencrypted_input_stays_unencrypted_when_a_password_is_given()
+    public void An_unencrypted_input_reopens_without_a_password_even_when_one_was_given()
     {
         EditResult result = Edit("""{"ops": [{"set": "page/1", "props": {"width": 1}}]}""", password: new Secret("pw"));
 
+        Assert.Null(engine.Opens[^1].Password);
         Assert.Null(ToyFile.Read(Path.Combine(Stage, "out.toy")).Password);
         Assert.False(result.Encrypted);
     }

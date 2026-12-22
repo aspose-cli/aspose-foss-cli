@@ -33,7 +33,7 @@ public static class TableCommands
         OutputKind.None,
         call =>
         {
-            using Lease<T> lease = Open(access, call, call.Args.Get<string>("file"), call.Args.Find<Secret>("password"));
+            using Lease<T> lease = Open(access, call.Args.Get<string>("file"), call.Args.Find<Secret>("password"));
             Window<Item> window = Table.Read(access.Table(), lease.Document, call.Args.Find<string>("at"),
                 call.Args.All<string>("kind"), call.Args.Find<string>("from"), call.Args.Get<int>("limit"));
             WarnOfSkipped(window.Skipped, call.Warn);
@@ -48,7 +48,7 @@ public static class TableCommands
         OutputKind.None,
         call =>
         {
-            using Lease<T> lease = Open(access, call, call.Args.Get<string>("file"), call.Args.Find<Secret>("password"));
+            using Lease<T> lease = Open(access, call.Args.Get<string>("file"), call.Args.Find<Secret>("password"));
             var query = new Query(call.Args.Get<string>("pattern"), call.Args.Get<bool>("regex"), call.Args.Get<bool>("match-case"));
             Window<Hit> window = Table.Search(access.Table(), lease.Document, call.Args.Find<string>("at"),
                 query, call.Args.Find<string>("from"), call.Args.Get<int>("limit"));
@@ -84,7 +84,7 @@ public static class TableCommands
             Format format = FormatOf(access.Formats, input);
             CheckOutput(format, call.FileName!);
             Secret? password = call.Args.Find<Secret>("password");
-            return Write(access, call, table, plan, format, () => Open(access, call, input, password), password);
+            return Write(access, call, table, plan, format, () => Open(access, input, password), password);
         }) { Documents = Ops(access) };
 
     private static void WarnOfSkipped(IReadOnlyList<string> forms, Action<Warning> warn)
@@ -103,15 +103,15 @@ public static class TableCommands
         string output = call.OutputFile;
         using BoundBatch batch = Table.Bind(plan, reference => Fetch(access, call, reference));
         Applied applied;
-        Secret? saveWith;
+        Secret? reopenWith;
         using (Lease<T> lease = open())
         {
             applied = Table.Apply(table, lease.Document, batch);
-            saveWith = applied.PasswordChanged ? applied.Password : lease.Encrypted ? password : null;
-            access.Save(lease.Document, new SaveRequest(output, format, saveWith, call.Warn));
+            reopenWith = applied.PasswordChanged ? applied.Password : lease.Encrypted ? password : null;
+            access.Save(lease.Document, new SaveRequest(output, format, call.Warn));
         }
 
-        using Lease<T> reopened = Open(access, call, output, saveWith);
+        using Lease<T> reopened = Open(access, output, reopenWith);
         return new EditResult(format.Id, reopened.Encrypted, Table.ReadBack(table, reopened.Document, applied));
     }
 
@@ -126,13 +126,13 @@ public static class TableCommands
                 return (call.Inputs.ReadSecret(reference.Name), null);
             default:
                 Secret? password = reference.PasswordVariable is { } variable ? call.Inputs.ReadSecret(variable) : null;
-                Lease<T> lease = Open(access, call, call.Inputs.Admit(reference.Name, access.Formats), password);
+                Lease<T> lease = Open(access, call.Inputs.Admit(reference.Name, access.Formats), password);
                 return (lease.Document, lease);
         }
     }
 
-    private static Lease<T> Open<T>(DocumentAccess<T> access, Call call, string path, Secret? password)
-        where T : IDisposable => access.Open(new OpenRequest(path, password, call.Warn));
+    private static Lease<T> Open<T>(DocumentAccess<T> access, string path, Secret? password)
+        where T : IDisposable => access.Open(new OpenRequest(path, password));
 
     private static Format FormatOf(IReadOnlyList<Format> formats, string path) =>
         formats.FirstOrDefault(format => format.Matches(path))

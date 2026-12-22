@@ -27,6 +27,7 @@ public sealed class ToyEngine
             throw new ToyPasswordException("The password is missing or wrong.");
         }
 
+        doc.Password = password;
         return Lease(new Lease<ToyDoc>(doc, password is not null));
     }
 
@@ -39,7 +40,7 @@ public sealed class ToyEngine
     private void Save(ToyDoc doc, SaveRequest request)
     {
         Saves.Add(request);
-        ToyFile.Write(request.Path, doc, request.Format, request.Password?.Reveal());
+        ToyFile.Write(request.Path, doc, request.Format, doc.Password);
     }
 
     private Lease<ToyDoc> Lease(Lease<ToyDoc> lease)
