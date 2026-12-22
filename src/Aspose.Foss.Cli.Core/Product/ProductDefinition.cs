@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace Aspose.Foss.Cli.Core;
 
 /// <summary>What a product declares about itself. The host derives everything it shows from it.</summary>
@@ -20,4 +22,7 @@ public sealed record ProductDefinition(
     /// cannot say. Read on use: only <c>skill install</c> asks for it. Without it the Skill has no such page.
     /// </summary>
     public Func<string>? SkillPage { get; init; }
+
+    /// <summary>Further documents this product publishes through <c>schema</c>, by name, such as <c>ops</c>.</summary>
+    public IReadOnlyDictionary<string, Func<JsonObject>> Documents { get; init; } = new Dictionary<string, Func<JsonObject>>();
 }

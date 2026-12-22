@@ -238,7 +238,7 @@ public class SchemaTests
     }
 
     [Fact]
-    public void A_published_document_is_shown_as_the_command_publishes_it()
+    public void A_published_document_is_shown_as_the_product_publishes_it()
     {
         JsonObject document = Expect.Success(Toy.Run("schema", "toy/guide"));
 

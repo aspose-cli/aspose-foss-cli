@@ -8,7 +8,7 @@ namespace Aspose.Foss.Cli.Host;
 
 /// <summary>
 /// The host's own command: the catalog of products, and every document that can be asked for by id,
-/// one per command and one per document a command publishes.
+/// one per command and one per document a product publishes.
 /// </summary>
 internal static class SchemaCommand
 {
@@ -50,12 +50,9 @@ internal static class SchemaCommand
             : throw Refusals.Undeclared(ErrorCode.OPTION_INVALID, $"There is no schema document '{id}'.", id, entries.Keys.Order(StringComparer.Ordinal));
     }
 
-    // A command and a published document with the same name: the command wins, as it is listed first.
     private static IEnumerable<(string Id, Func<JsonNode> Write)> Entries(ProductDefinition product) =>
         product.Commands.Select(spec => ($"{product.Id}/{spec.Name}", (Func<JsonNode>)(() => Describe(spec))))
-            .Concat(product.Commands.SelectMany(spec => spec.Documents)
-                .Select(document => ($"{product.Id}/{document.Key}", (Func<JsonNode>)document.Value)))
-            .DistinctBy(entry => entry.Item1);
+            .Concat(product.Documents.Select(document => ($"{product.Id}/{document.Key}", (Func<JsonNode>)document.Value)));
 
     private static JsonObject Describe(CommandSpec spec) => new()
     {

@@ -21,5 +21,6 @@ public static class SlidesProduct
         SlidesDocuments.Translate)
     {
         SkillPage = static () => EmbeddedText.Read(typeof(SlidesProduct).Assembly, "slides.md"),
+        Documents = TableCommands.Documents(SlidesDocuments.Access),
     };
 }
