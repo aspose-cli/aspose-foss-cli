@@ -41,10 +41,7 @@ public static class Toy
 
     public static readonly IReadOnlyList<CommandSpec> Commands =
     [
-        new CommandSpec<Bound>("bind", "Shows every parameter as the host bound it.", BindParameters, OutputKind.None, Bind)
-        {
-            Documents = new Dictionary<string, Func<JsonObject>> { ["guide"] = Guide },
-        },
+        new CommandSpec<Bound>("bind", "Shows every parameter as the host bound it.", BindParameters, OutputKind.None, Bind),
         new CommandSpec<Taken>("take", "Takes input files.",
             [new("file", "Files to take.", ParameterKind.InputFile) { Positional = true, Required = true, Repeatable = true, Formats = [Txt, Csv] }],
             OutputKind.None, call => new Taken(call.Args.All<string>("file"))),
@@ -103,7 +100,10 @@ public static class Toy
 
     public static readonly ProductDefinition Product = new(
         "toy", "A product that exists only to exercise the host.", "Toy.Engine", () => "9.8.7", Commands,
-        exception => exception is ToyCorruptException ? new CliError(ErrorCode.FILE_CORRUPT, exception.Message) : null);
+        exception => exception is ToyCorruptException ? new CliError(ErrorCode.FILE_CORRUPT, exception.Message) : null)
+    {
+        Documents = new Dictionary<string, Func<JsonObject>> { ["guide"] = Guide },
+    };
 
     public static CliRun Run(params string[] args) => InProcessCli.Run([Product], args);
 

@@ -4,8 +4,8 @@ using System.Text.Json.Nodes;
 namespace Aspose.Foss.Cli.Core;
 
 /// <summary>
-/// The four commands every product's table gives: ordinary commands, built from a product's
-/// <see cref="DocumentAccess{T}"/>. A product lists the ones it offers.
+/// The four commands and the <c>ops</c> schema document every product's table gives: ordinary commands,
+/// built from a product's <see cref="DocumentAccess{T}"/>. A product lists the ones it offers.
 /// </summary>
 public static class TableCommands
 {
@@ -38,7 +38,7 @@ public static class TableCommands
                 call.Args.All<string>("kind"), call.Args.Find<string>("from"), call.Args.Get<int>("limit"));
             WarnOfSkipped(window.Skipped, call.Warn);
             return new ReadResult(FormatOf(access.Formats, call.Args.Get<string>("file")).Id, lease.Encrypted, window.Items, window.Next);
-        }) { Documents = Ops(access) };
+        });
 
     public static CommandSpec Search<T>(DocumentAccess<T> access)
         where T : IDisposable => new CommandSpec<SearchResult>(
@@ -54,7 +54,7 @@ public static class TableCommands
                 query, call.Args.Find<string>("from"), call.Args.Get<int>("limit"));
             WarnOfSkipped(window.Skipped, call.Warn);
             return new SearchResult(FormatOf(access.Formats, call.Args.Get<string>("file")).Id, lease.Encrypted, window.Items, window.Next);
-        }) { Documents = Ops(access) };
+        });
 
     public static CommandSpec Create<T>(DocumentAccess<T> access)
         where T : IDisposable => new CommandSpec<EditResult>(
@@ -68,7 +68,7 @@ public static class TableCommands
             Plan plan = call.Args.Has("ops") ? Table.Parse(table, call.Args.Get<JsonElement>("ops")) : Plan.Empty;
             Format format = FormatOf(access.Formats, call.FileName!);
             return Write(access, call, table, plan, format, () => access.Create(format), null);
-        }) { Documents = Ops(access) };
+        });
 
     public static CommandSpec Edit<T>(DocumentAccess<T> access)
         where T : IDisposable => new CommandSpec<EditResult>(
@@ -85,7 +85,11 @@ public static class TableCommands
             CheckOutput(format, call.FileName!);
             Secret? password = call.Args.Find<Secret>("password");
             return Write(access, call, table, plan, format, () => Open(access, input, password), password);
-        }) { Documents = Ops(access) };
+        });
+
+    /// <summary>The <c>ops</c> schema document for a product's table, registered once on its <see cref="ProductDefinition"/>.</summary>
+    public static IReadOnlyDictionary<string, Func<JsonObject>> Documents<T>(DocumentAccess<T> access)
+        where T : IDisposable => new Dictionary<string, Func<JsonObject>> { ["ops"] = () => Table.Describe(access.Table()) };
 
     private static void WarnOfSkipped(IReadOnlyList<string> forms, Action<Warning> warn)
     {
@@ -155,9 +159,6 @@ public static class TableCommands
 
     private static Parameter[] Passwords<T>(DocumentAccess<T> access)
         where T : IDisposable => access.Passwords ? [Password] : [];
-
-    private static Dictionary<string, Func<JsonObject>> Ops<T>(DocumentAccess<T> access)
-        where T : IDisposable => new() { ["ops"] = () => Table.Describe(access.Table()) };
 }
 
 /// <param name="Next">The address to read from for the next window; null when nothing remains.</param>

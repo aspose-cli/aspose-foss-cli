@@ -26,5 +26,6 @@ public static class PdfProduct
         PdfDocuments.Translate)
     {
         SkillPage = static () => EmbeddedText.Read(typeof(PdfProduct).Assembly, "pdf.md"),
+        Documents = TableCommands.Documents(PdfDocuments.Access),
     };
 }

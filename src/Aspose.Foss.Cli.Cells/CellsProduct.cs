@@ -19,5 +19,6 @@ public static class CellsProduct
         CellsDocuments.Translate)
     {
         SkillPage = static () => EmbeddedText.Read(typeof(CellsProduct).Assembly, "cells.md"),
+        Documents = TableCommands.Documents(CellsDocuments.Access),
     };
 }

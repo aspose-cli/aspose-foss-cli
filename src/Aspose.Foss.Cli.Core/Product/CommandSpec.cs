@@ -1,5 +1,3 @@
-using System.Text.Json.Nodes;
-
 namespace Aspose.Foss.Cli.Core;
 
 /// <summary>What a command writes. The host adds the output options and publishes what the command staged.</summary>
@@ -27,9 +25,6 @@ public abstract record CommandSpec(string Name, string Description, IReadOnlyLis
     /// <see cref="ParameterKind.Format"/> parameter, the host refuses an output of another extension.
     /// </summary>
     public Format? Writes { get; init; }
-
-    /// <summary>Further documents this command publishes through <c>schema</c>, by name, such as <c>ops</c>.</summary>
-    public IReadOnlyDictionary<string, Func<JsonObject>> Documents { get; init; } = new Dictionary<string, Func<JsonObject>>();
 }
 
 /// <inheritdoc/>
