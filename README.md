@@ -148,8 +148,9 @@ PDF:
 
 - A truncated or damaged file can open without an error, as pages without text. `render` a page whose
   `text` is empty to tell it from a scan.
-- A drop-down or list takes only Western European (Latin-1) options. One whose selection is held as
-  several options reads with no value and exports in no format. Fields cannot be added or deleted.
+- A drop-down or list takes only Western European (Latin-1) options. One whose selection is stored as
+  an array reads with an empty `value` and exports in no format, though `read` and `search` show its
+  `selectedValues`. Fields cannot be added or deleted.
 - `extract --what form-fdf` takes only Latin-1 text. An XFA form cannot be filled and exports only as
   JSON.
 - Attachments can be extracted, not added or deleted. Tables cannot be extracted.

@@ -33,6 +33,14 @@ internal static class FormFields
             Set = (f, isChecked) => f.Checked = isChecked,
         });
         field.Add(new Row<ChoiceField, IReadOnlyList<string>>("options", "The values it can take.", PdfValues.Texts, f => [.. f.Options.Select(static option => option.Value)]));
+        field.Add(new Row<ChoiceField, IReadOnlyList<string>>(
+            "selectedValues",
+            "The selected values; empty when nothing is selected. Shows selections stored as an array too, where value is empty.",
+            PdfValues.Texts,
+            static f => f.SelectedValues)
+        {
+            Searchable = true,
+        });
 
         table.Place(document, field, Locator());
     }
