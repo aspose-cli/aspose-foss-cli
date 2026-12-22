@@ -30,14 +30,18 @@ the declaration.
 
 ## Pull requests
 
-- **Branch:** `<type>/<kebab-case-summary>` from the latest `master`. Rebase on `master`, never
-  merge it in.
+- **Branch:** `<type>/<kebab-case-summary>` from the latest `master`. Automated `dependabot/*` and
+  GitHub-generated `revert-<number>-...` branches are also accepted. Rebase on `master`, never merge
+  it in.
 - **Updates:** change a pull request by pushing to its branch; after a rebase or a folded fix, push
   with `--force-with-lease`. CI reruns on every push.
 - **Title and every commit subject:** `<type>(<scope>): <summary>`, imperative, lower case, no
   final period, at most 85 characters. Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`,
   `build`, `ci`, `chore`, `revert`. Optional scopes: `core`, `host`, `cli`, `cells`, `pdf`,
-  `slides`, `skills`, `release`, `deps`.
+  `slides`, `skills`, `release`, `deps`. Automated `dependabot/*` pull requests are exempt from the
+  85-character limit; on a GitHub-generated `revert-<number>-...` branch, its generated
+  `Revert "..."` commit subject is accepted while the pull request title still follows the form
+  above.
 - **Commits:** every commit builds, review fixes are folded into the commits they fix, and a pull
   request holds at most 100 commits (the most GitHub can rebase-merge).
 - **Merge:** by rebase, after the required `verify` and `conventions` checks pass.

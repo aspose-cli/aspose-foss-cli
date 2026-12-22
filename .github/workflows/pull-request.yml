@@ -44,11 +44,12 @@ jobs:
             fi
           }
           check Title "$TITLE"
-          # Rebase merging keeps every commit, so every subject follows the title's form; a
-          # GitHub-generated revert keeps its own subject. A merge of master fails here too.
-          subjects=$(git log --format=%s "origin/$GITHUB_BASE_REF..$HEAD")
-          while IFS= read -r line; do
-            case "$line" in ''|'Revert "'*) continue ;; esac
-            check "Commit subject" "$line"
-          done <<< "$subjects"
+          # Rebase merging keeps every commit, so every subject follows the title's form; on a
+          # GitHub-generated revert branch, its Revert "..." commit keeps its own subject. A merge of master fails here too.
+          commits=$(git rev-list --reverse "origin/$GITHUB_BASE_REF..$HEAD")
+          for commit in $commits; do
+            line=$(git show -s --format=%s "$commit")
+            case "$BRANCH:$line" in revert-[0-9]*-*:'Revert "'*) continue ;; esac
+            check "Subject of commit ${commit:0:7}" "$line"
+          done
           exit $status
