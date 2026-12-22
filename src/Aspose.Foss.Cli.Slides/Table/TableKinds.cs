@@ -6,10 +6,14 @@ namespace Aspose.Foss.Cli.Slides.Table;
 
 /// <summary>A row of a table by its position: the engine makes new row objects on every read.</summary>
 /// <param name="Version">Where the table's changes of position stood when the handle was made.</param>
-/// The version takes no part in equality: a handle names the same object as one taken later at the same position.
+/// The version and cached engine wrapper take no part in equality: a handle names the same object as one taken later at the same position.
 internal sealed record TableRow(ITable Table, int Index, int Version)
 {
-    public IRow Engine => Table.Rows[Index];
+    private readonly IRow? cached;
+
+    public TableRow(ITable table, int index, int version, IRow cached) : this(table, index, version) => this.cached = cached;
+
+    public IRow Engine => cached is not null && Positions.Of(Table).Version == Version ? cached : Table.Rows[Index];
 
     public bool Equals(TableRow? other) => other is not null && ReferenceEquals(Table, other.Table) && Index == other.Index;
 
@@ -19,7 +23,11 @@ internal sealed record TableRow(ITable Table, int Index, int Version)
 /// <summary>A column of a table by its position, for the same reason.</summary>
 internal sealed record TableColumn(ITable Table, int Index, int Version)
 {
-    public IColumn Engine => Table.Columns[Index];
+    private readonly IColumn? cached;
+
+    public TableColumn(ITable table, int index, int version, IColumn cached) : this(table, index, version) => this.cached = cached;
+
+    public IColumn Engine => cached is not null && Positions.Of(Table).Version == Version ? cached : Table.Columns[Index];
 
     public bool Equals(TableColumn? other) => other is not null && ReferenceEquals(Table, other.Table) && Index == other.Index;
 
@@ -29,7 +37,22 @@ internal sealed record TableColumn(ITable Table, int Index, int Version)
 /// <summary>A cell of a table by its first row and column, for the same reason.</summary>
 internal sealed record TableCell(ITable Table, int Row, int Column, int Version)
 {
-    public ICell Engine => Table.Rows[Row][Column];
+    private readonly ICell? cached;
+    private int cachedVersion = Version;
+
+    public TableCell(ITable table, int row, int column, int version, ICell cached) : this(table, row, column, version) => this.cached = cached;
+
+    public ICell Engine => cached is not null && Positions.Of(Table).Version == cachedVersion ? cached : Table.Rows[Row][Column];
+
+    // Replacing a cell's text mutates <a:txBody> in place and only appends a paragraph change to Positions.Of(Table),
+    // so the cached <a:tc> wrapper remains valid unless another position change already invalidated it.
+    public void KeepCachedAfterTextReplace()
+    {
+        if (cached is not null && Positions.Of(Table).Version == cachedVersion + 1)
+        {
+            cachedVersion++;
+        }
+    }
 
     public bool Equals(TableCell? other) => other is not null && ReferenceEquals(Table, other.Table) && Row == other.Row && Column == other.Column;
 
@@ -73,6 +96,7 @@ internal static class TableKinds
             {
                 c.Engine.TextFrame!.Text = v;
                 TextKinds.Replaced(TextHolder(c));
+                c.KeepCachedAfterTextReplace();
             },
             Searchable = true,
         });
@@ -88,11 +112,13 @@ internal static class TableKinds
 
     public static Locator<IShape, TableRow> Rows() => Locators.ByPosition<IShape, TableRow>("row", RowsOf, (shape, row) => Current(row.Table, row.Version, RowAxis, row.Index, "row")) with
     {
+        Find = FindRow,
         Delete = (shape, row) => Remove(row.Table, RowAxis, row.Index, () => row.Table.Rows.RemoveAt(row.Index, false)),
     };
 
     public static Locator<IShape, TableColumn> Columns() => Locators.ByPosition<IShape, TableColumn>("column", ColumnsOf, (shape, column) => Current(column.Table, column.Version, ColumnAxis, column.Index, "column")) with
     {
+        Find = FindColumn,
         Delete = (shape, column) => Remove(column.Table, ColumnAxis, column.Index, () => column.Table.Columns.RemoveAt(column.Index, false)),
     };
 
@@ -100,7 +126,7 @@ internal static class TableKinds
         "cell",
         [Locators.OrdinalKey("row"), Locators.OrdinalKey("column")],
         (shape, cell) => [Locators.Ordinal(Current(cell.Table, cell.Version, RowAxis, cell.Row, "cell")), Locators.Ordinal(Current(cell.Table, cell.Version, ColumnAxis, cell.Column, "cell"))],
-        (shape, key) => CellsOf(shape).Where(cell => cell.Row == Locators.Index(key[0]) && cell.Column == Locators.Index(key[1])))
+        FindCell)
     {
         List = CellsOf,
     };
@@ -113,10 +139,12 @@ internal static class TableKinds
         (shape, args) =>
         {
             var table = (ITable)shape;
-            IRow last = table.Rows[table.Rows.Count - 1];
+            IRowCollection rows = table.Rows;
+            IRow last = rows[rows.Count - 1];
             RefuseMerged(last.AsIEnumerable, "row");
-            Empty(table.Rows.AddClone(last, false)[0].AsIEnumerable);
-            return new TableRow(table, table.Rows.Count - 1, Positions.Of(table).Version);
+            IRow added = rows.AddClone(last, false)[0];
+            Empty(added.AsIEnumerable);
+            return new TableRow(table, rows.Count - 1, Positions.Of(table).Version, added);
         })
     {
         When = shape => shape is ITable,
@@ -129,10 +157,12 @@ internal static class TableKinds
         (shape, args) =>
         {
             var table = (ITable)shape;
-            IColumn last = table.Columns[table.Columns.Count - 1];
+            IColumnCollection columns = table.Columns;
+            IColumn last = columns[columns.Count - 1];
             RefuseMerged(last.AsIEnumerable, "column");
-            Empty(table.Columns.AddClone(last, false)[0].AsIEnumerable);
-            return new TableColumn(table, table.Columns.Count - 1, Positions.Of(table).Version);
+            IColumn added = columns.AddClone(last, false)[0];
+            Empty(added.AsIEnumerable);
+            return new TableColumn(table, columns.Count - 1, Positions.Of(table).Version, added);
         })
     {
         When = shape => shape is ITable,
@@ -227,18 +257,107 @@ internal static class TableKinds
 
     private static string CellAddress(string table, int row, int column) => $"{table}/cell/{Locators.Ordinal(row)}/{Locators.Ordinal(column)}";
 
-    private static List<TableRow> RowsOf(IShape shape) => shape is ITable table
-        ? [.. Enumerable.Range(0, table.Rows.Count).Select(index => new TableRow(table, index, Positions.Of(table).Version))]
-        : [];
+    private static List<TableRow> RowsOf(IShape shape)
+    {
+        if (shape is not ITable table)
+        {
+            return [];
+        }
 
-    private static List<TableColumn> ColumnsOf(IShape shape) => shape is ITable table
-        ? [.. Enumerable.Range(0, table.Columns.Count).Select(index => new TableColumn(table, index, Positions.Of(table).Version))]
-        : [];
+        int version = Positions.Of(table).Version;
+        IRowCollection rows = table.Rows;
+        var list = new List<TableRow>(rows.Count);
+        for (int index = 0; index < rows.Count; index++)
+        {
+            list.Add(new TableRow(table, index, version, rows[index]));
+        }
+
+        return list;
+    }
+
+    private static IEnumerable<TableRow> FindRow(IShape shape, string[] key)
+    {
+        if (shape is not ITable table || Locators.Index(key[0]) is not int index)
+        {
+            return [];
+        }
+
+        IRowCollection rows = table.Rows;
+        return (uint)index < (uint)rows.Count ? [new TableRow(table, index, Positions.Of(table).Version, rows[index])] : [];
+    }
+
+    private static List<TableColumn> ColumnsOf(IShape shape)
+    {
+        if (shape is not ITable table)
+        {
+            return [];
+        }
+
+        int version = Positions.Of(table).Version;
+        IColumnCollection columns = table.Columns;
+        var list = new List<TableColumn>(columns.Count);
+        for (int index = 0; index < columns.Count; index++)
+        {
+            list.Add(new TableColumn(table, index, version, columns[index]));
+        }
+
+        return list;
+    }
+
+    private static IEnumerable<TableColumn> FindColumn(IShape shape, string[] key)
+    {
+        if (shape is not ITable table || Locators.Index(key[0]) is not int index)
+        {
+            return [];
+        }
+
+        IColumnCollection columns = table.Columns;
+        return (uint)index < (uint)columns.Count ? [new TableColumn(table, index, Positions.Of(table).Version, columns[index])] : [];
+    }
 
     // A cell another one spans is no object of its own to a caller.
-    private static IEnumerable<TableCell> CellsOf(IShape shape) => shape is ITable table
-        ? table.Rows.AsIEnumerable.SelectMany(static row => row.AsIEnumerable)
-            .Where(static cell => !cell.IsMergedCell || cell.RowSpan > 1 || cell.ColSpan > 1)
-            .Select(cell => new TableCell(table, cell.FirstRowIndex, cell.FirstColumnIndex, Positions.Of(table).Version))
-        : [];
+    private static IEnumerable<TableCell> CellsOf(IShape shape)
+    {
+        if (shape is not ITable table)
+        {
+            yield break;
+        }
+
+        int version = Positions.Of(table).Version;
+        foreach (IRow row in table.Rows.AsIEnumerable)
+        {
+            foreach (ICell cell in row.AsIEnumerable)
+            {
+                if (IsNamedCell(cell))
+                {
+                    yield return new TableCell(table, cell.FirstRowIndex, cell.FirstColumnIndex, version, cell);
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<TableCell> FindCell(IShape shape, string[] key)
+    {
+        if (shape is not ITable table || Locators.Index(key[0]) is not int row || Locators.Index(key[1]) is not int column)
+        {
+            return [];
+        }
+
+        IRowCollection rows = table.Rows;
+        if ((uint)row >= (uint)rows.Count)
+        {
+            return [];
+        }
+
+        IRow target = rows[row];
+        if ((uint)column >= (uint)target.Count)
+        {
+            return [];
+        }
+
+        ICell cell = target[column];
+        return IsNamedCell(cell) ? [new TableCell(table, row, column, Positions.Of(table).Version, cell)] : [];
+    }
+
+    private static bool IsNamedCell(ICell cell) => !cell.IsMergedCell || cell.RowSpan > 1 || cell.ColSpan > 1;
 }
