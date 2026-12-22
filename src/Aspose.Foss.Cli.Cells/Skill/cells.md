@@ -86,9 +86,10 @@ aspose-foss cells read sales.xlsx --at sheet/Sales/range/A1:D4 --kind cell
 - **Write an ID, a card or phone number, or any code that must keep every digit as text**, such as `"110101199003071234"`: Excel keeps 15 significant digits of a number. A whole number past 9007199254740992 is refused; written with a point or an exponent, it is rounded instead.
 - **One `write_values`, and any range, holds at most 10,000 cells.** Split larger blocks by rows: for 1,200 rows of 20 columns, write rows 1 to 500 with the `cell` `A1`, rows 501 to 1000 with `A501` and the rest with `A1001`, and style `A1:T500`, `A501:T1000` and `A1001:T1200`.
 - An `area` in `args` always has two corners: write one cell as `B2:B2`. The address of the new object then ends in `B2`.
+- **A hyperlink's `textToDisplay` does not fill an empty cell**: also write the cell's `value`, or the cell reads empty and prints blank in PDF.
 - **`fitToPagesWide` alone also fits the sheet on one page in height**, however long it is. Add `"fitToPagesTall": 0`, as above, to let it run over as many pages as it needs.
 - **A table with `"hasHeaders": true` needs a header row of text, written before the table is added and not changed after**: every cell filled and no two the same, case ignored. A number, a blank, a heading over 255 characters, a repeated heading or a later change is refused. A table name and a defined name are Excel names (a letter first, then letters, digits, `_` or `.`; not like `A1`), and no table has the name of another table or of a defined name. Give every table its own `displayName`: the engine names a new table Table1 on each sheet.
-- **A chart shows one series, with the title "Chart 1", the legend "Series1" and no category names**, and none of them can be set. Write the title and the names in cells beside the chart. Its `data` must not hold `&` or `<`: chart the cells of a sheet whose name has neither, such as a sheet whose cells are formulas like `='R&D'!B2`.
+- **A chart shows one series, with the title "Chart 1", the legend "Series1" (a bare color square in PDF) and no category names**, and none of them can be set. Write the title and the names in cells beside the chart. Its `data` must not hold `&` or `<`: chart the cells of a sheet whose name has neither, such as a sheet whose cells are formulas like `='R&D'!B2`.
 - For many rows, generate the ops document with a script. Other files, such as `.csv`, you read yourself, in their own encoding: an export from a Chinese system is often GBK.
 
 ## Edit
@@ -110,7 +111,7 @@ aspose-foss cells convert sales.xlsx --to pdf --out sales.pdf
 aspose-foss pdf render sales.pdf --to png --out-dir sales-pages
 ```
 
-**Look at every page picture before you hand the PDF over.** The second command draws one picture per page. A workbook that someone else made can lose its fills and its headers and footers in the PDF, and text can be cut off at the edge of its column. Tell the user what is missing or cut off.
+**Look at every page picture before you hand the PDF over.** The second command draws one picture per page. Headers and footers set in `pageSetup` do not draw in the PDF, a workbook that someone else made can also lose its fills, and text can be cut off at the edge of its column. Tell the user what is missing or cut off.
 
 ## Limits
 

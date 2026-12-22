@@ -51,7 +51,7 @@ internal static class SheetObjects
         ObjectKind<Hyperlink> hyperlink = new("hyperlink", "A hyperlink, named by the cells it is on, such as B2 or B2:C3; links never overlap.");
         hyperlink.Add(CellsTable.Field<Hyperlink, string>("area", "The cells the link is on, such as B2 or B2:C3.", ValueKinds.Text, static h => h.Area));
         hyperlink.Add(CellsTable.Field<Hyperlink, string>("address", "Where the link goes: a URL, a file path, mailto:, or a place in the workbook such as Sheet2!A1. CLI and engine never open it.", CellsForms.Text, static h => h.Address, static (h, v) => h.Address = v) with { Searchable = true });
-        hyperlink.Add(CellsTable.Field<Hyperlink, string>("textToDisplay", "The text the link shows; empty for the cell's own.", CellsForms.Text, static h => h.TextToDisplay ?? "", static (h, v) => h.TextToDisplay = v) with { Searchable = true });
+        hyperlink.Add(CellsTable.Field<Hyperlink, string>("textToDisplay", "The link's display text; does not fill an empty cell, so write the cell's value too.", CellsForms.Text, static h => h.TextToDisplay ?? "", static (h, v) => h.TextToDisplay = v) with { Searchable = true });
         hyperlink.Add(CellsTable.Field<Hyperlink, string>("screenTip", "The tip shown when pointing at the link.", CellsForms.Text, static h => h.ScreenTip ?? "", static (h, v) => h.ScreenTip = v));
         hyperlink.Add(CellsTable.Field<Hyperlink, TargetModeType>("linkType", "What kind of place the address names.", ValueKinds.Enum<TargetModeType>(), static h => h.LinkType));
         table.Place(sheet, hyperlink, CellsTable.ByPlace<Hyperlink>("hyperlink", static w => Enumerable.Range(0, w.Hyperlinks.Count).Select(index => w.Hyperlinks[index]), static h => Area.Parse(h.Area)),
