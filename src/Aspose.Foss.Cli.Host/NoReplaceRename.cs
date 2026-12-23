@@ -9,11 +9,12 @@ namespace Aspose.Foss.Cli.Host;
 /// absent and then renames, so a file a concurrent invocation wrote in between would be lost.
 /// - Windows: the system's move without replace is atomic already.
 /// - Linux: renameat2 with RENAME_NOREPLACE, for a file and a directory.
-/// - A file where that is missing (v9fs under WSL's /mnt, any other Unix): a hard link, which fails
-///   atomically when the target exists; the staged name goes away with the stage.
+/// - macOS: renamex_np with RENAME_EXCL, for a file and a directory.
+/// - A file where that is missing (v9fs under WSL's /mnt, a macOS volume without RENAME_EXCL, any other Unix):
+///   a hard link, which fails atomically when the target exists; the staged name goes away with the stage.
 ///   Where hard links are missing too, the file is not published.
-/// - A directory where renameat2 is missing: mkdir takes the name, failing when it is taken, and the
-///   stage is then renamed onto the empty directory this invocation just made. Invocations of the CLI
+/// - A directory where atomic no-replace rename is missing: mkdir takes the name, failing when it is taken,
+///   and the stage is then renamed onto the empty directory this invocation just made. Invocations of the CLI
 ///   never overwrite each other this way, as long as no other process swaps the target in between; the
 ///   empty directory is visible for a moment, and stays when the process dies between the two steps.
 /// </summary>
@@ -21,6 +22,7 @@ internal static class NoReplaceRename
 {
     private const int AtFdCwd = -100;
     private const uint RenameNoReplace = 1;
+    private const uint RenameExcl = 4;
 
     // The process's umask still applies, as to any directory it makes.
     private const uint AllPermissions = 0x1FF;
@@ -28,8 +30,10 @@ internal static class NoReplaceRename
     private const int EPERM = 1;
     private const int EEXIST = 17;
     private const int EINVAL = 22;
-    private const int ENOSYS = 38;
-    private const int ENOTSUP = 95;
+
+    // Darwin and Linux define different errno numbers for ENOSYS and ENOTSUP.
+    private static int Enosys => OperatingSystem.IsMacOS() ? 78 : 38;
+    private static int Enotsup => OperatingSystem.IsMacOS() ? 45 : 95;
 
     /// <summary>Throws an <see cref="IOException"/> when the target exists or the rename fails.</summary>
     public static void Move(string source, string target, bool directory)
@@ -40,7 +44,7 @@ internal static class NoReplaceRename
             return;
         }
 
-        if (OperatingSystem.IsLinux() && Renamed(source, target))
+        if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && Renamed(source, target))
         {
             return;
         }
@@ -83,13 +87,16 @@ internal static class NoReplaceRename
     // False when the kernel or the file system lacks the call.
     private static bool Renamed(string source, string target)
     {
-        if (renameat2(AtFdCwd, source, AtFdCwd, target, RenameNoReplace) == 0)
+        int result = OperatingSystem.IsMacOS()
+            ? renamex_np(source, target, RenameExcl)
+            : renameat2(AtFdCwd, source, AtFdCwd, target, RenameNoReplace);
+        if (result == 0)
         {
             return true;
         }
 
         int errno = Marshal.GetLastPInvokeError();
-        return errno is ENOSYS or EINVAL or ENOTSUP ? false : throw Failure(errno, target);
+        return errno == Enosys || errno == EINVAL || errno == Enotsup ? false : throw Failure(errno, target);
     }
 
     private static void Link(string source, string target)
@@ -100,7 +107,7 @@ internal static class NoReplaceRename
         }
 
         int errno = Marshal.GetLastPInvokeError();
-        if (errno is EPERM or ENOSYS or ENOTSUP)
+        if (errno == EPERM || errno == Enosys || errno == Enotsup)
         {
             throw Unsupported($"This file system cannot publish {target} without possibly replacing a file written meanwhile; --overwrite allows the replacement.", target, errno);
         }
@@ -119,6 +126,12 @@ internal static class NoReplaceRename
         int olddirfd,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string oldpath,
         int newdirfd,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string newpath,
+        uint flags);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int renamex_np(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string oldpath,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string newpath,
         uint flags);
 

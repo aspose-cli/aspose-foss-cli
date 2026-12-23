@@ -14,11 +14,16 @@ internal abstract class FileCanary(string path) : IDisposable
     /// <summary>Whether it was opened since it was planted.</summary>
     public abstract bool Opened { get; }
 
-    /// <summary>An ordinary file at this path: an oplock watches it on Windows, inotify on Linux.</summary>
+    /// <summary>An ordinary file at this path: an oplock watches it on Windows, inotify on Linux, access time on macOS.</summary>
     public static FileCanary At(string path)
     {
         File.WriteAllText(path, "canary");
-        return OperatingSystem.IsWindows() ? new OplockCanary(path) : new InotifyCanary(path);
+        if (OperatingSystem.IsWindows())
+        {
+            return new OplockCanary(path);
+        }
+
+        return OperatingSystem.IsMacOS() ? new AccessTimeCanary(path) : new InotifyCanary(path);
     }
 
     /// <summary>A named pipe reached through the loopback SMB server, which stands for a file on another machine.</summary>
@@ -152,4 +157,26 @@ internal sealed class InotifyCanary : FileCanary
 
     [DllImport("libc")]
     private static extern int close(int file);
+}
+
+/// <summary>
+/// Watches a file on macOS, which has no unprivileged kernel event for open. Setting atime before mtime
+/// makes APFS relatime advance atime on the first read while leaving stat calls untouched.
+/// </summary>
+internal sealed class AccessTimeCanary : FileCanary
+{
+    private readonly DateTime planted;
+
+    public AccessTimeCanary(string path)
+        : base(path)
+    {
+        File.SetLastAccessTimeUtc(path, DateTime.UtcNow.AddHours(-1));
+        planted = File.GetLastAccessTimeUtc(path);
+    }
+
+    public override bool Opened => File.GetLastAccessTimeUtc(Path) > planted;
+
+    public override void Dispose()
+    {
+    }
 }
