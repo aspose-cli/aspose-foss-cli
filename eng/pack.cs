@@ -21,8 +21,12 @@ File.Delete($"{archive}-win-x64.zip");
 ZipFile.CreateFromDirectory(folder, $"{archive}-win-x64.zip", CompressionLevel.Optimal, includeBaseDirectory: true);
 Directory.Delete(folder, recursive: true);
 
-Publish("linux-x64");
-Tar($"{archive}-linux-x64.tar.gz");
+foreach (string rid in new[] { "linux-x64", "linux-arm64", "osx-arm64" })
+{
+    Publish(rid);
+    Tar($"{archive}-{rid}.tar.gz");
+    Directory.Delete(folder, recursive: true);
+}
 
 Directory.Delete(stage, recursive: true);
 

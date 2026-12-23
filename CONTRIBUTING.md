@@ -5,7 +5,7 @@ vulnerabilities through [SECURITY.md](SECURITY.md). Code rules are in [AGENTS.md
 
 ## Prerequisites
 
-Windows or Linux on x64 with a .NET 10 SDK at or above the version in `global.json`. A Linux system
+Windows x64, Linux x64/ARM64, or macOS ARM64 with a .NET 10 SDK at or above the version in `global.json`. A Linux system
 also needs what the README's [Install](README.md#install) lists: ICU, a font and fontconfig.
 
 ## Build and test

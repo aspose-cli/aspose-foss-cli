@@ -6,24 +6,32 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
 jobs:
   test:
-    # Both platforms are supported, so both must pass.
+    # Every declared platform is supported, so every job must pass.
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
+            rid: win-x64
             extension: .exe
           - os: ubuntu-latest
+            rid: linux-x64
+            extension: ''
+          - os: ubuntu-24.04-arm
+            rid: linux-arm64
+            extension: ''
+          - os: macos-15
+            rid: osx-arm64
             extension: ''
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,21 +44,22 @@ jobs:
       # Each package, installed as a user installs it, runs every example of the Skill.
       - run: dotnet run eng/pack.cs
       - name: Read the declared package version
-        shell: pwsh
+        shell: bash
         run: |
-          $raw = dotnet msbuild src/Aspose.Foss.Cli/Aspose.Foss.Cli.csproj -getProperty:Version
-          if ($LASTEXITCODE -ne 0) { throw "Could not read Version from MSBuild." }
-          $version = ($raw | Out-String).Trim()
-          if ([string]::IsNullOrWhiteSpace($version)) { throw "MSBuild returned an empty Version." }
-          "CLI_VERSION=$version" >> $env:GITHUB_ENV
+          version=$(dotnet msbuild src/Aspose.Foss.Cli/Aspose.Foss.Cli.csproj -getProperty:Version | tr -d '\r\n')
+          if [ -z "$version" ]; then
+            echo "MSBuild returned an empty Version." >&2
+            exit 1
+          fi
+          echo "CLI_VERSION=$version" >> "$GITHUB_ENV"
       - name: Unpack Windows archive
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Expand-Archive -LiteralPath "artifacts/aspose-foss-$($env:CLI_VERSION)-win-x64.zip" installed
-      - name: Unpack Linux archive
-        if: runner.os == 'Linux'
+        run: Expand-Archive -LiteralPath "artifacts/aspose-foss-$($env:CLI_VERSION)-${{ matrix.rid }}.zip" installed
+      - name: Unpack Unix archive
+        if: runner.os != 'Windows'
         shell: bash
-        run: mkdir installed && tar -xzf "artifacts/aspose-foss-${CLI_VERSION}-linux-x64.tar.gz" -C installed
+        run: mkdir installed && tar -xzf "artifacts/aspose-foss-${CLI_VERSION}-${{ matrix.rid }}.tar.gz" -C installed
       - run: dotnet test tests/Aspose.Foss.Cli.Tests --configuration Release --no-build
         env:
           ASPOSE_FOSS_CLI: ${{ github.workspace }}/installed/aspose-foss/aspose-foss${{ matrix.extension }}

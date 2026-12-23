@@ -15,8 +15,9 @@ After each boundary come the tests that check it: a project under `tests/`, with
   HTML, Markdown or SVG: the engine's importers follow the paths in them. Operations can name any
   PDF or picture you can read, so trust them only as far as whoever wrote them.
   Tests: `Pdf.Tests/CanaryTests`, `Slides.Tests/CanaryTests` and `Cells.Tests/CanaryTests` run every
-  command that opens a document on one that refers to a web address, local files and, on Windows, a
-  network path; `Tests/CanaryTests` shows that they would notice an access.
+  command that opens a document on one that refers to a web address, local files (watched for opens
+  on Windows and Linux, and for reads via access time on macOS) and, on Windows, a network path;
+  `Tests/CanaryTests` shows that they would notice an access.
 - **Network.** No request a document causes leaves the process. Before any engine code runs, the
   default proxy of .NET's `HttpClient` and `WebRequest`, the only ways the engines use, becomes one
   that refuses every connection; a successful result names what was refused (`NETWORK_BLOCKED`). It
@@ -28,11 +29,12 @@ After each boundary come the tests that check it: a project under `tests/`, with
   and the target is as it was. Without `--overwrite` nothing is replaced, not even a target that
   another process creates meanwhile; an output directory is never replaced.
   Tests: `Host.Tests/OutputTests`. The weaker cases, tested only where a test is named:
-  - On a Linux file system without a rename that refuses to replace (Windows drives under WSL), a
-    file is published by a hard link, which is as strict; without hard links either, the command is
-    refused unless `--overwrite` is given. An output directory is first made empty and then replaced
-    by the finished one: runs of the CLI do not overwrite each other, but another process that swaps
-    it in between is not noticed, and a run killed in between leaves it empty.
+  - On a Unix file system without a rename that refuses to replace (such as Windows drives under WSL
+    or a macOS volume without `RENAME_EXCL`), a file is published by a hard link, which is as strict;
+    without hard links either, the command is refused unless `--overwrite` is given. An output
+    directory is first made empty and then replaced by the finished one: runs of the CLI do not
+    overwrite each other, but another process that swaps it in between is not noticed, and a run
+    killed in between leaves it empty.
   - A run that is killed, or one whose `.aspose-foss-*` directory another process holds open, can leave
     that directory behind, with document content in it.
   - `skill install --overwrite` replaces its files one by one; after a failure those already replaced

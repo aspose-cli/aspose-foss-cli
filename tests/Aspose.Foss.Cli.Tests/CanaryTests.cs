@@ -21,7 +21,16 @@ public class CanaryTests
             _ => canaries.Unc!,
         };
 
-        File.OpenHandle(path).Dispose();
+        if (OperatingSystem.IsMacOS())
+        {
+            // macOS tracks file reads via atime; a bare open without reading does not update atime.
+            using FileStream stream = File.OpenRead(path);
+            _ = stream.ReadByte();
+        }
+        else
+        {
+            File.OpenHandle(path).Dispose();
+        }
 
         // The pipe server sees the connection on a pool thread, which a loaded machine delays past its settle time.
         Assert.True(SpinWait.SpinUntil(() => canaries.Touched().Count > 0, TimeSpan.FromSeconds(5)));

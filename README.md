@@ -24,9 +24,13 @@ lists every object, what can be set on it and every operation. `--help` works at
 
 Download a package of the [latest release](https://github.com/aspose-cli/aspose-foss-cli/releases/latest):
 
-- **An archive that needs no .NET**, for Windows (`aspose-foss-<version>-win-x64.zip`) and for Linux
-  with glibc, so not for Alpine (`aspose-foss-<version>-linux-x64.tar.gz`). Unpack it and put its
-  folder `aspose-foss` on the `PATH`. For a newer version, delete the folder first.
+- **An archive that needs no .NET**, for Windows x64 (`aspose-foss-<version>-win-x64.zip`), Linux x64
+  or ARM64 with glibc, so not for Alpine (`aspose-foss-<version>-linux-x64.tar.gz`,
+  `aspose-foss-<version>-linux-arm64.tar.gz`), and Apple Silicon macOS
+  (`aspose-foss-<version>-osx-arm64.tar.gz`). Unpack it and put its folder `aspose-foss` on the
+  `PATH`. For a newer version, delete the folder first. On macOS, if Gatekeeper blocks an archive
+  downloaded from the web, clear its quarantine attribute first:
+  `xattr -dr com.apple.quarantine aspose-foss`.
 - **A .NET tool**, for a machine with the .NET 10 SDK. Put `Aspose.Foss.Cli.<version>.nupkg` in a
   folder of its own and install it from there:
 
@@ -39,7 +43,7 @@ Download a package of the [latest release](https://github.com/aspose-cli/aspose-
   `dotnet tool uninstall --global Aspose.Foss.Cli` first.
 
 To make the packages yourself, use the .NET 10 SDK (10.0.300 or later) in a clone of this repository:
-`dotnet run eng/pack.cs` writes all three to `artifacts`.
+`dotnet run eng/pack.cs` writes all five to `artifacts`.
 
 A desktop Linux has what the CLI needs from the system. A server or a container can lack it:
 
@@ -137,7 +141,8 @@ error. The Skill's product pages list them all, with what an agent does instead:
 
 Every product:
 
-- **Platforms.** Windows and Linux on x64 are tested; macOS and ARM are not.
+- **Platforms.** Windows x64, Linux x64 and ARM64, and macOS ARM64 (Apple Silicon) are tested;
+  Intel macOS and Windows ARM64 are not.
 - **Fonts.** The CLI brings none. Text without an embedded font is drawn with the system's fonts, so
   pixels and, in `cells convert`, page breaks can differ between Windows and Linux.
 - **Chinese, Japanese and Korean** need an installed font with the characters. Without one they are
