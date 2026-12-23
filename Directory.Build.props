@@ -2,7 +2,7 @@
 
   <!-- Repository-wide defaults. A project declares only what makes it different. -->
   <PropertyGroup>
-    <Version>0.2.0</Version>
+    <Version>0.3.0-rc.1</Version>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
