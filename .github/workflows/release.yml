@@ -1,8 +1,8 @@
 name: Release
 # A release is built only from a protected version tag, v<Version from Directory.Build.props>,
 # that names a commit on master whose CI run on master has passed. This job packages that commit
-# and publishes the three packages as a GitHub release, with the notes in .github/releases/<tag>.md
-# and the packages' checksums. It does not run the tests again: CI ran them on both systems.
+# and publishes the five packages as a GitHub release, with the notes in .github/releases/<tag>.md
+# and the packages' checksums. It does not run the tests again: CI ran them on all four platforms.
 on:
   push:
     tags: ['v*']

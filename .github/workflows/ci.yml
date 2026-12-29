@@ -20,15 +20,20 @@ jobs:
         include:
           - os: windows-latest
             rid: win-x64
+            # Also package one Unix RID on Windows so Windows-hosted Tar() stays covered in CI.
+            pack_rids: win-x64 linux-x64
             extension: .exe
           - os: ubuntu-latest
             rid: linux-x64
+            pack_rids: linux-x64
             extension: ''
           - os: ubuntu-24.04-arm
             rid: linux-arm64
+            pack_rids: linux-arm64
             extension: ''
           - os: macos-15
             rid: osx-arm64
+            pack_rids: osx-arm64
             extension: ''
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -42,7 +47,7 @@ jobs:
       - run: dotnet build --configuration Release
       - run: dotnet test --configuration Release --no-build
       # Each package, installed as a user installs it, runs every example of the Skill.
-      - run: dotnet run eng/pack.cs
+      - run: dotnet run eng/pack.cs -- ${{ matrix.pack_rids }}
       - name: Read the declared package version
         shell: bash
         run: |
