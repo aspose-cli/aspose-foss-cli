@@ -17,19 +17,19 @@ internal static class ShapeKinds
     {
         ObjectKind<IShape> kind = new("shape", "A shape on a slide. Lengths are in points.");
         kind.Add(new Row<IShape, string>("type", "What the shape is: autoShape, connector, pictureFrame, table or group.", ValueKinds.Text, TypeOf));
-        kind.Add(new Row<IShape, string>("name", "The shape's name.", ValueKinds.Text, s => s.Name) { Set = (s, v) => s.Name = v });
+        kind.Add(new Row<IShape, string>("name", "The shape's name.", SlidesValues.Text, s => s.Name) { Set = (s, v) => s.Name = v });
         // A placeholder that takes its position from the layout gets a whole new position when one of these is set.
-        kind.Add(new Row<IShape, double>("x", "The left edge.", ValueKinds.Number, s => SlidesValues.Points(s.X)) { Set = (s, v) => s.X = (float)v });
-        kind.Add(new Row<IShape, double>("y", "The top edge.", ValueKinds.Number, s => SlidesValues.Points(s.Y)) { Set = (s, v) => s.Y = (float)v });
-        kind.Add(new Row<IShape, double>("width", "The width.", ValueKinds.Number, s => SlidesValues.Points(s.Width)) { Set = (s, v) => s.Width = (float)v });
-        kind.Add(new Row<IShape, double>("height", "The height.", ValueKinds.Number, s => SlidesValues.Points(s.Height)) { Set = (s, v) => s.Height = (float)v });
-        kind.Add(new Row<IShape, double>("rotation", "The clockwise rotation in degrees.", ValueKinds.Number, s => SlidesValues.Points(s.Rotation)) { Set = (s, v) => s.Rotation = (float)v });
+        kind.Add(new Row<IShape, double>("x", "The left edge.", SlidesValues.Coordinate, s => SlidesValues.Points(s.X)) { Set = (s, v) => s.X = (float)v });
+        kind.Add(new Row<IShape, double>("y", "The top edge.", SlidesValues.Coordinate, s => SlidesValues.Points(s.Y)) { Set = (s, v) => s.Y = (float)v });
+        kind.Add(new Row<IShape, double>("width", "The width.", SlidesValues.Size, s => SlidesValues.Points(s.Width)) { Set = (s, v) => s.Width = (float)v });
+        kind.Add(new Row<IShape, double>("height", "The height.", SlidesValues.Size, s => SlidesValues.Points(s.Height)) { Set = (s, v) => s.Height = (float)v });
+        kind.Add(new Row<IShape, double>("rotation", "The clockwise rotation in degrees.", SlidesValues.Rotation, s => SlidesValues.Points(s.Rotation)) { Set = (s, v) => s.Rotation = (float)v });
         kind.Add(new Row<IShape, bool>("hidden", "Whether the shape is hidden.", ValueKinds.Boolean, s => s.Hidden) { Set = (s, v) => s.Hidden = v });
-        kind.Add(new Row<IShape, string>("alternativeText", "The alternative text.", ValueKinds.Text, s => s.AlternativeText) { Set = (s, v) => s.AlternativeText = v });
+        kind.Add(new Row<IShape, string>("alternativeText", "The alternative text.", SlidesValues.Text, s => s.AlternativeText) { Set = (s, v) => s.AlternativeText = v });
         kind.Add(new Row<IGeometryShape, ShapeType>("shapeType", "The preset geometry.", ValueKinds.Enum<ShapeType>(), s => s.ShapeType));
         SlidesValues.AddFill<IShape, IGeometryShape>(kind, s => s.FillFormat);
         SlidesValues.AddLine<IShape, IGeometryShape>(kind, "line", s => s.LineFormat);
-        kind.Add(new Row<IAutoShape, string>("text", "The text, one paragraph per line.", ValueKinds.Text, s => s.TextFrame!.Text)
+        kind.Add(new Row<IAutoShape, string>("text", "The text, one paragraph per line.", SlidesValues.Text, s => s.TextFrame!.Text)
         {
             // An auto shape without a text body has no text frame; the core then neither reads nor sets this row.
             When = s => s.TextFrame is not null,
@@ -40,10 +40,7 @@ internal static class ShapeKinds
             },
             Searchable = true,
         });
-        kind.Add(new Row<IPictureFrame, string>("image", "The address of the picture the frame shows.", ValueKinds.Text, s => ImageKinds.AddressOf(s)!)
-        {
-            When = s => ImageKinds.AddressOf(s) is not null,
-        });
+        kind.Add(new Row<IPictureFrame, string>("image", "The address of the picture the frame shows.", ValueKinds.Text, s => ImageKinds.AddressOf(s)!));
         return kind;
     }
 
@@ -65,7 +62,7 @@ internal static class ShapeKinds
     private static Adder<ISlide, IShape> Rectangle() => new(
         "shape",
         "Adds a rectangle.",
-        [.. Bounds(), Argument.Value("text", "The text, one paragraph per line.", ValueKinds.Text, required: false)],
+        [.. Bounds(), Argument.Value("text", "The text, one paragraph per line.", SlidesValues.Text, required: false)],
         (s, args) =>
         {
             IAutoShape added = s.Shapes!.AddAutoShape(ShapeType.Rectangle, X(args), Y(args), Width(args), Height(args));
@@ -86,7 +83,7 @@ internal static class ShapeKinds
     private static Adder<ISlide, IShape> TextBox() => new(
         "textBox",
         "Adds a text box: no fill, no line, the text centred.",
-        [.. Bounds(), Argument.Value("text", "The text, one paragraph per line.", ValueKinds.Text)],
+        [.. Bounds(), Argument.Value("text", "The text, one paragraph per line.", SlidesValues.Text)],
         (s, args) =>
         {
             IAutoShape added = s.Shapes!.AddAutoShape(ShapeType.Rectangle, X(args), Y(args), Width(args), Height(args), createFromTemplate: false);
@@ -98,15 +95,23 @@ internal static class ShapeKinds
         "pictureFrame",
         "Adds a picture from a file; the same picture added twice is stored once.",
         [Argument.File("image", "The picture file.", Pictures), .. Bounds()],
-        (s, args) => s.Shapes!.AddPictureFrame(ShapeType.Rectangle, X(args), Y(args), Width(args), Height(args),
-            s.Presentation!.Images.AddImage(args.Get<byte[]>("image"))));
+        (s, args) =>
+        {
+            IPPImage image = s.Presentation!.Images.AddImage(args.Get<byte[]>("image"));
+            if (!ImageKinds.Extensions.ContainsKey(image.ContentType))
+            {
+                throw new CliError(ErrorCode.FILE_CORRUPT, "the image file is not a valid picture");
+            }
+
+            return s.Shapes!.AddPictureFrame(ShapeType.Rectangle, X(args), Y(args), Width(args), Height(args), image);
+        });
 
     private static Adder<ISlide, IShape> Table() => new(
         "table",
         "Adds a table with empty cells, one column per width and one row per height.",
         [
-            Argument.Value("x", "The left edge.", ValueKinds.Number),
-            Argument.Value("y", "The top edge.", ValueKinds.Number),
+            Argument.Value("x", "The left edge.", SlidesValues.Coordinate),
+            Argument.Value("y", "The top edge.", SlidesValues.Coordinate),
             Argument.Value("columnWidths", "The width of each column, in points.", SlidesValues.Lengths),
             Argument.Value("rowHeights", "The height of each row, in points.", SlidesValues.Lengths),
         ],
@@ -120,10 +125,10 @@ internal static class ShapeKinds
 
     private static Argument[] Bounds() =>
     [
-        Argument.Value("x", "The left edge.", ValueKinds.Number),
-        Argument.Value("y", "The top edge.", ValueKinds.Number),
-        Argument.Value("width", "The width.", ValueKinds.Number),
-        Argument.Value("height", "The height.", ValueKinds.Number),
+        Argument.Value("x", "The left edge.", SlidesValues.Coordinate),
+        Argument.Value("y", "The top edge.", SlidesValues.Coordinate),
+        Argument.Value("width", "The width.", SlidesValues.Size),
+        Argument.Value("height", "The height.", SlidesValues.Size),
     ];
 
     private static float X(Args args) => (float)args.Get<double>("x");

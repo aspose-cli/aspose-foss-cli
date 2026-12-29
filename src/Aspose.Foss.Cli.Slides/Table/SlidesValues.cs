@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -10,13 +11,96 @@ namespace Aspose.Foss.Cli.Slides.Table;
 /// <summary>The forms and conversions the Slides table shares: points, colours, fills and lines.</summary>
 internal static class SlidesValues
 {
-    /// <summary>A list of lengths in points, such as a table's column widths.</summary>
-    public static ValueKind<double[]> Lengths { get; } = new(
-        new JsonObject { ["type"] = "array", ["minItems"] = 1, ["items"] = new JsonObject { ["type"] = "number", ["exclusiveMinimum"] = 0 } },
+    // XML 1.0 has no control character but tab, line feed and carriage return, nor U+FFFE and U+FFFF.
+    private static readonly SearchValues<char> NotInXml = SearchValues.Create(
+        [.. Enumerable.Range(0, 0x20).Select(static code => (char)code).Where(static c => c is not ('\t' or '\n' or '\r')), (char)0xFFFE, (char)0xFFFF]);
+
+    /// <summary>Text the engine can save: any string without characters XML 1.0 forbids.</summary>
+    public static ValueKind<string> Text { get; } = new(
+        new JsonObject { ["type"] = "string" },
+        static value => Savable(ValueKinds.Text.Decode(value)),
+        static value => value);
+
+    /// <summary>Non-empty text the engine can save, for font names.</summary>
+    public static ValueKind<string> NonEmptyText { get; } = new(
+        ValueKinds.NonEmptyText.Schema,
+        static value => Savable(ValueKinds.NonEmptyText.Decode(value)),
+        static value => value);
+
+    // The engine converts points to 32-bit EMUs (12,700 per point; max 169,093.2 pt) and degrees to 60,000ths (max 35,791.39 deg).
+    private const double MaxEmuPoints = 169093;
+
+    /// <summary>A shape coordinate in points, within the engine's non-clamping 32-bit EMU range.</summary>
+    public static ValueKind<double> Coordinate { get; } = ValueKinds.BoundedNumber(min: -MaxEmuPoints, max: MaxEmuPoints, asFloat: true);
+
+    /// <summary>A non-negative shape dimension in points, within the engine's non-clamping 32-bit EMU range.</summary>
+    public static ValueKind<double> Size { get; } = ValueKinds.BoundedNumber(min: 0, max: MaxEmuPoints, asFloat: true);
+
+    /// <summary>A strictly positive table track size in points, within the engine's non-clamping 32-bit EMU range.</summary>
+    public static ValueKind<double> PositiveSize { get; } = ValueKinds.BoundedNumber(min: 0, max: MaxEmuPoints, exclusiveMin: true, asFloat: true);
+
+    /// <summary>A shape rotation in degrees, within the engine's non-clamping 32-bit 60,000th-degree range.</summary>
+    public static ValueKind<double> Rotation { get; } = ValueKinds.BoundedNumber(min: -35791, max: 35791, asFloat: true);
+
+    /// <summary>DrawingML <c>ST_LineWidth</c> range in points (0 to 20,116,800 EMU = 0 to 1,584 pt).</summary>
+    public static ValueKind<double> LineWidth { get; } = ValueKinds.BoundedNumber(min: 0, max: 1584, asFloat: true);
+
+    /// <summary>DrawingML <c>ST_TextMargin</c> range in points (0 to 51,206,400 EMU = 0 to 4,032 pt).</summary>
+    public static ValueKind<double> Margin { get; } = ValueKinds.BoundedNumber(min: 0, max: 4032, asFloat: true);
+
+    /// <summary>DrawingML <c>ST_TextIndent</c> range in points (-51,206,400 to 51,206,400 EMU = -4,032 to 4,032 pt).</summary>
+    public static ValueKind<double> Indent { get; } = ValueKinds.BoundedNumber(min: -4032, max: 4032, asFloat: true);
+
+    /// <summary>DrawingML paragraph spacing: -1,584 to 0 points (<c>ST_TextSpacingPoint</c>) or 0 to 13,200 percent (<c>ST_TextSpacingPercent</c>).</summary>
+    public static ValueKind<double> Spacing { get; } = ValueKinds.BoundedNumber(min: -1584, max: 13200, asFloat: true);
+
+    /// <summary>DrawingML <c>ST_TextFontSize</c> range in points (100 to 400000 hundredths of a point).</summary>
+    public static ValueKind<double> FontHeight { get; } = ValueKinds.BoundedNumber(min: 1, max: 4000, asFloat: true);
+
+    /// <summary>A single Unicode character, for bullet symbols.</summary>
+    public static ValueKind<string> SingleCharacter { get; } = new(
+        new JsonObject { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 1 },
+        static value => value.ValueKind == JsonValueKind.String
+            && value.GetString() is { } text
+            && ((text.Length == 1 && !char.IsSurrogate(text[0])) || (text.Length == 2 && char.IsSurrogatePair(text, 0)))
+            ? Savable(text)
+            : throw new FormatException("the value must be a single character"),
+        static value => string.IsNullOrEmpty(value) ? null : value);
+
+    /// <summary>Text of a single line, with no carriage return or line feed.</summary>
+    public static ValueKind<string> SingleLineText { get; } = new(
+        new JsonObject { ["type"] = "string", ["pattern"] = @"^[^\r\n]*$" },
         static value =>
         {
-            double[] lengths = value.ValueKind == JsonValueKind.Array ? [.. value.EnumerateArray().Select(ValueKinds.Number.Decode)] : [];
-            return lengths.Length > 0 && lengths.All(static length => length > 0) ? lengths : throw new FormatException("the value is not a non-empty array of positive numbers");
+            string text = Text.Decode(value);
+            return text.AsSpan().ContainsAny('\r', '\n')
+                ? throw new FormatException("the value must be a single line without line breaks")
+                : text;
+        },
+        static value => value);
+
+    private static string Savable(string text)
+    {
+        int at = text.AsSpan().IndexOfAny(NotInXml);
+        return at >= 0
+            ? throw new KeyRefusal(null,
+                $"the text holds U+{(int)text[at]:X4} at position {at}, which the engine cannot save: a presentation is XML, which has no control character but tab, line feed and carriage return, nor U+FFFE or U+FFFF",
+                code: ErrorCode.FEATURE_UNSUPPORTED)
+            : text;
+    }
+
+    /// <summary>A list of lengths in points, such as a table's column widths.</summary>
+    public static ValueKind<double[]> Lengths { get; } = new(
+        new JsonObject { ["type"] = "array", ["minItems"] = 1, ["items"] = PositiveSize.Schema.DeepClone() },
+        static value =>
+        {
+            if (value.ValueKind != JsonValueKind.Array)
+            {
+                throw new FormatException("the value is not a non-empty array of positive numbers");
+            }
+
+            double[] lengths = [.. value.EnumerateArray().Select(PositiveSize.Decode)];
+            return lengths.Length > 0 ? lengths : throw new FormatException("the value is not a non-empty array of positive numbers");
         },
         static value => new JsonArray([.. value.Select(static item => (JsonNode)item)]));
 
@@ -67,7 +151,7 @@ internal static class SlidesValues
         {
             Set = (s, value) => SetLine(line(s).FillFormat, value),
         });
-        kind.Add(new Row<S, double>($"{prefix}.width", "The line width in points; absent when the line is inherited.", ValueKinds.Number,
+        kind.Add(new Row<S, double>($"{prefix}.width", "The line width in points, 0 to 1584; absent when the line is inherited.", LineWidth,
             s => line(s).IsFormatNotDefined ? double.NaN : Points(line(s).Width))
         {
             Set = (s, value) => line(s).Width = (float)value,

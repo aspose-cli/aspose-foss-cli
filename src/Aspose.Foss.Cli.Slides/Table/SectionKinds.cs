@@ -16,7 +16,7 @@ internal static class SectionKinds
     public static ObjectKind<SlideSection> Section()
     {
         ObjectKind<SlideSection> kind = new("section", "A section of slides; it runs from its first slide to the next section's.");
-        kind.Add(new Row<SlideSection, string>("name", "The section's name.", ValueKinds.Text, s => s.Engine.Name)
+        kind.Add(new Row<SlideSection, string>("name", "The section's name.", SlidesValues.Text, s => s.Engine.Name)
         {
             Set = (s, v) =>
             {
@@ -51,7 +51,7 @@ internal static class SectionKinds
         "section",
         "Starts a section at a slide: the first section at slide/1, each later one after the start of every section there is.",
         [
-            Argument.Value("name", "The section's name.", ValueKinds.Text),
+            Argument.Value("name", "The section's name.", SlidesValues.Text),
             Argument.Address("slide", "The section's first slide.", "slide"),
         ],
         (p, args) =>
