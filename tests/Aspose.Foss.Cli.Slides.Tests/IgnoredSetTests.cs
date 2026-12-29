@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using Aspose.Foss.Cli.TestKit;
 using Aspose.Slides.Foss;
 
@@ -68,6 +69,41 @@ public class IgnoredSetTests
         Assert.Equal(200.0, (double)Slides.Op(result, 0)["now"]!["x"]!);
         using Presentation saved = Deck.Open(output);
         Assert.Equal(200f, Deck.Shape(saved.Slides[0], free).X);
+    }
+
+    [Theory]
+    [InlineData("slide/1/notes")]
+    [InlineData("slide/1/notes/paragraph/1/run/1")]
+    public void Editing_notes_text_without_a_body_placeholder_is_ENGINE_ERROR_and_writes_nothing(string target)
+    {
+        using var workspace = new Workspace();
+        string deck = MakeNotesWithoutBodyPlaceholder(workspace.PathOf("deck.pptx"));
+        string output = workspace.PathOf("out.pptx");
+
+        JsonObject error = Slides.Refused(deck, output,
+            $$$"""{"ops": [{"set": "{{{target}}}", "props": {"text": "Updated note"}}]}""",
+            "ENGINE_ERROR",
+            6);
+
+        Assert.Equal(0, (int)error["details"]!["index"]!);
+    }
+
+    private static string MakeNotesWithoutBodyPlaceholder(string path)
+    {
+        Deck.Build(path, presentation =>
+        {
+            Deck.AddSlide(presentation, "Intro").NotesSlideManager.AddNotesSlide().NotesTextFrame.Text = "Speaker note";
+        });
+        Deck.ChangePart(path, "ppt/notesSlides/notesSlide1.xml", part =>
+        {
+            foreach (XElement shape in part.Descendants(Deck.P + "sp")
+                .Where(sp => (string?)sp.Descendants(Deck.P + "ph").FirstOrDefault()?.Attribute("type") != "sldImg")
+                .ToArray())
+            {
+                shape.Remove();
+            }
+        });
+        return path;
     }
 
     private static string Ops(int id, int x) => $$$"""{"ops": [{"set": "slide/1/shape/{{{id}}}", "props": {"x": {{{x}}}}}]}""";

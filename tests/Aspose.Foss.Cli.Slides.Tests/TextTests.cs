@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using Aspose.Foss.Cli.TestKit;
 using Aspose.Slides.Foss;
 
@@ -276,6 +277,151 @@ public class TextTests
         Assert.Empty(Expect.Strings(picture["available"]));
         Assert.Equal((0, title, "row"), ((int)rectangle["index"]!, (string?)rectangle["at"], (string?)rectangle["requested"]));
         Assert.Equal(["paragraph"], Expect.Strings(rectangle["available"]));
+    }
+
+    [Fact]
+    public void Space_before_and_after_match_the_documented_percent_and_point_ooxml_contract()
+    {
+        JsonObject paragraphKind = Expect.Success(Slides.Run("schema", "slides/ops"))["kinds"]!.AsArray()
+            .Select(kind => kind!.AsObject())
+            .Single(kind => (string?)kind["name"] == "paragraph");
+        foreach (string rowName in new[] { "spaceBefore", "spaceAfter" })
+        {
+            string help = (string)paragraphKind["rows"]!.AsArray()
+                .Single(row => (string?)row!["name"] == rowName)!["help"]!;
+            Assert.Contains("positive", help, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("percent", help, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("negative", help, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("points", help, StringComparison.OrdinalIgnoreCase);
+        }
+
+        using var workspace = new Workspace();
+        string deck = Deck.Make(workspace.PathOf("deck.pptx"), new SlideSpec("Only", new BoxSpec("Box", 10, 10, 200, 100, "Hello")));
+        string output = workspace.PathOf("out.pptx");
+        string paragraph = Deck.At(deck, 0, "Box") + "/paragraph/1";
+
+        JsonObject result = Slides.Edit(deck, output, $$$"""
+            {"ops": [{"set": "{{{paragraph}}}", "props": {"spaceBefore": 12, "spaceAfter": -12}}]}
+            """);
+
+        Assert.Equal((12.0, -12.0), ((double)Slides.Now(result, 0)["spaceBefore"]!, (double)Slides.Now(result, 0)["spaceAfter"]!));
+        JsonObject props = Slides.Props(output, paragraph);
+        Assert.Equal((12.0, -12.0), ((double)props["spaceBefore"]!, (double)props["spaceAfter"]!));
+
+        XElement pPr = Deck.ReadPart(output, "ppt/slides/slide1.xml").Descendants(Deck.A + "pPr").Single();
+        XElement spcBef = pPr.Element(Deck.A + "spcBef")!;
+        XElement spcAft = pPr.Element(Deck.A + "spcAft")!;
+        Assert.Equal("12000", (string?)spcBef.Element(Deck.A + "spcPct")?.Attribute("val"));
+        Assert.Null(spcBef.Element(Deck.A + "spcPts"));
+        Assert.Equal("1200", (string?)spcAft.Element(Deck.A + "spcPts")?.Attribute("val"));
+        Assert.Null(spcAft.Element(Deck.A + "spcPct"));
+    }
+
+    [Fact]
+    public void Adding_an_empty_paragraph_creates_run_1_editable_in_the_same_batch()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.Make(workspace.PathOf("deck.pptx"), new SlideSpec("Only", new BoxSpec("Box", 10, 10, 200, 100, "First")));
+        string output = workspace.PathOf("out.pptx");
+        string box = Deck.At(deck, 0, "Box");
+
+        JsonObject result = Slides.Edit(deck, output, $$$"""
+            {"ops": [{"add": "paragraph", "in": "{{{box}}}", "args": {"text": ""}},
+                     {"set": "{{{box}}}/paragraph/2/run/1", "props": {"text": "Filled", "fontBold": true}}]}
+            """);
+
+        Assert.Equal($"{box}/paragraph/2", (string?)Slides.Op(result, 0)["at"]);
+        Assert.Equal(("Filled", true), ((string?)Slides.Now(result, 1)["text"], (bool)Slides.Now(result, 1)["fontBold"]!));
+        using Presentation saved = Deck.Open(output);
+        IParagraph added = ((IAutoShape)Deck.Named(saved.Slides[0], "Box")).TextFrame!.Paragraphs[1];
+        IPortion run = Assert.Single(added.Portions.AsIEnumerable);
+        Assert.Equal(("Filled", NullableBool.True), (run.Text, run.PortionFormat!.FontBold));
+    }
+
+    [Fact]
+    public void Line_breaks_in_added_paragraph_or_run_text_are_refused_and_write_nothing()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.Make(workspace.PathOf("deck.pptx"), new SlideSpec("Only", new BoxSpec("Box", 10, 10, 200, 100, "First")));
+        string box = Deck.At(deck, 0, "Box");
+
+        Slides.Refused(deck, workspace.PathOf("out-add.pptx"), $$$"""
+            {"ops": [{"add": "paragraph", "in": "{{{box}}}", "args": {"text": "a\nb"}}]}
+            """, "OPS_INVALID", 4);
+        Slides.Refused(deck, workspace.PathOf("out-set.pptx"), $$$"""
+            {"ops": [{"set": "{{{box}}}/paragraph/1/run/1", "props": {"text": "a\nb"}}]}
+            """, "OPS_INVALID", 4);
+    }
+
+    [Theory]
+    [InlineData("/paragraph/1/run/1", "fontHeight", "0")]
+    [InlineData("/paragraph/1/run/1", "fontHeight", "0.004")]
+    [InlineData("/paragraph/1/run/1", "fontHeight", "0.5")]
+    [InlineData("/paragraph/1/run/1", "fontHeight", "-5")]
+    [InlineData("/paragraph/1/run/1", "fontHeight", "4001")]
+    [InlineData("/paragraph/1/run/1", "fontHeight", "1e30")]
+    [InlineData("/paragraph/1/run/1", "fontHeight", "1e39")]
+    [InlineData("/paragraph/1", "depth", "-1")]
+    [InlineData("/paragraph/1", "depth", "9")]
+    [InlineData("/paragraph/1", "bullet.char", "\"\"")]
+    [InlineData("/paragraph/1", "bullet.char", "\"abc\"")]
+    public void Out_of_bounds_paragraph_or_run_properties_are_refused_and_write_nothing(string subAddress, string property, string jsonValue)
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.Make(workspace.PathOf("deck.pptx"), new SlideSpec("Only", new BoxSpec("Box", 10, 10, 200, 100, "First")));
+        string at = Deck.At(deck, 0, "Box") + subAddress;
+
+        Slides.Refused(deck, workspace.PathOf("out.pptx"), $$$"""
+            {"ops": [{"set": "{{{at}}}", "props": {"{{{property}}}": {{{jsonValue}}}}}]}
+            """, "OPS_INVALID", 4);
+    }
+
+    [Fact]
+    public void Schema_declares_fontHeight_bounds_of_1_to_4000_on_run()
+    {
+        JsonObject runKind = Expect.Success(Slides.Run("schema", "slides/ops"))["kinds"]!.AsArray()
+            .Select(kind => kind!.AsObject())
+            .Single(kind => (string?)kind["name"] == "run");
+        JsonObject fontHeight = runKind["rows"]!.AsArray()
+            .Select(row => row!.AsObject())
+            .Single(row => (string?)row["name"] == "fontHeight")["value"]!.AsObject();
+
+        Assert.Equal(1.0, (double)fontHeight["minimum"]!);
+        Assert.Equal(4000.0, (double)fontHeight["maximum"]!);
+    }
+
+    [Theory]
+    [InlineData("presentation.title", 0x0001, 1, "props.title")]
+    [InlineData("presentation.title", 0xFFFE, 1, "props.title")]
+    [InlineData("slide.name", 0x0001, 0, "props.name")]
+    [InlineData("slide.name", 0xFFFE, 0, "props.name")]
+    [InlineData("add textBox", 0x0001, 1, "args.text")]
+    [InlineData("add textBox", 0xFFFE, 1, "args.text")]
+    public void Xml_illegal_control_characters_in_text_inputs_are_FEATURE_UNSUPPORTED_with_index_and_field(
+        string target, int codePoint, int expectedIndex, string expectedField)
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.Make(workspace.PathOf("deck.pptx"), new SlideSpec("Only", new BoxSpec("Box", 10, 10, 200, 100, "First")));
+        string bad = $"Bad{(char)codePoint}Text";
+        JsonObject op = target switch
+        {
+            "presentation.title" => new JsonObject { ["set"] = "presentation", ["props"] = new JsonObject { ["title"] = bad } },
+            "slide.name" => new JsonObject { ["set"] = "slide/1", ["props"] = new JsonObject { ["name"] = bad } },
+            _ => new JsonObject
+            {
+                ["add"] = "textBox",
+                ["in"] = "slide/1",
+                ["args"] = new JsonObject { ["x"] = 40, ["y"] = 50, ["width"] = 200, ["height"] = 40, ["text"] = bad },
+            },
+        };
+        JsonArray ops = expectedIndex == 0
+            ? new JsonArray(op)
+            : new JsonArray(new JsonObject { ["set"] = "slide/1", ["props"] = new JsonObject { ["name"] = "Valid" } }, op);
+
+        JsonObject error = Slides.Refused(deck, workspace.PathOf("out.pptx"), new JsonObject { ["ops"] = ops }.ToJsonString(), "FEATURE_UNSUPPORTED", 6);
+
+        Assert.Equal(expectedIndex, (int)error["details"]!["index"]!);
+        Assert.Contains(expectedField, (string?)error["message"], StringComparison.Ordinal);
     }
 
     /// <summary>The rows every shape has.</summary>
