@@ -9,6 +9,7 @@ namespace Aspose.Foss.Cli.Cells.Tests;
 public sealed class EnumTests : IDisposable
 {
     private static readonly Lazy<JsonObject> Ops = new(() => Cli.Success("schema", "cells/ops"));
+    private static readonly Persistence Table = new("cells", ".xlsx", Cli.Run);
 
     private readonly Workspace workspace = new();
     private readonly string book;
@@ -20,16 +21,10 @@ public sealed class EnumTests : IDisposable
     private static string[] Members(JsonNode declared) => declared["value"]?["enum"] is JsonArray members ? Expect.Strings(members) : [];
 
     /// <summary>Every settable enumeration row with each of its members, as <c>kind.row</c> and member.</summary>
-    public static TheoryData<string, string> RowMembers => [.. Ops.Value["kinds"]!.AsArray()
-        .SelectMany(kind => kind!["rows"]!.AsArray()
-            .Where(row => row!["set"] is not null)
-            .SelectMany(row => Members(row!).Select(member => ($"{kind!["name"]}.{row!["name"]}", member))))];
+    public static TheoryData<string, string> RowMembers => [.. Table.SettableEnumMembers];
 
     /// <summary>Every enumeration argument of an add with each of its members, as <c>add.arg</c> and member.</summary>
-    public static TheoryData<string, string> ArgumentMembers => [.. Ops.Value["adds"]!.AsArray()
-        .SelectMany(add => add!["args"]!.AsArray()
-            .SelectMany(arg => Members(arg!).Select(member => ($"{add!["name"]}.{arg!["name"]}", member))))
-        .Distinct()];
+    public static TheoryData<string, string> ArgumentMembers => [.. Table.AddEnumMembers];
 
     // Rules that require a comparison or formula1 are saved only with them.
     private static string Comparison(string type) => type switch
@@ -101,6 +96,26 @@ public sealed class EnumTests : IDisposable
         JsonObject error = Cli.CreateFails("OPS_INVALID", book, op);
 
         Assert.Equal(0, (int)error["details"]!["index"]!);
+    }
+
+    [Fact]
+    public void No_action_declares_an_untested_enumeration_argument()
+    {
+        Assert.Empty(Table.ActionEnumMembers);
+    }
+
+    // Large enumerations truncate both details.available and error.message at 50 members.
+    [Fact]
+    public void A_large_enumeration_refusal_caps_the_message_at_fifty_members()
+    {
+        JsonObject error = Cli.CreateFails("OPS_INVALID", book,
+            """{"add": "table", "in": "sheet/Sheet1", "args": {"area": "D1:E5", "hasHeaders": false}, "props": {"tableStyleType": "Bogus"}}""");
+
+        string[] listed = Expect.Strings(error["details"]!["available"]);
+        string message = (string)error["message"]!;
+        Assert.Equal(50, listed.Length);
+        Assert.Contains("and 11 more", message, StringComparison.Ordinal);
+        Assert.Contains(listed[^1], message, StringComparison.Ordinal);
     }
 
     [Fact]

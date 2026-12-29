@@ -68,6 +68,29 @@ public sealed class SharedNameTests : IDisposable
         Assert.Equal(ops.Length - 1, (int)error["details"]!["index"]!);
     }
 
+    [Theory]
+    [InlineData("""{"add": "table", "in": "sheet/Sheet1", "args": {"area": "F2:G3", "hasHeaders": true}}""")]
+    [InlineData("""{"add": "table", "in": "sheet/Sheet1", "args": {"area": "F2:G3", "hasHeaders": true}, "props": {"displayName": "Sales"}}""")]
+    public void Adding_a_second_table_when_its_default_name_is_already_taken_is_FEATURE_UNSUPPORTED_and_writes_nothing(string addTableOp)
+    {
+        string[] ops =
+        [
+            .. TableOn("Sheet1"),
+            Rename(Table, "Table2"),
+            """{"do": "write_values", "args": {"cell": "sheet/Sheet1/cell/F2", "values": [["Item", "Cost"], ["Pen", 2]]}}""",
+            addTableOp,
+        ];
+
+        JsonObject error = Cli.CreateFails("FEATURE_UNSUPPORTED", book, ops);
+
+        Assert.Equal(ops.Length - 1, (int)error["details"]!["index"]!);
+        string message = (string)error["message"]!;
+        Assert.Contains("Table2", message);
+        Assert.Contains("rename", message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("sheet", message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("give the table another displayName", message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void A_workbook_name_and_a_name_of_a_sheet_may_be_the_same_name()
     {

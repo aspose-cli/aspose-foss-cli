@@ -26,13 +26,59 @@ public sealed class SchemaTests : IDisposable
         Assert.All(Kinds(), kind => Assert.True(kind["delete"] is null && kind["move"] is null, kind["name"]!.ToJsonString()));
     }
 
+    [Fact]
+    public void Cell_is_not_listed_while_root_reachable_kinds_remain_listed()
+    {
+        JsonObject KindOf(string name) => Kinds()
+            .Select(entry => entry.AsObject())
+            .Single(entry => (string?)entry["name"] == name);
+
+        Assert.False(KindOf("cell").ContainsKey("listed"));
+        Assert.True((bool?)KindOf("workbook")["listed"]);
+        Assert.True((bool?)KindOf("sheet")["listed"]);
+        Assert.True((bool?)KindOf("table")["listed"]);
+    }
+
+    [Fact]
+    public void Create_publishes_output_options_and_written_xlsx_format()
+    {
+        JsonObject create = Cli.Success("schema", "cells/create");
+
+        Assert.Equal("file", (string?)create["output"]);
+        Assert.Equal(
+            [("--out", "text", true), ("--overwrite", "flag", false)],
+            create["outputOptions"]!.AsArray().Select(entry =>
+            {
+                JsonObject option = entry!.AsObject();
+                return ((string)option["option"]!, (string)option["kind"]!, option.ContainsKey("required") && (bool)option["required"]!);
+            }));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""[{"id": "xlsx", "extensions": [".xlsx"]}]"""), create["writes"]), create.ToJsonString());
+        string[] parameterOptions = [.. create["parameters"]!.AsArray().Select(parameter => (string)parameter!["option"]!)];
+        Assert.DoesNotContain("--out", parameterOptions);
+        Assert.DoesNotContain("--overwrite", parameterOptions);
+        Assert.DoesNotContain("--out-dir", parameterOptions);
+    }
+
+    private static readonly (string Command, string Limit)[] CommandCases =
+    [
+        ("read", "1"),
+        ("read", "500"),
+        ("search", "1"),
+        ("search", "500"),
+        ("create", ""),
+        ("convert", ""),
+    ];
+
+    public static TheoryData<string, string> ResultCases => [.. CommandCases];
+
+    [Fact]
+    public void Every_declared_command_is_covered_by_result_schema_tests()
+    {
+        PublishedSchema.AssertAllCommandsCovered(Cli.Run, "cells", CommandCases.Select(static item => item.Command));
+    }
+
     [Theory]
-    [InlineData("read", "1")]
-    [InlineData("read", "500")]
-    [InlineData("search", "1")]
-    [InlineData("search", "500")]
-    [InlineData("create", "")]
-    [InlineData("convert", "")]
+    [MemberData(nameof(ResultCases))]
     public void A_successful_result_satisfies_the_schema_its_command_publishes(string command, string limit)
     {
         string book = RichBook.Write(workspace.PathOf("rich.xlsx"));
@@ -51,5 +97,22 @@ public sealed class SchemaTests : IDisposable
 
         Assert.Equal(limit == "1", result.ContainsKey("next"));
         PublishedSchema.AssertResultSatisfies(Cli.Run, "cells/" + command, result);
+        PublishedSchema.AssertPropsSatisfyOps(Cli.Run, "cells", result);
+    }
+
+    [Theory]
+    [InlineData("cell/B2")]
+    [InlineData("cell/B2/style")]
+    [InlineData("row/2")]
+    [InlineData("column/B")]
+    [InlineData("pageSetup")]
+    [InlineData("protection")]
+    public void Every_unlisted_kind_reads_props_that_satisfy_the_ops_schema(string target)
+    {
+        string book = RichBook.Write(workspace.PathOf("rich.xlsx"));
+
+        JsonObject result = Cli.Success("cells", "read", book, "--at", $"sheet/{RichBook.Sheet}/{target}");
+
+        PublishedSchema.AssertPropsSatisfyOps(Cli.Run, "cells", result);
     }
 }
