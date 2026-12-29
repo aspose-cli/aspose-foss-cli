@@ -9,6 +9,9 @@ namespace Aspose.Foss.Cli.Pdf;
 /// <summary>The written forms only the PDF table uses.</summary>
 internal static class PdfValues
 {
+    /// <summary>A positive finite number, such as a page or image dimension.</summary>
+    public static ValueKind<double> PositiveNumber { get; } = ValueKinds.BoundedNumber(min: 0, exclusiveMin: true);
+
     /// <summary>A rectangle written "left bottom right top" in points, the form a search hit's rect has.</summary>
     public static ValueKind<Rectangle?> Rectangle { get; } = new(
         new JsonObject { ["type"] = "string", ["pattern"] = @"^\S+ \S+ \S+ \S+$" },
@@ -39,6 +42,9 @@ internal static class PdfValues
         ? null
         : string.Create(CultureInfo.InvariantCulture, $"{rectangle.LLX:0.######} {rectangle.LLY:0.######} {rectangle.URX:0.######} {rectangle.URY:0.######}");
 
+    // Disallow whitespace inside a split token so embedded tabs or newlines fail per the ^\S+ \S+ \S+ \S+$ schema.
+    private const NumberStyles Coordinate = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
+
     private static Rectangle? ParseRectangle(JsonElement written)
     {
         if (written.ValueKind != JsonValueKind.String)
@@ -47,7 +53,7 @@ internal static class PdfValues
         }
 
         string[] parts = written.GetString()!.Split(' ');
-        double[] numbers = [.. parts.Select(static part => double.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && double.IsFinite(number) ? number : double.NaN)];
+        double[] numbers = [.. parts.Select(static part => double.TryParse(part, Coordinate, CultureInfo.InvariantCulture, out double number) && double.IsFinite(number) ? number : double.NaN)];
         return numbers is [var left, var bottom, var right, var top] && right > left && top > bottom
             ? new Rectangle(left, bottom, right, top)
             : null;

@@ -15,7 +15,7 @@ internal static class Redaction
         [
             Argument.Address("page", "The page.", "page"),
             Argument.Value("rect", "The area, \"left bottom right top\" in points on the page as displayed, such as a search hit's rect.", PdfValues.Rectangle),
-            Argument.Value("color", "The color the area is painted; black when not given.", ValueKinds.Color, required: false),
+            Argument.Value("color", "The color the area is painted; black when not given.", ValueKinds.RequiredColor, required: false),
         ],
         (document, args) =>
         {

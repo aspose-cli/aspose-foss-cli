@@ -42,6 +42,12 @@ internal static class PdfMerge
             }
 
             int signed = documents.Sum(PdfDocuments.Signatures);
+            if (documents[0].IsEncrypted)
+            {
+                // Merge takes no password; decrypt an owner-password-only first input so output encryption never depends on input order.
+                documents[0].Decrypt();
+            }
+
             foreach (Document next in documents.Skip(1))
             {
                 documents[0].Pages.Add(next.Pages);
@@ -63,8 +69,9 @@ internal static class PdfMerge
         {
             return PdfDocuments.Load(file, null);
         }
-        catch (Exception unopened) when (PdfDocuments.Translate(unopened) is CliError error)
+        catch (Exception unopened) when (unopened is not CliError)
         {
+            CliError error = PdfDocuments.Translate(unopened) ?? CliError.FromEngine(unopened);
             JsonObject details = error.Details ?? new JsonObject();
             details["path"] = file;
             throw new CliError(error.Code, $"{file}: {error.Message}", details);

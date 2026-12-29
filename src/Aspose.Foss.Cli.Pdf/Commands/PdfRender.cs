@@ -13,7 +13,7 @@ internal static class PdfRender
             InputDocument.File,
             new("to", "The image format.", ParameterKind.Format) { Required = true, Formats = [PdfFormats.Png, PdfFormats.Jpeg] },
             new("dpi", "The resolution in dots per inch.", ParameterKind.Integer) { Min = 72, Max = 600, Default = 150 },
-            new("pages", "The pages to render, such as 1-3,5; every page when not given.", ParameterKind.Text),
+            new("pages", "The pages to render, such as 1-3,5, in ascending order, each page once; every page when not given.", ParameterKind.Text),
             InputDocument.Password,
         ],
         OutputKind.Directory,

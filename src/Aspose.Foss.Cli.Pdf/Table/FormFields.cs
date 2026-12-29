@@ -13,7 +13,7 @@ internal static class FormFields
         ObjectKind<Field> field = new("field", "A form field, by its full name; a group of radio buttons is one field. A field without a name cannot be addressed and is not listed.");
         field.Add(new Row<Field, string>("type", "The engine's type of the field, such as TextBoxField, CheckboxField or ComboBoxField.", ValueKinds.Text, f => f.GetType().Name));
         field.Add(new Row<Field, string>("value",
-            "The value; for a radio group, list or drop-down, one of its options. Signature fields have none. A list or drop-down takes only an option, and only text in Latin-1, which the engine can draw.",
+            "The value; for a radio group, list or drop-down, one of its options. Signature fields have none; set checked on a check box instead. A radio group, list or drop-down takes only an option, and only text in Latin-1, which the engine can draw.",
             ValueKinds.Text, f => f.Value ?? "")
         {
             Set = SetValue,
@@ -59,9 +59,17 @@ internal static class FormFields
 
     private static void SetValue(Field field, string value)
     {
-        if (field is ComboBoxField or ListBoxField)
+        if (field is CheckboxField)
         {
-            Choose((ChoiceField)field, value);
+            var details = new JsonObject { ["at"] = Locators.Address("field", field.FullName!) };
+            Undeclared.Describe(details, "value", ["checked", "readOnly"]);
+            throw new CliError(ErrorCode.OPS_INVALID,
+                $"a check box does not take 'value'; set 'checked' on {field.FullName} instead", details);
+        }
+
+        if (field is ChoiceField choice)
+        {
+            Choose(choice, value);
         }
 
         field.Value = value;
@@ -74,16 +82,16 @@ internal static class FormFields
         bool freeText = field is ComboBoxField { Editable: true };
         if (!freeText && !options.Contains(value, StringComparer.Ordinal))
         {
-            var details = new JsonObject();
+            var details = new JsonObject { ["at"] = Locators.Address("field", field.FullName!) };
             Undeclared.Describe(details, value, options);
             throw new CliError(ErrorCode.OPS_INVALID, $"\"{value}\" is not one of the options of {field.FullName}", details);
         }
 
-        // The engine draws a list's choice in Latin-1 (Forms/Field/Appearance.cs:170), so any other character would show as ?.
+        // The engine draws a choice field's value in Latin-1 (Forms/Field/Appearance.cs:170), so any other character would show as ?.
         if (value.Any(static character => character > 'ÿ'))
         {
             throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                $"the engine would draw \"{value}\" in {field.FullName} as {new string('?', value.Length)}: a list or drop-down takes only Latin-1 text");
+                $"the engine would draw \"{value}\" in {field.FullName} as {new string('?', value.Length)}: a radio group, list or drop-down takes only Latin-1 text");
         }
     }
 
@@ -126,15 +134,15 @@ internal static class FormFields
     /// </summary>
     private static IReadOnlyList<string> Removed(Document document, Action flatten)
     {
-        PdfDocuments.RecordSignatures(document);
-        (string Name, bool Signed)[] before = [.. Of(document).Select(static f => (f.FullName!, f is SignatureField { Signature: not null }))];
+        string[] fieldsBefore = [.. Of(document).Select(static f => f.FullName!)];
+        string[] signaturesBefore = [.. Signatures.SignedFields(document).Select(static f => f.FullName!).Distinct(StringComparer.Ordinal)];
         flatten();
-        HashSet<string> left = [.. Of(document).Select(static f => f.FullName!)];
-        (string Name, bool Signed)[] removed = [.. before.Where(f => !left.Contains(f.Name))];
+        HashSet<string> fieldsLeft = [.. Of(document).Select(static f => f.FullName!)];
+        HashSet<string> signaturesLeft = [.. Signatures.SignedFields(document).Select(static f => f.FullName!)];
         return
         [
-            .. removed.Select(static f => Locators.Address("field", f.Name)),
-            .. removed.Where(static f => f.Signed).Select(static f => Locators.Address("signature", f.Name)),
+            .. fieldsBefore.Where(name => !fieldsLeft.Contains(name)).Select(static name => Locators.Address("field", name)),
+            .. signaturesBefore.Where(name => !signaturesLeft.Contains(name)).Select(static name => Locators.Address("signature", name)),
         ];
     }
 
