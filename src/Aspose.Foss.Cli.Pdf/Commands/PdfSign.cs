@@ -38,30 +38,55 @@ internal static class PdfSign
         signature.Reason = call.Args.Find<string>("reason") ?? "";
         signature.Location = call.Args.Find<string>("location") ?? "";
         signature.ContactInfo = call.Args.Find<string>("contact") ?? "";
+        int page = call.Args.Get<int>("page");
         string output = call.OutputFile;
 
-        HashSet<string> before;
-        using (Document document = InputDocument.Open(call.Args))
+        string sigName;
+        Document? document = InputDocument.Open(call.Args);
+        try
         {
-            int page = call.Args.Get<int>("page");
             if (page > document.Pages.Count)
             {
                 throw PageList.PageNotFound(page, document.Pages.Count);
             }
 
+            DrawingRectangle? placed = null;
             if (rect is not null)
             {
-                RefuseBeside(document.Pages[page], page, rect, call.Args.Get<string>("rect"));
+                Page target = document.Pages[page];
+                RefuseBeside(target, page, rect, call.Args.Get<string>("rect"));
+                Rectangle own = Pages.Own(target, rect);
+                bool swapped;
+                if (target.Rotate != Rotation.None)
+                {
+                    swapped = IsSwapped(target.Rotate);
+                }
+                else
+                {
+                    // The signer also sees a rotation the page inherits from the page tree, which only a copy of the page shows.
+                    // Copying mutates its source document, so probe and dispose this instance before opening a clean one for signing.
+                    swapped = InheritedSwap(target);
+                    document.Dispose();
+                    document = null;
+                    document = InputDocument.Open(call.Args);
+                }
+
+                placed = swapped ? Whole(own.LLY, own.LLX, own.URY, own.URX) : Whole(own.LLX, own.LLY, own.URX, own.URY);
             }
 
+            sigName = NextSignatureName(document);
             // Bound to the document, the facade appends the signature to the file as it was read.
             using var facade = new PdfFileSignature(document);
-            before = [.. facade.GetSignNames(onlyActive: false)];
-            Apply(facade, page, rect is null ? null : Placed(call.Args, page, rect), signature);
+            Apply(facade, page, sigName, placed, signature);
             facade.Save(output);
         }
+        finally
+        {
+            document?.Dispose();
+        }
 
-        return new SignResult(Locators.Address("signature", Signed(output, InputDocument.PasswordOf(call.Args), before)));
+        VerifySigned(output, InputDocument.PasswordOf(call.Args), sigName);
+        return new SignResult(Locators.Address("signature", sigName));
     }
 
     // The engine signs a box beside the page as well, and no viewer shows it.
@@ -76,31 +101,38 @@ internal static class PdfSign
         }
     }
 
-    /// <summary>
-    /// What the signer is given for a rectangle on the page as displayed: whole numbers in the page's own coordinates,
-    /// with the sides swapped on a page turned by 90 degrees, because the signer swaps them there.
-    /// </summary>
-    private static DrawingRectangle Placed(Args args, int number, Rectangle displayed)
+    private static bool InheritedSwap(Page target)
     {
-        // Copying a page changes the document it comes from, and the one being signed has to stay as it was read.
-        using Document document = InputDocument.Open(args);
-        Page page = document.Pages[number];
-        Rectangle own = Pages.Own(page, displayed);
-        // The signer also sees a rotation the page inherits from the page tree, which only a copy of the page shows.
         using var copies = new Document();
-        bool swapped = (int)copies.Pages.Add(page).Rotate % 360 is 90 or -270;
-        return swapped ? Whole(own.LLY, own.LLX, own.URY, own.URX) : Whole(own.LLX, own.LLY, own.URX, own.URY);
+        return IsSwapped(copies.Pages.Add(target).Rotate);
     }
+
+    private static bool IsSwapped(Rotation rotate) => (int)rotate % 360 is 90 or -270;
 
     /// <remarks>The engine reads Left, Top, Right and Bottom of this rectangle as the PDF corners left, bottom, right and top.</remarks>
     private static DrawingRectangle Whole(double left, double bottom, double right, double top) =>
         DrawingRectangle.FromLTRB((int)Math.Round(left), (int)Math.Round(bottom), (int)Math.Round(right), (int)Math.Round(top));
 
-    private static void Apply(PdfFileSignature facade, int page, DrawingRectangle? rect, PKCS7Detached signature)
+    /// <summary>Picks the first unused Signature&lt;N&gt; name across all form fields so blank signature placeholders are never collided with.</summary>
+    private static string NextSignatureName(Document document)
+    {
+        HashSet<string> existing = [.. document.Form.Fields
+            .Where(static field => !string.IsNullOrEmpty(field.FullName))
+            .Select(static field => field.FullName!)];
+        int number = 1;
+        while (existing.Contains($"Signature{number}"))
+        {
+            number++;
+        }
+
+        return $"Signature{number}";
+    }
+
+    private static void Apply(PdfFileSignature facade, int page, string sigName, DrawingRectangle? rect, PKCS7Detached signature)
     {
         try
         {
-            facade.Sign(page, rect is not null, rect ?? default, signature);
+            facade.Sign(page, sigName, signature.Reason, signature.ContactInfo, signature.Location, rect is not null, rect ?? default, signature);
         }
         catch (PdfException certified) when (certified.Message.StartsWith("You cannot change this document because it is certified", StringComparison.Ordinal))
         {
@@ -108,19 +140,20 @@ internal static class PdfSign
         }
     }
 
-    // The new signature is the one the saved file holds and the input did not; it must verify, offline, before the file is published.
-    private static string Signed(string output, Secret? password, HashSet<string> before)
+    // The new signature must be present and verify, offline, before the saved file is published.
+    private static void VerifySigned(string output, Secret? password, string sigName)
     {
         using Document signed = PdfDocuments.Load(output, password);
         using var facade = new PdfFileSignature(signed);
-        string name = facade.GetSignNames(onlyActive: false).FirstOrDefault(name => !before.Contains(name))
-            ?? throw new CliError(ErrorCode.ENGINE_ERROR, "The saved document holds no new signature.");
-        if (!facade.VerifySignature(name))
+        if (!facade.GetSignNames(onlyActive: false).Contains(sigName, StringComparer.Ordinal))
         {
-            throw new CliError(ErrorCode.ENGINE_ERROR, $"The new signature '{name}' does not verify in the saved document.");
+            throw new CliError(ErrorCode.ENGINE_ERROR, "The saved document holds no new signature.");
         }
 
-        return name;
+        if (!facade.VerifySignature(sigName))
+        {
+            throw new CliError(ErrorCode.ENGINE_ERROR, $"The new signature '{sigName}' does not verify in the saved document.");
+        }
     }
 
     private static PKCS7Detached Certificate(Args args)

@@ -89,7 +89,7 @@ internal static class Annotations
 
     private static List<PageAnnotation> Listed(Page page)
     {
-        int version = Positions.Of(page).Version;
+        int version = Positions.Of(page).VersionOf(Line);
         return
         [
             .. page.Annotations.Where(static a => a.AnnotationType is not (AnnotationType.Widget or AnnotationType.Popup))

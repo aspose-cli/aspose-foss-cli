@@ -64,8 +64,9 @@ internal static class Pages
         Find = (d, key) => Locators.Index(key[0]) is int index && index < d.Pages.Count ? [d.Pages[index + 1]] : [],
         Delete = (d, p) =>
         {
-            PdfDocuments.RecordSignatures(d);
-            d.Pages.Delete(d.Pages.IndexOf(p));
+            int removed = d.Pages.IndexOf(p);
+            d.Pages.Delete(removed);
+            Bookmarks.OnPageDeleted(d, removed);
         },
     };
 
@@ -73,8 +74,8 @@ internal static class Pages
         "page",
         "Appends a blank page. A size not given is that of the document's most frequent page; A4 in a document without pages.",
         [
-            Argument.Value("width", "The width in points.", ValueKinds.Number, required: false),
-            Argument.Value("height", "The height in points.", ValueKinds.Number, required: false),
+            Argument.Value("width", "The width in points.", PdfValues.PositiveNumber, required: false),
+            Argument.Value("height", "The height in points.", PdfValues.PositiveNumber, required: false),
         ],
         (d, args) =>
         {

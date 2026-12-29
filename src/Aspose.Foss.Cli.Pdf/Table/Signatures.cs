@@ -28,10 +28,14 @@ internal static class Signatures
         public Signature Signature => Field.Signature!;
     }
 
+    /// <summary>Every named signature field that holds a signature, without collapsing duplicate field names.</summary>
+    internal static IEnumerable<SignatureField> SignedFields(Document document) =>
+        document.Form.Fields.OfType<SignatureField>().Where(static f => f.Signature is not null && !string.IsNullOrEmpty(f.FullName));
+
     private static Locator<Document, Signed> Locator() => Locators.ByName<Document, Signed>("signature", All, static s => s.Field.FullName!);
 
     private static IEnumerable<Signed> All(Document document) =>
-        FormFields.Of(document).OfType<SignatureField>().Where(static f => f.Signature is not null).Select(f => new Signed(document, f));
+        SignedFields(document).Select(f => new Signed(document, f));
 
     /// <remarks>
     /// The engine's non-throwing, offline check: a forgery it detects is a verdict, not an exception. It goes

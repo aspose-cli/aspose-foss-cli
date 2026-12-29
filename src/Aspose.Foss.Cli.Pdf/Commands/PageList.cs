@@ -32,10 +32,13 @@ internal sealed class PageList
         return [.. pages];
     }
 
-    public static CliError PageNotFound(BigInteger page, int count) => new(
-        ErrorCode.PAGE_NOT_FOUND,
-        $"The document has no page {page}; it has {count} page(s).",
-        new JsonObject { ["requested"] = page.ToString(CultureInfo.InvariantCulture), ["available"] = count == 0 ? "" : $"1-{count}" });
+    public static CliError PageNotFound(BigInteger page, int count)
+    {
+        var details = new JsonObject();
+        Undeclared.Describe(details, page.ToString(CultureInfo.InvariantCulture),
+            Enumerable.Range(1, count).Select(static number => number.ToString(CultureInfo.InvariantCulture)));
+        return new CliError(ErrorCode.PAGE_NOT_FOUND, $"The document has no page {page}; it has {count} page(s).", details);
+    }
 
     // A page number of any length is well formed; one past the document's pages is then a missing page, not a bad list.
     private static (BigInteger First, BigInteger Last) Range(string part, string written)

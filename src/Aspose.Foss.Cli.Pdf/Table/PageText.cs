@@ -17,9 +17,22 @@ internal static class PageText
     /// <remarks>The engine places a match on the page but not in the extracted text, so a match has no offset.</remarks>
     public static IEnumerable<Match> Find(Page page, Query query)
     {
+        if (query.Text.Length == 0)
+        {
+            return [];
+        }
+
+        if (query.Regex)
+        {
+            // Aspose.PDF's TextFragmentAbsorber ignores Regex.MatchTimeout; run the CLI's timed matcher first.
+            _ = query.Match(Extract(page));
+        }
+
         var absorber = new TextFragmentAbsorber(query.Text, new TextSearchOptions(query.Regex) { CaseSensitive = query.MatchCase });
         page.Accept(absorber);
-        return [.. absorber.TextFragments.Select(static fragment => new Match(fragment.Text, Rect: IsPlaced(fragment) ? PdfValues.Corners(fragment.Rectangle) : null))];
+        return [.. absorber.TextFragments
+            .Where(static fragment => fragment.Text is { Length: > 0 })
+            .Select(static fragment => new Match(fragment.Text, Rect: IsPlaced(fragment) ? PdfValues.Corners(fragment.Rectangle) : null))];
     }
 
     /// <summary>
@@ -27,5 +40,7 @@ internal static class PageText
     /// for raised or lowered text it stays on the line and misses the match.
     /// </summary>
     private static bool IsPlaced(TextFragment fragment) =>
-        !fragment.Text.Contains('\n') && fragment.Segments.All(static segment => segment.TextState.TextRise == 0);
+        fragment.Rectangle is { } r && r.URX > r.LLX && r.URY > r.LLY
+        && !fragment.Text.Contains('\n')
+        && fragment.Segments.All(static segment => segment.TextState.TextRise == 0);
 }

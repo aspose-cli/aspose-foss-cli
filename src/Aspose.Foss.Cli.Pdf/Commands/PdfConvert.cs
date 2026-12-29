@@ -36,17 +36,23 @@ internal static class PdfConvert
     private static ConvertResult Convert(Call call)
     {
         Format format = call.Args.Get<Format>("to");
-        using Document document = Open(call.Args);
+        using Document document = Open(call);
         string? log = Targets.Single(target => target.Format == format).Write(document, call);
         return new ConvertResult(format.Id, log);
     }
 
-    private static Document Open(Args args)
+    private static Document Open(Call call)
     {
-        string file = args.Get<string>("file");
-        return PdfFormats.Txt.Matches(file)
-            ? new Document(file, new TxtLoadOptions())
-            : InputDocument.Open(args);
+        string file = call.Args.Get<string>("file");
+        if (!PdfFormats.Txt.Matches(file))
+        {
+            return InputDocument.Open(call.Args);
+        }
+
+        // Decode with the host's strict UTF-8/BOM rule so legacy code-page files are refused instead of turning into '?' / U+FFFD.
+        string text = call.Inputs.ReadText(file);
+        using var utf8 = new MemoryStream(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(text));
+        return new Document(utf8, new TxtLoadOptions());
     }
 
     private static void Pdf(Document document, Call call)
@@ -72,6 +78,11 @@ internal static class PdfConvert
     // The managed renderer draws the same on every system; the engine's default on Windows is GDI+.
     private static void Tiff(Document document, Call call)
     {
+        if (document.Pages.Count == 0)
+        {
+            throw new CliError(ErrorCode.FEATURE_UNSUPPORTED, "Converting to TIFF requires at least one page.");
+        }
+
         using FileStream output = File.Create(call.OutputFile);
         new TiffDevice(new SoftwarePageRenderer(), new Resolution(150)).Process(document, output);
     }

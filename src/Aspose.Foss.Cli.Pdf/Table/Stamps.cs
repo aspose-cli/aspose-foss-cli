@@ -21,8 +21,8 @@ internal static class Stamps
                 ValueKinds.Enum(HorizontalAlignment.Left, HorizontalAlignment.Center, HorizontalAlignment.Right), required: false),
             Argument.Value("verticalAlignment", "Bottom puts its bottom edge at y, as no alignment does; Top and Center place it at the top edge or the middle of the page's height counted from 0, and ignore y; when the page's rect is not 0 0 width height, give y instead.",
                 ValueKinds.Enum(VerticalAlignment.Top, VerticalAlignment.Center, VerticalAlignment.Bottom), required: false),
-            Argument.Value("fontSize", "The font size in points; 10 when not given.", ValueKinds.Number, required: false),
-            Argument.Value("color", "The text color; black when not given.", ValueKinds.Color, required: false),
+            Argument.Value("fontSize", "The font size in points; 10 when not given.", ValueKinds.BoundedNumber(min: 0, exclusiveMin: true, asFloat: true), required: false),
+            Argument.Value("color", "The text color; black when not given.", ValueKinds.RequiredColor, required: false),
         ],
         (document, args) =>
         {
@@ -48,13 +48,21 @@ internal static class Stamps
             Argument.Address("page", "The page.", "page"),
             Argument.File("image", "The image file.", PdfFormats.Png, PdfFormats.Jpeg),
             .. Placing,
-            Argument.Value("width", "The width in points.", ValueKinds.Number, required: false),
-            Argument.Value("height", "The height in points.", ValueKinds.Number, required: false),
+            Argument.Value("width", "The width in points.", PdfValues.PositiveNumber, required: false),
+            Argument.Value("height", "The height in points.", PdfValues.PositiveNumber, required: false),
         ],
         (document, args) =>
         {
             Page page = args.Get<Page>("page");
-            var stamp = new ImageStamp(new MemoryStream(args.Get<byte[]>("image")));
+            ImageStamp stamp;
+            try
+            {
+                stamp = new ImageStamp(new MemoryStream(args.Get<byte[]>("image")));
+            }
+            catch (ArgumentException)
+            {
+                throw new CliError(ErrorCode.FILE_CORRUPT, "The image file is not a valid PNG or JPEG image.");
+            }
             Point origin = Pages.StampOrigin(page);
             Optional(args, "x", (double x) => stamp.XIndent = x - origin.X);
             Optional(args, "y", (double y) => stamp.YIndent = y - origin.Y);
@@ -71,7 +79,7 @@ internal static class Stamps
     [
         Argument.Value("x", "Its left edge on the page as displayed, in points, in the coordinates of the page's rect.", ValueKinds.Number, required: false),
         Argument.Value("y", "Its bottom edge on the page as displayed, in points, in the coordinates of the page's rect.", ValueKinds.Number, required: false),
-        Argument.Value("opacity", "From 0, invisible, to 1, opaque; 1 when not given.", ValueKinds.Number, required: false),
+        Argument.Value("opacity", "From 0, invisible, to 1, opaque; 1 when not given.", ValueKinds.BoundedNumber(min: 0, max: 1), required: false),
         Argument.Value("background", "Puts the stamp behind the page's content.", ValueKinds.Boolean, required: false),
     ];
 

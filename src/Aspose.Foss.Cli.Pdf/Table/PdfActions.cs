@@ -47,7 +47,8 @@ internal static class PdfActions
         {
             Secret password = args.Get<Secret>("passwordEnv");
             // The caller holds one password, so it is the owner password too; the engine would otherwise make up one nobody knows.
-            document.Encrypt(password.Reveal(), password.Reveal());
+            // AES-256 (PDF 2.0/R6) keeps UTF-8 passwords and avoids AES-128's 32-byte truncation and Latin-1 '?' collapse.
+            document.Encrypt(password.Reveal(), password.Reveal(), algorithm: CryptoAlgorithm.AESx256);
             return new Effect { PasswordChanged = true, Password = password };
         });
 

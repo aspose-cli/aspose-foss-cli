@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Xml;
 using Aspose.Foss.Cli.Core;
 using Aspose.Pdf;
 using Aspose.Pdf.Forms;
@@ -16,7 +17,7 @@ internal static class PdfExtract
             ["attachments"] = Attachments,
             ["form-json"] = (document, directory) => FormData(document, directory, "form-json", "form.json", static (form, stream) => form.ExportJson(stream)),
             ["form-fdf"] = (document, directory) => FormData(document, directory, "form-fdf", "form.fdf", Fdf),
-            ["form-xfdf"] = (document, directory) => FormData(document, directory, "form-xfdf", "form.xfdf", static (form, stream) => form.ExportXfdf(stream)),
+            ["form-xfdf"] = (document, directory) => FormData(document, directory, "form-xfdf", "form.xfdf", Xfdf),
         };
 
     /// <summary>Longer than any extension in use; a document cannot make a file name too long to create.</summary>
@@ -102,7 +103,7 @@ internal static class PdfExtract
         {
             throw Unsupported(what, ["form-json"],
                 "The form is an XFA form, whose FDF and XFDF the engine writes by looking each value up by name, so that repeated XFA nodes "
-                + "come out under wrong names or values; extract form-json instead.");
+                + "come out under wrong names or values.");
         }
 
         // An XFA form's exports read its XFA data, which keeps a list's selection apart from the AcroForm value.
@@ -132,13 +133,54 @@ internal static class PdfExtract
         string? field = form.FieldNames.FirstOrDefault(name => !KeptInFdf(name) || !KeptInFdf(form.GetField(name)));
         if (field is not null)
         {
-            throw Unsupported("form-fdf", ["form-json", "form-xfdf"],
+            bool xfdf = form.FieldNames.All(name => KeptInXml(name) && KeptInXml(form.GetField(name)));
+            throw Unsupported("form-fdf", xfdf ? ["form-json", "form-xfdf"] : ["form-json"],
                 $"The name or the value of the field {field} holds text an FDF does not keep: a character above U+00FF, which the engine writes as ?; "
                 + "a control character other than tab, line feed and carriage return, U+007F to U+00A0 or U+00AD, which a reader takes as another character or none; "
-                + "or þÿ, ÿþ or ï»¿ at its start, which a reader takes as the mark of UTF-16 or UTF-8 text; extract form-json or form-xfdf instead.");
+                + "or þÿ, ÿþ or ï»¿ at its start, which a reader takes as the mark of UTF-16 or UTF-8 text.");
         }
 
         form.ExportFdf(output);
+    }
+
+    private static void Xfdf(Aspose.Pdf.Facades.Form form, Stream output)
+    {
+        string? field = form.FieldNames.FirstOrDefault(name => !KeptInXml(name) || !KeptInXml(form.GetField(name)));
+        if (field is not null)
+        {
+            throw Unsupported("form-xfdf", ["form-json"],
+                $"The name or the value of the field {field} holds a character XML 1.0 forbids (such as a control character other than tab, line feed and carriage return), "
+                + "which XFDF cannot write.");
+        }
+
+        form.ExportXfdf(output);
+    }
+
+    // XFDF is XML 1.0: BMP characters must pass XmlConvert.IsXmlChar, and astral characters must be valid surrogate pairs.
+    private static bool KeptInXml(string? text)
+    {
+        if (text is null)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            char character = text[i];
+            if (char.IsHighSurrogate(character))
+            {
+                if (i + 1 >= text.Length || !char.IsLowSurrogate(text[++i]))
+                {
+                    return false;
+                }
+            }
+            else if (char.IsLowSurrogate(character) || !XmlConvert.IsXmlChar(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // The engine writes each character of an FDF string as its Latin-1 byte, with no /Encoding, and any other as ?.
@@ -156,7 +198,8 @@ internal static class PdfExtract
     {
         var details = new JsonObject();
         Undeclared.Describe(details, what, available);
-        return new CliError(ErrorCode.FEATURE_UNSUPPORTED, message, details);
+        string full = available.Length == 0 ? message : $"{message} Available: {Undeclared.FormatAvailable(available)}.";
+        return new CliError(ErrorCode.FEATURE_UNSUPPORTED, full, details);
     }
 }
 
