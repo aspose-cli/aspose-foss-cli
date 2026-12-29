@@ -9,7 +9,7 @@ internal static class NotesKinds
     public static ObjectKind<INotesSlide> Notes()
     {
         ObjectKind<INotesSlide> kind = new("notes", "The speaker notes of a slide.");
-        kind.Add(new Row<INotesSlide, string>("text", "The notes, one paragraph per line.", ValueKinds.Text, n => n.NotesTextFrame.Text)
+        kind.Add(new Row<INotesSlide, string>("text", "The notes, one paragraph per line.", SlidesValues.Text, n => n.NotesTextFrame.Text)
         {
             Set = (n, v) =>
             {

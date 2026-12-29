@@ -27,7 +27,7 @@ internal static class SlideKinds
     public static ObjectKind<ISlide> Slide()
     {
         ObjectKind<ISlide> kind = new("slide", "A slide.");
-        kind.Add(new Row<ISlide, string>("name", "The slide's name.", ValueKinds.Text, s => s.Name) { Set = (s, v) => s.Name = v });
+        kind.Add(new Row<ISlide, string>("name", "The slide's name.", SlidesValues.Text, s => s.Name) { Set = (s, v) => s.Name = v });
         kind.Add(new Row<ISlide, bool>("hidden", "Whether the slide is left out of the show.", ValueKinds.Boolean, s => s.Hidden) { Set = (s, v) => s.Hidden = v });
         return kind;
     }
@@ -38,5 +38,5 @@ internal static class SlideKinds
     };
 
     private static Row<Presentation, string> Property(string name, string help, Func<IDocumentProperties, string> get, Action<IDocumentProperties, string> set) =>
-        new(name, help, ValueKinds.Text, p => get(p.DocumentProperties)) { Set = (p, v) => set(p.DocumentProperties, v) };
+        new(name, help, SlidesValues.Text, p => get(p.DocumentProperties)) { Set = (p, v) => set(p.DocumentProperties, v) };
 }
