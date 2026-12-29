@@ -75,6 +75,53 @@ public class PasswordTests
         Assert.Equal("Still locked", saved.Info.Title);
     }
 
+    [Fact]
+    public void Encrypt_uses_AES_256_and_distinguishes_passwords_past_32_bytes()
+    {
+        const string secret = "12345678901234567890123456789012_SECRET_A";
+        const string wrong = "12345678901234567890123456789012_WRONG_BB";
+        using var workspace = new Workspace();
+        using var rightPassword = new PasswordVariable(secret);
+        using var wrongPassword = new PasswordVariable(wrong);
+        string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
+        string output = workspace.PathOf("encrypted.pdf");
+
+        Cli.Edit(input, output, $$$"""{"ops": [{"do": "encrypt", "args": {"passwordEnv": "{{{rightPassword.Name}}}"}}]}""");
+
+        using (Document saved = Engine.Open(output, secret))
+        {
+            Assert.Equal(CryptoAlgorithm.AESx256, saved.CryptoAlgorithm);
+        }
+
+        JsonObject read = Expect.Success(Cli.Run("pdf", "read", output, "--at", "page/1", "--password-env", rightPassword.Name));
+        Assert.Contains("Alpha", (string?)Assert.Single(Cli.Objects(read["objects"]))["props"]!["text"]);
+        Expect.Failure(Cli.Run("pdf", "read", output, "--at", "page/1", "--password-env", wrongPassword.Name), "PASSWORD_INVALID", 3);
+    }
+
+    [Fact]
+    public void Encrypt_uses_AES_256_and_preserves_unicode_passwords()
+    {
+        const string secret = "秘密密码";
+        using var workspace = new Workspace();
+        using var rightPassword = new PasswordVariable(secret);
+        using var asciiFallback = new PasswordVariable("????");
+        using var otherChinese = new PasswordVariable("其他密码");
+        string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
+        string output = workspace.PathOf("encrypted.pdf");
+
+        Cli.Edit(input, output, $$$"""{"ops": [{"do": "encrypt", "args": {"passwordEnv": "{{{rightPassword.Name}}}"}}]}""");
+
+        using (Document saved = Engine.Open(output, secret))
+        {
+            Assert.Equal(CryptoAlgorithm.AESx256, saved.CryptoAlgorithm);
+        }
+
+        JsonObject read = Expect.Success(Cli.Run("pdf", "read", output, "--at", "page/1", "--password-env", rightPassword.Name));
+        Assert.Contains("Alpha", (string?)Assert.Single(Cli.Objects(read["objects"]))["props"]!["text"]);
+        Expect.Failure(Cli.Run("pdf", "read", output, "--at", "page/1", "--password-env", asciiFallback.Name), "PASSWORD_INVALID", 3);
+        Expect.Failure(Cli.Run("pdf", "read", output, "--at", "page/1", "--password-env", otherChinese.Name), "PASSWORD_INVALID", 3);
+    }
+
     private static string[] Arguments(string command, string file, Workspace workspace) => command switch
     {
         "read" => ["pdf", "read", file],

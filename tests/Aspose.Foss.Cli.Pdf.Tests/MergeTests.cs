@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
+using Aspose.Pdf;
+using Aspose.Pdf.Facades;
 
 namespace Aspose.Foss.Cli.Pdf.Tests;
 
@@ -88,5 +90,28 @@ public class MergeTests
         Expect.Failure(Cli.Run("pdf", "merge", first, locked, "--out", target), "PASSWORD_REQUIRED", 3);
 
         Assert.False(File.Exists(target));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Merging_an_owner_password_only_input_with_a_plain_input_writes_an_unencrypted_pdf_in_either_order(bool ownerFirst)
+    {
+        using var workspace = new Workspace();
+        string ownerOnly = Engine.Make(workspace.PathOf("owner.pdf"), [new PageSpec("Owner")], also: document =>
+            document.Encrypt("", "owner-secret", DocumentPrivilege.Print, CryptoAlgorithm.AESx128));
+        string plain = Engine.Make(workspace.PathOf("plain.pdf"), "Plain");
+        string target = workspace.PathOf("merged.pdf");
+        string[] inputs = ownerFirst ? [ownerOnly, plain] : [plain, ownerOnly];
+
+        JsonObject result = Expect.Success(Cli.Run(["pdf", "merge", .. inputs, "--out", target]));
+
+        Assert.Equal(2, (int)result["pageCount"]!);
+        JsonObject read = Expect.Success(Cli.Run("pdf", "read", target));
+        Assert.False((bool)read["encrypted"]!);
+        Assert.True(Engine.OpensWithoutPassword(target));
+        using Document saved = Engine.Open(target);
+        Assert.False(saved.IsEncrypted);
+        Assert.Equal(ownerFirst ? ["Owner", "Plain"] : ["Plain", "Owner"], Engine.PageTexts(target));
     }
 }

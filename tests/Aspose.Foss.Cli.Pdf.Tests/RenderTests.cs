@@ -110,7 +110,7 @@ public class RenderTests
         JsonObject error = Expect.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", "2-5", "--out-dir", pages), "PAGE_NOT_FOUND", 4);
 
         Assert.Equal("4", (string?)error["details"]!["requested"]);
-        Assert.Equal("1-3", (string?)error["details"]!["available"]);
+        Assert.Equal(["1", "2", "3"], Expect.Strings(error["details"]!["available"]));
         Assert.False(Directory.Exists(pages));
         Assert.Empty(Expect.Stages(workspace.Root));
     }
@@ -145,7 +145,7 @@ public class RenderTests
 
         JsonObject error = Expect.Failure(Cli.Run("pdf", "render", file, "--to", "png", "--pages", value, "--out-dir", pages), "PAGE_NOT_FOUND", 4);
 
-        Assert.Equal("1-3", (string?)error["details"]!["available"]);
+        Assert.Equal(["1", "2", "3"], Expect.Strings(error["details"]!["available"]));
         if (requested is not null)
         {
             Assert.Equal(requested, (string?)error["details"]!["requested"]);

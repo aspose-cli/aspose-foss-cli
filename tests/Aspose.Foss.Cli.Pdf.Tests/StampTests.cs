@@ -71,4 +71,82 @@ public class StampTests
         Assert.Equal(1, (int)error["details"]!["index"]!);
         Assert.False(File.Exists(output));
     }
+
+    [Theory]
+    [InlineData("\"fontSize\": 0")]
+    [InlineData("\"fontSize\": -10")]
+    [InlineData("\"opacity\": -0.1")]
+    [InlineData("\"opacity\": 1.5")]
+    public void Stamp_text_with_out_of_range_fontSize_or_opacity_is_OPS_INVALID_and_writes_nothing(string extra)
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
+        string output = workspace.PathOf("out.pdf");
+        string ops = $$$"""{"ops": [{"do": "stamp_text", "args": {"page": "page/1", "text": "DRAFT", {{{extra}}}}}]}""";
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output), "OPS_INVALID", 4);
+
+        Assert.Equal(0, (int)error["details"]!["index"]!);
+        Assert.False(File.Exists(output));
+    }
+
+    [Theory]
+    [InlineData("\"width\": 0")]
+    [InlineData("\"width\": -10")]
+    [InlineData("\"height\": 0")]
+    [InlineData("\"height\": -10")]
+    public void Stamp_image_with_non_positive_width_or_height_is_OPS_INVALID_and_writes_nothing(string extra)
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
+        string image = workspace.Write("mark.png", Png.Red(4, 4));
+        string output = workspace.PathOf("out.pdf");
+        string ops = $$$"""{"ops": [{"do": "stamp_image", "args": {"page": "page/1", "image": {{{Cli.Json(image)}}}, {{{extra}}}}}]}""";
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output), "OPS_INVALID", 4);
+
+        Assert.Equal(0, (int)error["details"]!["index"]!);
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void Stamp_text_with_null_color_is_OPS_INVALID_and_writes_nothing()
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
+        string output = workspace.PathOf("out.pdf");
+        const string Ops = """{"ops": [{"do": "stamp_text", "args": {"page": "page/1", "text": "DRAFT", "color": null}}]}""";
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "edit", input, "--ops", Ops, "--out", output), "OPS_INVALID", 4);
+
+        Assert.Equal(0, (int)error["details"]!["index"]!);
+        Assert.False(File.Exists(output));
+    }
+
+    public static TheoryData<string, byte[]> CorruptImages => new()
+    {
+        { "garbage.png", [0xDE, 0xAD, 0xBE, 0xEF] },
+        { "truncated.png", [0x89, 0x50, 0x4E, 0x47] },
+        { "garbage.jpg", [0x01, 0x02, 0x03, 0x04] },
+        { "truncated.jpg", [0xFF, 0xD8, 0xFF, 0xE0] },
+    };
+
+    [Theory]
+    [MemberData(nameof(CorruptImages))]
+    public void Stamp_image_with_corrupt_bytes_is_FILE_CORRUPT_naming_the_op_and_writes_nothing(string name, byte[] bytes)
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
+        string image = workspace.Write(name, bytes);
+        string output = workspace.PathOf("out.pdf");
+        string ops = $$$"""
+            {"ops": [{"set": "document", "props": {"title": "T"}}, {"do": "stamp_image", "args": {"page": "page/1", "image": {{{Cli.Json(image)}}}}}]}
+            """;
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output), "FILE_CORRUPT", 3);
+
+        Assert.Equal(1, (int)error["details"]!["index"]!);
+        Assert.False(File.Exists(output));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
 }

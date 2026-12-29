@@ -6,8 +6,12 @@ namespace Aspose.Foss.Cli.Pdf.Tests;
 public class ResultSchemaTests
 {
     public static TheoryData<string> Runs => [
-        "read", "read with next", "search", "search with next", "create", "edit", "edit with a warning", "render", "merge", "split",
+        "read", "read signed", "read with next", "search", "search with next", "create", "edit", "edit with a warning", "render", "merge", "split",
         "extract images", "extract attachments", "extract nothing", "sign", "validate", "convert to a file", "convert to a directory"];
+
+    [Fact]
+    public void Every_declared_pdf_command_is_covered() =>
+        PublishedSchema.AssertAllCommandsCovered(Cli.Run, "pdf", Runs.Select(row => row.Data.Split(' ')[0]));
 
     [Theory]
     [MemberData(nameof(Runs))]
@@ -23,6 +27,7 @@ public class ResultSchemaTests
         string[] args = run switch
         {
             "read" => ["pdf", "read", rich],
+            "read signed" => ["pdf", "read", SignedCopy(sign, workspace)],
             "read with next" => ["pdf", "read", rich, "--limit", "2"],
             "search" => ["pdf", "search", rich, "--pattern", "page"],
             "search with next" => ["pdf", "search", rich, "--pattern", "page", "--limit", "1"],
@@ -44,6 +49,7 @@ public class ResultSchemaTests
         JsonObject result = Expect.Success(Cli.Run(args));
 
         PublishedSchema.AssertResultSatisfies(Cli.Run, "pdf/" + args[1], result);
+        PublishedSchema.AssertPropsSatisfyOps(Cli.Run, "pdf", result);
         Assert.Equal(run.EndsWith("with next", StringComparison.Ordinal), result.ContainsKey("next"));
         Assert.Equal(run == "edit with a warning", result.ContainsKey("warnings"));
     }

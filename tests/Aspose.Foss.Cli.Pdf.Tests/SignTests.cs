@@ -90,6 +90,27 @@ public sealed class SignTests : IDisposable
         Assert.Equal("Later", (string?)Read(edited, "document")["author"]);
     }
 
+    [Theory]
+    [InlineData("missing-name", "")]
+    [InlineData("empty-name", "/T ()")]
+    public void Editing_a_pdf_with_a_signed_signature_field_that_has_no_name_warns_SIGNATURES_INVALIDATED(string label, string nameEntry)
+    {
+        string unnamed = new RawPdf()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /SigFlags 3 >> >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [4 0 R] >>")
+            .Object(4, $"<< /Type /Annot /Subtype /Widget /FT /Sig {nameEntry} /Rect [0 0 0 0] /P 3 0 R /V 5 0 R >>")
+            .Object(5, "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 10 20 10] /Contents <00> >>")
+            .Save(workspace.PathOf($"{label}.pdf"));
+        string edited = workspace.PathOf($"{label}-edited.pdf");
+
+        JsonObject result = Expect.Success(Cli.Run("pdf", "edit", unnamed, "--ops", """{"ops": [{"set": "document", "props": {"title": "Updated"}}]}""", "--out", edited));
+
+        JsonObject warning = Assert.Single(SignatureWarnings(result));
+        Assert.Matches(@"\b1\b", (string?)warning["message"]);
+        Assert.Equal("Updated", (string?)Read(edited, "document")["title"]);
+    }
+
     [Fact]
     public void Flattening_away_the_signature_field_still_warns_SIGNATURES_INVALIDATED()
     {
@@ -213,6 +234,63 @@ public sealed class SignTests : IDisposable
         Assert.Single(Cli.Objects(Expect.Success(Cli.Run("pdf", "read", blank, "--kind", "field"))["objects"]));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Signing_a_document_with_a_blank_Signature1_field_uses_Signature2_and_keeps_Signature1_intact(bool visible)
+    {
+        string blank = BlankSignatureField("Signature1", "Alpha", "Beta");
+        string output = workspace.PathOf("signed.pdf");
+        string[] placement = visible ? ["--page", "2", "--rect", "100 100 300 150"] : [];
+
+        JsonObject result = Expect.Success(Sign(blank, output, placement));
+
+        Assert.Equal("signature/Signature2", (string?)result["at"]);
+        Assert.True((bool)Read(output, "signature/Signature2")["valid"]!);
+        Assert.True(Engine.Verifies(output, "Signature2"));
+        Assert.Equal(["signature/Signature2"], Cli.Objects(Expect.Success(Cli.Run("pdf", "read", output, "--kind", "signature"))["objects"]).Select(item => (string)item["at"]!));
+        Assert.Contains("field/Signature1", Cli.Objects(Expect.Success(Cli.Run("pdf", "read", output, "--kind", "field"))["objects"]).Select(item => (string)item["at"]!));
+    }
+
+    [Fact]
+    public void Signing_a_document_with_signed_Signature1_and_blank_Signature2_uses_Signature3_and_keeps_both_signed_valid()
+    {
+        string blank = BlankSignatureField("Signature2", "Alpha", "Beta");
+        string once = workspace.PathOf("once.pdf");
+        string twice = workspace.PathOf("twice.pdf");
+        Assert.Equal("signature/Signature1", (string?)Expect.Success(Sign(blank, once))["at"]);
+
+        string second = (string)Expect.Success(Sign(once, twice, "--page", "2", "--rect", "100 100 300 150"))["at"]!;
+
+        Assert.Equal("signature/Signature3", second);
+        JsonObject[] signatures = Cli.Objects(Expect.Success(Cli.Run("pdf", "read", twice, "--kind", "signature"))["objects"]);
+        Assert.Equal(["signature/Signature1", "signature/Signature3"], signatures.Select(item => (string)item["at"]!).Order(StringComparer.Ordinal));
+        Assert.All(signatures, item => Assert.True((bool)item["props"]!["valid"]!, item.ToJsonString()));
+        Assert.True(Engine.Verifies(twice, "Signature1"));
+        Assert.True(Engine.Verifies(twice, "Signature3"));
+        Assert.Contains("field/Signature2", Cli.Objects(Expect.Success(Cli.Run("pdf", "read", twice, "--kind", "field"))["objects"]).Select(item => (string)item["at"]!));
+    }
+
+    [Fact]
+    public void Reading_a_document_with_duplicate_blank_and_signed_Signature1_fields_still_lists_the_signed_signature()
+    {
+        string blank = BlankSignatureField("Signature1", "Alpha", "Beta");
+        string duplicate = workspace.PathOf("duplicate.pdf");
+        using (var facade = new Aspose.Pdf.Facades.PdfFileSignature())
+        {
+            facade.BindPdf(blank);
+            facade.Sign(2, true, new System.Drawing.Rectangle(100, 100, 200, 50), new Aspose.Pdf.Forms.PKCS7(certificate, CertificatePassword));
+            facade.Save(duplicate);
+        }
+
+        Assert.Equal(2, Engine.FieldNames(duplicate).Count(name => name == "Signature1"));
+
+        JsonObject listed = Assert.Single(Cli.Objects(Expect.Success(Cli.Run("pdf", "read", duplicate, "--kind", "signature"))["objects"]));
+        Assert.Equal("signature/Signature1", (string?)listed["at"]);
+        Assert.True((bool)listed["props"]!["valid"]!);
+        Assert.True((bool)Read(duplicate, "signature/Signature1")["valid"]!);
+    }
+
     [Fact]
     public void Signing_a_document_whose_certification_allows_no_change_is_FEATURE_UNSUPPORTED()
     {
@@ -304,6 +382,19 @@ public sealed class SignTests : IDisposable
         JsonObject error = Expect.Failure(Sign(input, output, "--page", "3", "--rect", "100 100 300 150"), "PAGE_NOT_FOUND", 4);
 
         Assert.Equal("3", (string?)error["details"]!["requested"]);
+        Assert.Equal(["1", "2"], Expect.Strings(error["details"]!["available"]));
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void Signing_page_3_of_a_two_page_pdf_without_rect_is_PAGE_NOT_FOUND_with_available_pages()
+    {
+        string output = workspace.PathOf("signed.pdf");
+
+        JsonObject error = Expect.Failure(Sign(input, output, "--page", "3"), "PAGE_NOT_FOUND", 4);
+
+        Assert.Equal("3", (string?)error["details"]!["requested"]);
+        Assert.Equal(["1", "2"], Expect.Strings(error["details"]!["available"]));
         Assert.False(File.Exists(output));
     }
 
@@ -349,8 +440,10 @@ public sealed class SignTests : IDisposable
         _ => Cli.Run("pdf", "convert", first, "--to", "pdf", "--out", workspace.PathOf("out.pdf")),
     };
 
-    private string BlankSignatureField() => Engine.Make(workspace.PathOf("blank.pdf"), [new PageSpec("Alpha")], also: document =>
-        new Aspose.Pdf.Forms.FormFieldBuilder(document).AddSignatureField(document.Pages[1], "Blank", new Aspose.Pdf.Rectangle(100, 100, 300, 150)));
+    private string BlankSignatureField(string name = "Blank", params string[] pages) => Engine.Make(
+        workspace.PathOf($"blank-{name}.pdf"),
+        (pages.Length == 0 ? ["Alpha"] : pages).Select(text => new PageSpec(text)).ToArray(),
+        also: document => new Aspose.Pdf.Forms.FormFieldBuilder(document).AddSignatureField(document.Pages[1], name, new Aspose.Pdf.Rectangle(50, 50, 150, 80)));
 
     private static JsonObject[] SignatureWarnings(JsonObject result) =>
         result["warnings"] is JsonArray warnings ? [.. Cli.Objects(warnings).Where(item => (string?)item["code"] == "SIGNATURES_INVALIDATED")] : [];

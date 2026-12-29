@@ -134,6 +134,46 @@ public class EditTests
         Assert.Equal(500.0, (double)report["now"]!["height"]!);
     }
 
+    [Theory]
+    [InlineData(-100, 500)]
+    [InlineData(0, 500)]
+    [InlineData(500, -100)]
+    [InlineData(500, 0)]
+    public void Add_page_with_non_positive_width_or_height_is_OPS_INVALID_and_writes_nothing(double width, double height)
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
+        string output = workspace.PathOf("out.pdf");
+        string ops = new JsonObject
+        {
+            ["ops"] = new JsonArray(new JsonObject
+            {
+                ["add"] = "page",
+                ["in"] = "document",
+                ["args"] = new JsonObject { ["width"] = width, ["height"] = height },
+            }),
+        }.ToJsonString();
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output), "OPS_INVALID", 4);
+
+        Assert.Equal(0, (int)error["details"]!["index"]!);
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void Add_link_with_whitespace_inside_a_rect_token_is_OPS_INVALID_and_writes_nothing()
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha");
+        string output = workspace.PathOf("out.pdf");
+        string ops = $$$"""{"ops": [{"add": "link", "in": "page/1", "args": {"rect": {{{Cli.Json("10\t 20\n 30 40")}}}, "uri": "https://example.invalid/"}}]}""";
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "edit", input, "--ops", ops, "--out", output), "OPS_INVALID", 4);
+
+        Assert.Equal(0, (int)error["details"]!["index"]!);
+        Assert.False(File.Exists(output));
+    }
+
     [Fact]
     [Covers("delete page")]
     public void Delete_page_removes_it_and_reports_its_address_with_no_rows()

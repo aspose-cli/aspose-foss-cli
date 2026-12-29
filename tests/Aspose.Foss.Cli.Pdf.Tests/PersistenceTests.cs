@@ -6,9 +6,9 @@ namespace Aspose.Foss.Cli.Pdf.Tests;
 // test marked [Covers]: a declaration without either fails.
 public class PersistenceTests
 {
-    private static readonly Persistence Table = new("pdf", ".pdf", Cli.Run);
+    internal static readonly Persistence Table = new("pdf", ".pdf", Cli.Run);
 
-    private static readonly SetCase[] Cases =
+    internal static readonly SetCase[] Cases =
     [
         new("document.title", "Quarterly report") { At = "document" },
         new("document.author", "Bo Chen") { At = "document" },
