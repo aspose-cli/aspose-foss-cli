@@ -31,8 +31,13 @@ public sealed class EnumTests : IDisposable
             .SelectMany(arg => Members(arg!).Select(member => ($"{add!["name"]}.{arg!["name"]}", member))))
         .Distinct()];
 
-    // A CellValue rule is saved only with a comparison.
-    private static string Comparison(string type) => type == "CellValue" ? """, "operator": "GreaterThan", "formula1": "1" """ : "";
+    // Rules that require a comparison or formula1 are saved only with them.
+    private static string Comparison(string type) => type switch
+    {
+        "CellValue" => """, "operator": "GreaterThan", "formula1": "1" """,
+        "Expression" or "ContainsText" or "NotContainsText" or "BeginsWith" or "EndsWith" => """, "formula1": "1" """,
+        _ => "",
+    };
 
     [Theory]
     [MemberData(nameof(RowMembers))]

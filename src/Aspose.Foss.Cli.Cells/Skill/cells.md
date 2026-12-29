@@ -23,7 +23,8 @@ This page holds what is special to `.xlsx` files. The rules for every product ar
 | `sheet/Stock/range/A1:C9` | A block of at most 10,000 cells | used by actions and `--at` |
 | `sheet/Stock/row/1`, `sheet/Stock/column/A` | Height; width in characters | set |
 | `sheet/Stock/pageSetup`, `sheet/Stock/protection` | Printing and PDF layout; sheet protection | set |
-| `sheet/Stock/comment/B2`, and `merge`, `hyperlink`, `validation`, `conditionalFormatting` with an area such as `B2:B9` | Objects named by the cells they are on | add, set |
+| `sheet/Stock/comment/B2`, and `hyperlink`, `validation` with an area such as `B2:B9` | Objects named by the cells they are on | add, set |
+| `sheet/Stock/merge/A1:C1`, `sheet/Stock/conditionalFormatting/B2:B9` (and its `…/rule/1`) | Merged cells; conditional formats (`rule` takes `add, set`) | add |
 | `sheet/Stock/table/1`, `…/chart/1`, `…/picture/1`, `…/shape/1` | Objects by position | add, set (not charts) |
 | `name/Total` | A defined name | add, set |
 
@@ -85,10 +86,10 @@ aspose-foss cells read sales.xlsx --at sheet/Sales/range/A1:D4 --kind cell
 - `write_values` takes one array for each row. `null` skips a cell. Text stays text, also `"12"` and `"=A1"`.
 - **Write an ID, a card or phone number, or any code that must keep every digit as text**, such as `"110101199003071234"`: Excel keeps 15 significant digits of a number. A whole number past 9007199254740992 is refused; written with a point or an exponent, it is rounded instead.
 - **One `write_values`, and any range, holds at most 10,000 cells.** Split larger blocks by rows: for 1,200 rows of 20 columns, write rows 1 to 500 with the `cell` `A1`, rows 501 to 1000 with `A501` and the rest with `A1001`, and style `A1:T500`, `A501:T1000` and `A1001:T1200`.
-- An `area` in `args` always has two corners: write one cell as `B2:B2`. The address of the new object then ends in `B2`.
+- An `area` in `args` always has two corners: write one cell as `B2:B2` (a `merge` needs at least two cells, and keeps both corners in its address). For `hyperlink`, `validation` and `conditionalFormatting`, a single-cell area's address ends in `B2`; `table`, `picture`, `shape` and `chart` are numbered from `1`.
 - **A hyperlink's `textToDisplay` does not fill an empty cell**: also write the cell's `value`, or the cell reads empty and prints blank in PDF.
 - **`fitToPagesWide` alone also fits the sheet on one page in height**, however long it is. Add `"fitToPagesTall": 0`, as above, to let it run over as many pages as it needs.
-- **A table with `"hasHeaders": true` needs a header row of text, written before the table is added and not changed after**: every cell filled and no two the same, case ignored. A number, a blank, a heading over 255 characters, a repeated heading or a later change is refused. A table name and a defined name are Excel names (a letter first, then letters, digits, `_` or `.`; not like `A1`), and no table has the name of another table or of a defined name. Give every table its own `displayName`: the engine names a new table Table1 on each sheet.
+- **A table with `"hasHeaders": true` needs a header row of text, written before the table is added and not changed after**: every cell filled and no two the same, case ignored. A number, a formula, a blank, a heading over 255 characters, a repeated heading, a header-only table (no data row) or a later change is refused. A table name and a defined name are Excel names (a letter first, then letters, digits, `_` or `.`; not like `A1`), and no table has the name of another table or of a defined name. Give every table its own `displayName`: the engine names a new table Table1 on each sheet.
 - **A chart shows one series, with the title "Chart 1", the legend "Series1" (a bare color square in PDF) and no category names**, and none of them can be set. Write the title and the names in cells beside the chart. Its `data` must not hold `&` or `<`: chart the cells of a sheet whose name has neither, such as a sheet whose cells are formulas like `='R&D'!B2`.
 - For many rows, generate the ops document with a script. Other files, such as `.csv`, you read yourself, in their own encoding: an export from a Chinese system is often GBK.
 
@@ -120,6 +121,6 @@ aspose-foss pdf render sales.pdf --to png --out-dir sales-pages
 - An empty `formula` does not prove that the cell has no formula: a cell that shares the formula of another cell reads only its value.
 - Rename a sheet before you write formulas that name it: they are not updated. Sheets cannot be deleted or reordered.
 - A validation refuses wrong input only with `"showError": true`.
-- For several rules on the same cells, add one `conditionalFormatting` and then `rule` to it. Two formats with the same first area are refused. A `CellValue` rule needs an `operator`. A cell takes one comment; links and validations must not overlap.
+- For several rules on the same cells, add one `conditionalFormatting` and then `rule` to it. Two formats with the same first area are refused. A `CellValue` rule needs an `operator` (and `formula1`, plus `formula2` for `Between`/`NotBetween`). A cell takes one comment; links and validations must not overlap; tables must not overlap each other or merged cells, and a table header cell cannot hold a formula.
 - **A workbook with a password is reported as `FILE_CORRUPT`.** Ask the user whether the file has a password; if it has, ask for a copy saved without one.
 - Not possible: `.xls`, `.xlsm` and `.csv` files, files with a password, a password on sheet protection, pivot tables, frozen panes, sorting, inserting rows. Tell the user.

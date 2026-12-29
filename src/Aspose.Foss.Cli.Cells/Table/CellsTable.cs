@@ -45,7 +45,8 @@ internal static class CellsTable
     /// <summary>Objects reached by their position from 1 in an engine collection that only grows.</summary>
     public static Locator<P, Numbered<T>> ByOrdinal<P, T>(string segment, Func<P, int> count, Func<P, int, T> at) => Locators.ByPosition<P, Numbered<T>>(
         segment,
-        parent => Enumerable.Range(0, count(parent)).Select(index => new Numbered<T>(at(parent, index), index)),
+        count,
+        (parent, index) => new Numbered<T>(at(parent, index), index),
         static (_, item) => item.Index);
 
     /// <summary>
@@ -56,13 +57,20 @@ internal static class CellsTable
         segment,
         [CellsForms.PlaceKey],
         (_, item) => [place(item).Place],
-        (parent, key) => list(parent.Worksheet).Where(item => place(item) == Area.Parse(key[0])))
+        (parent, key) =>
+        {
+            Area target = Area.Parse(key[0]);
+            return list(parent.Worksheet).Where(item => place(item) == target);
+        })
     {
         List = parent => list(parent.Worksheet),
     };
 
     /// <summary>The first of an object's areas in the order the engine writes them: by top row, then left column.</summary>
     public static Area FirstOf(IEnumerable<CellArea> areas) => AreaOf(areas.OrderBy(static area => area.StartRow).ThenBy(static area => area.StartColumn).First());
+
+    /// <summary>The area that names a conditional format, and with it the place of its rules.</summary>
+    public static Area FirstArea(FormatConditionCollection format) => FirstOf(Enumerable.Range(0, format.RangeCount).Select(format.GetCellArea));
 
     /// <summary>A row read with <paramref name="get"/>, and set with <paramref name="set"/> when there is one.</summary>
     public static Row<N, V> Field<N, V>(string name, string help, ValueKind<V> kind, Func<N, V> get, Action<N, V>? set = null) => new(name, help, kind, get) { Set = set };

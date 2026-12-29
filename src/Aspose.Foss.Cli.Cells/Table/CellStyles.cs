@@ -11,8 +11,8 @@ internal static class CellStyles
 {
     public static IReadOnlyList<StyleMember> Members { get; } =
     [
-        Member("font.name", "The font's name.", CellsForms.Text, static s => s.Font.Name, static (s, v) => s.Font.Name = v),
-        Member("font.size", "The font's size, in points.", ValueKinds.Number, static s => s.Font.Size, static (s, v) => s.Font.Size = v),
+        Member("font.name", "The font's name.", CellsForms.NonEmptyText, static s => s.Font.Name, static (s, v) => s.Font.Name = v),
+        Member("font.size", "The font's size, in points, 1 to 409.", ValueKinds.BoundedNumber(min: 1, max: 409), static s => s.Font.Size, static (s, v) => s.Font.Size = v),
         Member("font.isBold", "Whether the font is bold.", ValueKinds.Boolean, static s => s.Font.IsBold, static (s, v) => s.Font.IsBold = v),
         Member("font.isItalic", "Whether the font is italic.", ValueKinds.Boolean, static s => s.Font.IsItalic, static (s, v) => s.Font.IsItalic = v),
         // The engine saves every other underline as Single.
@@ -22,7 +22,7 @@ internal static class CellStyles
         Member("pattern", "The fill's pattern; Solid fills the cell with foregroundColor.", CellsForms.Patterns, static s => s.Pattern, static (s, v) => s.Pattern = v),
         Member("foregroundColor", "The fill's color, which shows under a pattern other than None.", CellsForms.Color, static s => s.ForegroundColor, static (s, v) => s.ForegroundColor = v),
         Member("backgroundColor", "The color behind a pattern's lines.", CellsForms.Color, static s => s.BackgroundColor, static (s, v) => s.BackgroundColor = v),
-        Member("numberFormat", "The number format, such as 0.00, #,##0 or yyyy-mm-dd; General for none.", CellsForms.Text, static s => s.NumberFormat, static (s, v) => s.NumberFormat = v),
+        Member("numberFormat", "The number format, such as 0.00, #,##0 or yyyy-mm-dd; General for none.", CellsForms.NonEmptyText, static s => s.NumberFormat, static (s, v) => s.NumberFormat = v),
         Member("horizontalAlignment", "The horizontal alignment.", ValueKinds.Enum(
             HorizontalAlignmentType.General, HorizontalAlignmentType.Left, HorizontalAlignmentType.Center, HorizontalAlignmentType.Right,
             HorizontalAlignmentType.Fill, HorizontalAlignmentType.Justify, HorizontalAlignmentType.CenterContinuous, HorizontalAlignmentType.Distributed),
@@ -31,8 +31,8 @@ internal static class CellStyles
             VerticalAlignmentType.Bottom, VerticalAlignmentType.Center, VerticalAlignmentType.Top, VerticalAlignmentType.Justify, VerticalAlignmentType.Distributed),
             static s => s.VerticalAlignment, static (s, v) => s.VerticalAlignment = v),
         Member("wrapText", "Whether text wraps onto more lines within the cell.", ValueKinds.Boolean, static s => s.WrapText, static (s, v) => s.WrapText = v),
-        Member("indentLevel", "The indent, 0 to 250.", ValueKinds.Integer, static s => s.IndentLevel, static (s, v) => s.IndentLevel = v),
-        Member("textRotation", "The text's angle in degrees, 0 to 180 (91 to 180 turn it downward), or 255 for letters stacked vertically.", ValueKinds.Integer, static s => s.TextRotation, static (s, v) => s.TextRotation = v),
+        Member("indentLevel", "The indent, 0 to 250.", ValueKinds.BoundedInteger(0, 250), static s => s.IndentLevel, static (s, v) => s.IndentLevel = v),
+        Member("textRotation", "The text's angle in degrees, 0 to 180 (91 to 180 turn it downward), or 255 for letters stacked vertically.", CellsForms.TextRotation, static s => s.TextRotation, static (s, v) => s.TextRotation = v),
         Member("shrinkToFit", "Whether the text shrinks to fit the cell's width.", ValueKinds.Boolean, static s => s.ShrinkToFit, static (s, v) => s.ShrinkToFit = v),
         Member("isLocked", "Whether the cell cannot be changed while its sheet is protected.", ValueKinds.Boolean, static s => s.IsLocked, static (s, v) => s.IsLocked = v),
         Member("isHidden", "Whether the cell's formula is hidden while its sheet is protected.", ValueKinds.Boolean, static s => s.IsHidden, static (s, v) => s.IsHidden = v),

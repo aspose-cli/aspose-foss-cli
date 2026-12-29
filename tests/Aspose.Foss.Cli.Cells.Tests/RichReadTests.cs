@@ -280,15 +280,18 @@ public sealed class RichReadTests : IDisposable
             bool cellValue = rule.Type == FormatConditionType.CellValue;
             bool colorScale = rule.Type == FormatConditionType.ColorScale;
             bool dataBar = rule.Type == FormatConditionType.DataBar;
+            bool styled = !colorScale && !dataBar && rule.Type != FormatConditionType.IconSet;
             Same(
                 Rows(
                     ("type", rule.Type.ToString()), ("operator", cellValue ? rule.Operator.ToString() : null),
                     ("formula1", cellValue || rule.Type == FormatConditionType.Expression ? rule.Formula1 ?? "" : null), ("formula2", cellValue ? rule.Formula2 ?? "" : null),
                     ("stopIfTrue", rule.StopIfTrue), ("colorScaleCount", colorScale ? rule.ColorScaleCount : null),
                     ("minColor", colorScale ? Hex(rule.MinColor) : null), ("midColor", colorScale ? Hex(rule.MidColor) : null),
-                    ("maxColor", colorScale ? Hex(rule.MaxColor) : null), ("barColor", dataBar ? Hex(rule.BarColor) : null), ("style.font.color", Hex(rule.Style.Font.Color)),
-                    ("style.font.isBold", rule.Style.Font.IsBold), ("style.font.isItalic", rule.Style.Font.IsItalic), ("style.pattern", rule.Style.Pattern.ToString()),
-                    ("style.foregroundColor", Hex(rule.Style.ForegroundColor))),
+                    ("maxColor", colorScale ? Hex(rule.MaxColor) : null), ("barColor", dataBar ? Hex(rule.BarColor) : null),
+                    ("style.font.color", styled ? Hex(rule.Style.Font.Color) : null),
+                    ("style.font.isBold", styled ? rule.Style.Font.IsBold : null), ("style.font.isItalic", styled ? rule.Style.Font.IsItalic : null),
+                    ("style.pattern", styled ? rule.Style.Pattern.ToString() : null),
+                    ("style.foregroundColor", styled ? Hex(rule.Style.ForegroundColor) : null)),
                 Props($"{at}/rule/{i + 1}"),
                 $"{at}/rule/{i + 1}");
         }

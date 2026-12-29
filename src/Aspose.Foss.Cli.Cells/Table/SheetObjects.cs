@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Aspose.Cells_FOSS;
 using Aspose.Foss.Cli.Core;
 
@@ -50,7 +51,7 @@ internal static class SheetObjects
     {
         ObjectKind<Hyperlink> hyperlink = new("hyperlink", "A hyperlink, named by the cells it is on, such as B2 or B2:C3; links never overlap.");
         hyperlink.Add(CellsTable.Field<Hyperlink, string>("area", "The cells the link is on, such as B2 or B2:C3.", ValueKinds.Text, static h => h.Area));
-        hyperlink.Add(CellsTable.Field<Hyperlink, string>("address", "Where the link goes: a URL, a file path, mailto:, or a place in the workbook such as Sheet2!A1. CLI and engine never open it.", CellsForms.Text, static h => h.Address, static (h, v) => h.Address = v) with { Searchable = true });
+        hyperlink.Add(CellsTable.Field<Hyperlink, string>("address", "Where the link goes: a URL, a file path, mailto:, or a place in the workbook such as Sheet2!A1. CLI and engine never open it.", CellsForms.NonEmptyText, static h => h.Address, static (h, v) => h.Address = v) with { Searchable = true });
         hyperlink.Add(CellsTable.Field<Hyperlink, string>("textToDisplay", "The link's display text; does not fill an empty cell, so write the cell's value too.", CellsForms.Text, static h => h.TextToDisplay ?? "", static (h, v) => h.TextToDisplay = v) with { Searchable = true });
         hyperlink.Add(CellsTable.Field<Hyperlink, string>("screenTip", "The tip shown when pointing at the link.", CellsForms.Text, static h => h.ScreenTip ?? "", static (h, v) => h.ScreenTip = v));
         hyperlink.Add(CellsTable.Field<Hyperlink, TargetModeType>("linkType", "What kind of place the address names.", ValueKinds.Enum<TargetModeType>(), static h => h.LinkType));
@@ -60,7 +61,7 @@ internal static class SheetObjects
                 "Adds a link on an area that no other link covers.",
                 [
                     Argument.Value("area", "The cells, such as B2:B2.", CellsForms.AreaForm),
-                    Argument.Value("address", "Where the link goes: a URL, a file path, mailto:, or a place such as Sheet2!A1.", CellsForms.Text),
+                    Argument.Value("address", "Where the link goes: a URL, a file path, mailto:, or a place such as Sheet2!A1.", CellsForms.NonEmptyText),
                 ],
                 static (parent, args) =>
                 {
@@ -105,30 +106,46 @@ internal static class SheetObjects
         ObjectKind<FormatConditionCollection> format = new("conditionalFormatting", "A conditional format: the areas it covers and its rules, named by its first area, such as B2:B20. Two formats with the same first area cannot be told apart: give one more rules instead.");
         format.Add(CellsTable.Field<FormatConditionCollection, string>("areas", "The areas it covers, separated by spaces.", ValueKinds.Text,
             static f => Areas(Enumerable.Range(0, f.RangeCount).Select(f.GetCellArea))));
-        table.Place(sheet, format, CellsTable.ByPlace<FormatConditionCollection>("conditionalFormatting", static w => Enumerable.Range(0, w.ConditionalFormattings.Count).Select(index => w.ConditionalFormattings[index]), FirstArea),
+        table.Place(sheet, format, CellsTable.ByPlace<FormatConditionCollection>("conditionalFormatting", static w => Enumerable.Range(0, w.ConditionalFormattings.Count).Select(index => w.ConditionalFormattings[index]), CellsTable.FirstArea),
             new Adder<Sheet, FormatConditionCollection>(
                 "conditionalFormatting",
                 "Adds a conditional format on an area with its first rule; the rule's rows then set its formatting.",
                 [Argument.Value("area", "The cells, such as B2:B20.", CellsForms.AreaForm), .. RuleArguments()],
                 static (parent, args) =>
                 {
+                    Area area = args.Get<Area>("area");
                     ConditionalFormattingCollection formats = parent.Worksheet.ConditionalFormattings;
+                    for (int existing = 0; existing < formats.Count; existing++)
+                    {
+                        if (CellsTable.FirstArea(formats[existing]) == area)
+                        {
+                            string at = Locators.Address("sheet", parent.Worksheet.Name, "conditionalFormatting", area.Place);
+                            throw new CliError(ErrorCode.ADDRESS_AMBIGUOUS,
+                                $"sheet '{parent.Worksheet.Name}' already has a conditional format whose first area is {area.Place}; add another rule to {at} instead",
+                                new JsonObject { ["at"] = at });
+                        }
+                    }
+
                     int index = formats.Add();
-                    AddRule(formats[index], args, CellsTable.CellArea(args.Get<Area>("area")));
+                    AddRule(formats[index], args, CellsTable.CellArea(area));
                     return formats[index];
                 }));
 
         ObjectKind<Numbered<FormatCondition>> rule = new("rule", "A rule of a conditional format: when it applies and how the cells then look.");
         rule.Add(Read<FormatCondition, FormatConditionType>("type", "What the rule tests.", ValueKinds.Enum<FormatConditionType>(), static c => c.Type));
         rule.Add(Write<FormatCondition, OperatorType>("operator", "For CellValue: how the value compares with formula1 and formula2.", Comparisons, static c => c.Operator, static (c, v) => c.Operator = v) with { When = static r => r.Item.Type == FormatConditionType.CellValue });
-        rule.Add(Write<FormatCondition, string>("formula1", "For CellValue the first bound; for Expression the formula, without '='; for the text tests the text.", CellsForms.Text, static c => c.Formula1 ?? "", static (c, v) => c.Formula1 = v) with { When = static r => r.Item.Type is FormatConditionType.CellValue or FormatConditionType.Expression or FormatConditionType.ContainsText or FormatConditionType.NotContainsText or FormatConditionType.BeginsWith or FormatConditionType.EndsWith });
-        rule.Add(Write<FormatCondition, string>("formula2", "For CellValue with Between or NotBetween: the second bound.", CellsForms.Text, static c => c.Formula2 ?? "", static (c, v) => c.Formula2 = v) with { When = static r => r.Item.Type == FormatConditionType.CellValue });
+        rule.Add(Write<FormatCondition, string>("formula1", "For CellValue the first bound and for Expression the formula, without '='; for the text tests the text, which cannot start with '=' when written.", CellsForms.Text, static c => c.Formula1 ?? "", static (c, v) =>
+        {
+            CheckRuleFormula1(c.Type, v);
+            c.Formula1 = v;
+        }) with { When = static r => r.Item.Type is FormatConditionType.CellValue or FormatConditionType.Expression or FormatConditionType.ContainsText or FormatConditionType.NotContainsText or FormatConditionType.BeginsWith or FormatConditionType.EndsWith });
+        rule.Add(Write<FormatCondition, string>("formula2", "For CellValue with Between or NotBetween: the second bound.", CellsForms.Formula, static c => c.Formula2 ?? "", static (c, v) => c.Formula2 = v) with { When = static r => r.Item.Type == FormatConditionType.CellValue });
         rule.Add(Write<FormatCondition, bool>("stopIfTrue", "Whether the rules after this one are skipped where it applies.", ValueKinds.Boolean, static c => c.StopIfTrue, static (c, v) => c.StopIfTrue = v));
-        rule.Add(Write<FormatCondition, int>("colorScaleCount", "For ColorScale: 2, or 3 to use midColor.", ValueKinds.Integer, static c => c.ColorScaleCount, static (c, v) => c.ColorScaleCount = v) with { When = static r => r.Item.Type == FormatConditionType.ColorScale });
-        rule.Add(Write<FormatCondition, Color>("minColor", "For ColorScale: the color of the lowest value.", CellsForms.Color, static c => c.MinColor, static (c, v) => c.MinColor = v) with { When = static r => r.Item.Type == FormatConditionType.ColorScale });
-        rule.Add(Write<FormatCondition, Color>("midColor", "For ColorScale whose colorScaleCount is already 3 (set it in an earlier operation): the color of the middle value.", CellsForms.Color, static c => c.MidColor, static (c, v) => c.MidColor = v) with { When = static r => r.Item.Type == FormatConditionType.ColorScale && r.Item.ColorScaleCount == 3 });
-        rule.Add(Write<FormatCondition, Color>("maxColor", "For ColorScale: the color of the highest value.", CellsForms.Color, static c => c.MaxColor, static (c, v) => c.MaxColor = v) with { When = static r => r.Item.Type == FormatConditionType.ColorScale });
-        rule.Add(Write<FormatCondition, Color>("barColor", "For DataBar: the bar's color.", CellsForms.Color, static c => c.BarColor, static (c, v) => c.BarColor = v) with { When = static r => r.Item.Type == FormatConditionType.DataBar });
+        rule.Add(Write<FormatCondition, int>("colorScaleCount", "For ColorScale: 2, or 3 to use midColor.", ValueKinds.BoundedInteger(2, 3), static c => c.ColorScaleCount, static (c, v) => c.ColorScaleCount = v) with { When = static r => r.Item.Type == FormatConditionType.ColorScale });
+        rule.Add(Write<FormatCondition, Color>("minColor", "For ColorScale: the color of the lowest value.", CellsForms.RequiredColor, static c => c.MinColor, static (c, v) => c.MinColor = v) with { When = static r => r.Item.Type == FormatConditionType.ColorScale });
+        rule.Add(Write<FormatCondition, Color>("midColor", "For ColorScale whose colorScaleCount is already 3 (set it in an earlier operation): the color of the middle value.", CellsForms.RequiredColor, static c => c.MidColor, static (c, v) => c.MidColor = v) with { When = static r => r.Item.Type == FormatConditionType.ColorScale && r.Item.ColorScaleCount == 3 });
+        rule.Add(Write<FormatCondition, Color>("maxColor", "For ColorScale: the color of the highest value.", CellsForms.RequiredColor, static c => c.MaxColor, static (c, v) => c.MaxColor = v) with { When = static r => r.Item.Type == FormatConditionType.ColorScale });
+        rule.Add(Write<FormatCondition, Color>("barColor", "For DataBar: the bar's color.", CellsForms.RequiredColor, static c => c.BarColor, static (c, v) => c.BarColor = v) with { When = static r => r.Item.Type == FormatConditionType.DataBar });
         rule.Add(RuleStyle("style.font.color", "The font's color where the rule applies; null for unchanged.", CellsForms.Color, static s => s.Font.Color, static (s, v) => s.Font.Color = v));
         rule.Add(RuleStyle("style.font.isBold", "Whether the font is bold where the rule applies.", ValueKinds.Boolean, static s => s.Font.IsBold, static (s, v) => s.Font.IsBold = v));
         rule.Add(RuleStyle("style.font.isItalic", "Whether the font is italic where the rule applies.", ValueKinds.Boolean, static s => s.Font.IsItalic, static (s, v) => s.Font.IsItalic = v));
@@ -146,34 +163,52 @@ internal static class SheetObjects
                 }));
     }
 
-    // The engine refuses a table named like another table of its sheet as the name is set; the save finds the other clashes.
-    private static void Rename(ListObject table, string name)
+    private sealed record SheetTable(Worksheet Sheet, ListObject Table);
+
+    // The engine rejects duplicate table names on the same sheet during add and rename; checking explicitly
+    // keeps both paths on FEATURE_UNSUPPORTED instead of swallowing unrelated engine errors or leaking ENGINE_ERROR.
+    private static void CheckTableName(Worksheet sheet, string name, int? ownIndex = null)
     {
-        try
+        ListObjectCollection lists = sheet.ListObjects;
+        for (int index = 0; index < lists.Count; index++)
         {
-            table.DisplayName = name;
-        }
-        catch (CellsException cause)
-        {
-            throw new CliError(ErrorCode.FEATURE_UNSUPPORTED, $"{cause.Message} Tables and defined names share one set of names, whatever the case: give the table another displayName.");
+            if (index != ownIndex && string.Equals(lists[index].DisplayName, name, StringComparison.OrdinalIgnoreCase))
+            {
+                string guidance = ownIndex is null
+                    ? $"The engine assigns '{name}' to a new table; rename the existing table on sheet '{sheet.Name}' first."
+                    : "Tables and defined names share one set of names, whatever the case: give the table another displayName.";
+                throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+                    $"Table name '{name}' duplicates table '{lists[index].DisplayName}' on sheet '{sheet.Name}'. {guidance}");
+            }
         }
     }
 
     private static void PlaceTables(DocumentTable<Workbook> table, ObjectKind<Sheet> sheet)
     {
-        ObjectKind<Numbered<ListObject>> list = new("table", "A table (a list object) on an area of cells.");
-        list.Add(Write<ListObject, string>("displayName", "The table's name, such as Sales: a letter, _ or \\ first, then letters, digits, _, ., \\ or ?, unlike a cell reference; no other table and no defined name of the workbook has it, whatever the case.", CellsForms.Name, static t => t.DisplayName, Rename));
-        list.Add(Read<ListObject, string>("area", "The cells it covers, its header row included.", ValueKinds.Text, static t => CellsTable.Anchor(t.StartRow, t.StartColumn, t.EndRow, t.EndColumn)));
-        list.Add(Read<ListObject, bool>("showHeaderRow", "Whether its first row is the header row.", ValueKinds.Boolean, static t => t.ShowHeaderRow));
-        list.Add(Write<ListObject, bool>("showTotals", "Whether a totals row shows below it.", ValueKinds.Boolean, static t => t.ShowTotals, static (t, v) => t.ShowTotals = v));
-        list.Add(Write<ListObject, TableStyleType>("tableStyleType", "Its built-in style.", TableStyles, static t => t.TableStyleType, static (t, v) => t.TableStyleType = v));
-        list.Add(Write<ListObject, bool>("showTableStyleFirstColumn", "Whether the style marks the first column.", ValueKinds.Boolean, static t => t.ShowTableStyleFirstColumn, static (t, v) => t.ShowTableStyleFirstColumn = v) with { When = static t => t.Item.TableStyleType != TableStyleType.None });
-        list.Add(Write<ListObject, bool>("showTableStyleLastColumn", "Whether the style marks the last column.", ValueKinds.Boolean, static t => t.ShowTableStyleLastColumn, static (t, v) => t.ShowTableStyleLastColumn = v) with { When = static t => t.Item.TableStyleType != TableStyleType.None });
-        list.Add(Write<ListObject, bool>("showTableStyleRowStripes", "Whether the style bands the rows.", ValueKinds.Boolean, static t => t.ShowTableStyleRowStripes, static (t, v) => t.ShowTableStyleRowStripes = v) with { When = static t => t.Item.TableStyleType != TableStyleType.None });
-        list.Add(Write<ListObject, bool>("showTableStyleColumnStripes", "Whether the style bands the columns.", ValueKinds.Boolean, static t => t.ShowTableStyleColumnStripes, static (t, v) => t.ShowTableStyleColumnStripes = v) with { When = static t => t.Item.TableStyleType != TableStyleType.None });
-        list.Add(Write<ListObject, string>("comment", "The table's comment.", CellsForms.Text, static t => t.Comment ?? "", static (t, v) => t.Comment = v));
-        table.Place(sheet, list, CellsTable.ByOrdinal<Sheet, ListObject>("table", static s => s.Worksheet.ListObjects.Count, static (s, index) => s.Worksheet.ListObjects[index]),
-            new Adder<Sheet, Numbered<ListObject>>(
+        ObjectKind<Numbered<SheetTable>> list = new("table", "A table (a list object) on an area of cells.");
+        list.Add(new Row<Numbered<SheetTable>, string>(
+            "displayName",
+            "The table's name, such as Sales: a letter, _ or \\ first, then letters, digits, _, ., \\ or ?, unlike a cell reference; no other table and no defined name of the workbook has it, whatever the case.",
+            CellsForms.Name,
+            static t => t.Item.Table.DisplayName)
+        {
+            Set = static (t, name) =>
+            {
+                CheckTableName(t.Item.Sheet, name, t.Index);
+                t.Item.Table.DisplayName = name;
+            },
+        });
+        list.Add(Read<SheetTable, string>("area", "The cells it covers, its header row included.", ValueKinds.Text, static t => CellsTable.Anchor(t.Table.StartRow, t.Table.StartColumn, t.Table.EndRow, t.Table.EndColumn)));
+        list.Add(Read<SheetTable, bool>("showHeaderRow", "Whether its first row is the header row.", ValueKinds.Boolean, static t => t.Table.ShowHeaderRow));
+        list.Add(Write<SheetTable, bool>("showTotals", "Whether a totals row shows below it.", ValueKinds.Boolean, static t => t.Table.ShowTotals, static (t, v) => t.Table.ShowTotals = v));
+        list.Add(Write<SheetTable, TableStyleType>("tableStyleType", "Its built-in style.", TableStyles, static t => t.Table.TableStyleType, static (t, v) => t.Table.TableStyleType = v));
+        list.Add(Write<SheetTable, bool>("showTableStyleFirstColumn", "Whether the style marks the first column.", ValueKinds.Boolean, static t => t.Table.ShowTableStyleFirstColumn, static (t, v) => t.Table.ShowTableStyleFirstColumn = v) with { When = static t => t.Item.Table.TableStyleType != TableStyleType.None });
+        list.Add(Write<SheetTable, bool>("showTableStyleLastColumn", "Whether the style marks the last column.", ValueKinds.Boolean, static t => t.Table.ShowTableStyleLastColumn, static (t, v) => t.Table.ShowTableStyleLastColumn = v) with { When = static t => t.Item.Table.TableStyleType != TableStyleType.None });
+        list.Add(Write<SheetTable, bool>("showTableStyleRowStripes", "Whether the style bands the rows.", ValueKinds.Boolean, static t => t.Table.ShowTableStyleRowStripes, static (t, v) => t.Table.ShowTableStyleRowStripes = v) with { When = static t => t.Item.Table.TableStyleType != TableStyleType.None });
+        list.Add(Write<SheetTable, bool>("showTableStyleColumnStripes", "Whether the style bands the columns.", ValueKinds.Boolean, static t => t.Table.ShowTableStyleColumnStripes, static (t, v) => t.Table.ShowTableStyleColumnStripes = v) with { When = static t => t.Item.Table.TableStyleType != TableStyleType.None });
+        list.Add(Write<SheetTable, string>("comment", "The table's comment.", CellsForms.Text, static t => t.Table.Comment ?? "", static (t, v) => t.Table.Comment = v));
+        table.Place(sheet, list, CellsTable.ByOrdinal<Sheet, SheetTable>("table", static s => s.Worksheet.ListObjects.Count, static (s, index) => new SheetTable(s.Worksheet, s.Worksheet.ListObjects[index])),
+            new Adder<Sheet, Numbered<SheetTable>>(
                 "table",
                 "Makes a table of an area no other table covers.",
                 [
@@ -184,8 +219,9 @@ internal static class SheetObjects
                 {
                     Area area = args.Get<Area>("area");
                     ListObjectCollection lists = parent.Worksheet.ListObjects;
+                    CheckTableName(parent.Worksheet, $"Table{lists.Count + 1}");
                     int index = lists.Add(area.First.Row, area.First.Column, area.Last.Row, area.Last.Column, args.Get<bool>("hasHeaders"));
-                    return new(lists[index], index);
+                    return new(new SheetTable(parent.Worksheet, lists[index]), index);
                 }));
     }
 
@@ -208,7 +244,10 @@ internal static class SheetObjects
                     Area area = args.Get<Area>("area");
                     PictureCollection pictures = parent.Worksheet.Pictures;
                     int index = pictures.Add(area.First.Row, area.First.Column, area.Last.Row, area.Last.Column, args.Get<byte[]>("image"));
-                    return new(pictures[index], index);
+                    Picture added = pictures[index];
+                    return added.ImageType != ImageType.Unknown
+                        ? new(added, index)
+                        : throw new CliError(ErrorCode.FILE_CORRUPT, "The image file is not a valid image the engine recognizes (PNG, JPEG, GIF or BMP).");
                 }));
 
         ObjectKind<Numbered<Shape>> shape = new("shape", "A drawn shape on a sheet. The engine gives shapes no text, fill or line.");
@@ -257,23 +296,41 @@ internal static class SheetObjects
     [
         Argument.Value("type", "What the rule tests.", RuleTypes),
         Argument.Value("operator", "For CellValue, which needs one: how the value compares with formula1 and formula2.", Comparisons, required: false),
-        Argument.Value("formula1", "For CellValue the first bound; for Expression the formula, without '='; for the text tests the text.", CellsForms.Text, required: false),
-        Argument.Value("formula2", "For CellValue with Between or NotBetween: the second bound.", CellsForms.Text, required: false),
+        Argument.Value("formula1", "For CellValue the first bound and for Expression the formula, without '='; for the text tests the text, which cannot start with '=' when written.", CellsForms.Text, required: false),
+        Argument.Value("formula2", "For CellValue with Between or NotBetween: the second bound.", CellsForms.Formula, required: false),
     ];
 
     /// <summary>Adds a rule, and with it the area for a format that has none yet.</summary>
     private static int AddRule(FormatConditionCollection format, Args args, CellArea? area)
     {
+        FormatConditionType type = args.Get<FormatConditionType>("type");
         OperatorType comparison = args.Find<OperatorType?>("operator") ?? OperatorType.None;
         string formula1 = args.Find<string>("formula1") ?? "";
         string formula2 = args.Find<string>("formula2") ?? "";
+        CheckRuleFormula1(type, formula1);
         return area is { } first
-            ? format.Add(first, args.Get<FormatConditionType>("type"), comparison, formula1, formula2)
-            : format.AddCondition(args.Get<FormatConditionType>("type"), comparison, formula1, formula2);
+            ? format.Add(first, type, comparison, formula1, formula2)
+            : format.AddCondition(type, comparison, formula1, formula2);
     }
 
-    /// <summary>The area that names a conditional format, and with it the place of its rules.</summary>
-    public static Area FirstArea(FormatConditionCollection format) => CellsTable.FirstOf(Enumerable.Range(0, format.RangeCount).Select(format.GetCellArea));
+    // The engine strips a leading '=' from FormatCondition.Formula1 on every rule type when written,
+    // even though it reads text="=..." back verbatim from Excel-authored text rules.
+    private static void CheckRuleFormula1(FormatConditionType type, string formula1)
+    {
+        if (!formula1.StartsWith('='))
+        {
+            return;
+        }
+
+        if (type is FormatConditionType.ContainsText or FormatConditionType.NotContainsText
+            or FormatConditionType.BeginsWith or FormatConditionType.EndsWith)
+        {
+            throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
+                $"formula1: the engine strips a leading '=' from {type} conditional formatting rules, so text starting with '=' cannot be written");
+        }
+
+        throw new CliError(ErrorCode.OPS_INVALID, "formula1: write the formula without a leading '='");
+    }
 
     private static IEnumerable<Comment> Comments(Sheet parent) => Enumerable.Range(0, parent.Worksheet.Comments.Count).Select(index => parent.Worksheet.Comments[index]);
 
@@ -291,7 +348,10 @@ internal static class SheetObjects
             Style style = condition.Style;
             set(style, value);
             condition.Style = style;
-        });
+        }) with
+        {
+            When = static r => r.Item.Type is not (FormatConditionType.ColorScale or FormatConditionType.DataBar or FormatConditionType.IconSet),
+        };
 
     private static readonly ValueKind<ValidationType> ValidationTypes = ValueKinds.Enum(
         ValidationType.AnyValue, ValidationType.WholeNumber, ValidationType.Decimal, ValidationType.List, ValidationType.Date, ValidationType.Time,

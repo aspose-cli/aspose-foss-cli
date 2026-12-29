@@ -13,7 +13,7 @@ internal readonly record struct A1(int Row, int Column)
     /// <exception cref="FormatException">The reference lies outside the grid an xlsx sheet has.</exception>
     public static A1 Parse(string reference)
     {
-        int digits = reference.IndexOfAny("0123456789".ToCharArray());
+        int digits = reference.AsSpan().IndexOfAnyInRange('0', '9');
         return new A1(RowNumber(reference[digits..]) - 1, ColumnNumber(reference[..digits]) - 1);
     }
 
@@ -91,6 +91,10 @@ internal sealed record Area(A1 First, A1 Last)
 
     public bool Contains(A1 cell) =>
         cell.Row >= First.Row && cell.Row <= Last.Row && cell.Column >= First.Column && cell.Column <= Last.Column;
+
+    public bool Overlaps(Area other) =>
+        First.Row <= other.Last.Row && other.First.Row <= Last.Row
+        && First.Column <= other.Last.Column && other.First.Column <= Last.Column;
 
     /// <summary>Row by row, left to right.</summary>
     public IEnumerable<A1> Cells()

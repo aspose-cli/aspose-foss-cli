@@ -133,9 +133,9 @@ public class PersistenceTests
         new("validation.errorTitle", "Wrong") { Prepare = [AddValidation] },
         new("validation.errorMessage", "Not a region") { Prepare = [AddValidation] },
 
-        new("rule.operator", "LessThan") { Prepare = [CellValueRule], At = RuleAt },
+        new("rule.operator", "LessThan") { Prepare = [Rule("CellValue", """, "operator": "Between", "formula1": "1", "formula2": "5" """)], At = RuleAt },
         new("rule.formula1", "7") { Prepare = [CellValueRule], At = RuleAt },
-        new("rule.formula2", "9") { Prepare = [Rule("CellValue", """, "operator": "Between", "formula1": "1" """)], At = RuleAt },
+        new("rule.formula2", "9") { Prepare = [Rule("CellValue", """, "operator": "Between", "formula1": "1", "formula2": "5" """)], At = RuleAt },
         new("rule.stopIfTrue", true) { Prepare = [CellValueRule], At = RuleAt },
         new("rule.colorScaleCount", 3) { Prepare = [Rule("ColorScale")], At = RuleAt },
         new("rule.minColor", "#000000") { Prepare = [Rule("ColorScale")], At = RuleAt },

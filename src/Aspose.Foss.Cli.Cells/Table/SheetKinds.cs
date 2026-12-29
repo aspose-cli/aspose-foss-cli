@@ -36,7 +36,7 @@ internal static class SheetKinds
         sheet.Add(Flag("showRowColumnHeaders", "Whether row numbers and column letters show.", static w => w.ShowRowColumnHeaders, static (w, v) => w.ShowRowColumnHeaders = v));
         sheet.Add(Flag("showZeros", "Whether cells holding zero show it.", static w => w.ShowZeros, static (w, v) => w.ShowZeros = v));
         sheet.Add(Flag("rightToLeft", "Whether column A is on the right.", static w => w.RightToLeft, static (w, v) => w.RightToLeft = v));
-        sheet.Add(new Row<Sheet, int>("zoom", "The zoom of the sheet's view, in percent, 10 to 400.", ValueKinds.Integer, static found => found.Worksheet.Zoom) { Set = static (found, value) => found.Worksheet.Zoom = value });
+        sheet.Add(new Row<Sheet, int>("zoom", "The zoom of the sheet's view, in percent, 10 to 400.", ValueKinds.BoundedInteger(10, 400), static found => found.Worksheet.Zoom) { Set = static (found, value) => found.Worksheet.Zoom = value });
 
         // No delete: the engine keeps the position of each sheet-scoped name when a sheet before it goes.
         table.Place(table.Root, sheet, Locators.ByName<Workbook, Sheet>("sheet", Sheets, static found => found.Worksheet.Name),
@@ -56,7 +56,7 @@ internal static class SheetKinds
     public static void PlaceNames(DocumentTable<Workbook> table, ObjectKind<Sheet> sheet)
     {
         ObjectKind<DefinedName> name = new("name", "A defined name, such as one a formula uses.");
-        name.Add(new Row<DefinedName, string>("formula", "What the name refers to, such as Sheet1!$A$1:$A$9, without '='.", CellsForms.Text, static found => found.Formula) { Set = static (found, value) => found.Formula = value, Searchable = true });
+        name.Add(new Row<DefinedName, string>("formula", "What the name refers to, such as Sheet1!$A$1:$A$9, without '='.", CellsForms.Formula, static found => found.Formula) { Set = static (found, value) => found.Formula = value, Searchable = true });
         name.Add(new Row<DefinedName, bool>("hidden", "Whether Excel hides the name from its lists.", ValueKinds.Boolean, static found => found.Hidden) { Set = static (found, value) => found.Hidden = value });
         name.Add(new Row<DefinedName, string>("comment", "The name's comment.", CellsForms.Text, static found => found.Comment ?? "") { Set = static (found, value) => found.Comment = value });
 
@@ -69,10 +69,10 @@ internal static class SheetKinds
         ObjectKind<PageSetup> page = new("pageSetup", "How a sheet prints and exports to PDF.");
         page.Add(CellsTable.Field("orientation", "Portrait or Landscape; Default is the printer's.", ValueKinds.Enum(PageOrientationType.Default, PageOrientationType.Portrait, PageOrientationType.Landscape), static (PageSetup p) => p.Orientation, static (p, v) => p.Orientation = v));
         page.Add(CellsTable.Field("paperSize", "The paper size.", PaperSizes, static (PageSetup p) => p.PaperSize, static (p, v) => p.PaperSize = v));
-        page.Add(CellsTable.Field("firstPageNumber", "The number of the first page; null to count from 1.", CellsForms.OptionalInteger, static (PageSetup p) => p.FirstPageNumber, static (p, v) => p.FirstPageNumber = v));
-        page.Add(CellsTable.Field("scale", "The print scale in percent, 10 to 400; null for none.", CellsForms.OptionalInteger, static (PageSetup p) => p.Scale, static (p, v) => p.Scale = v));
-        page.Add(CellsTable.Field("fitToPagesWide", "How many pages wide the sheet is fitted to; null for no fitting.", CellsForms.OptionalInteger, static (PageSetup p) => p.FitToPagesWide, static (p, v) => p.FitToPagesWide = v));
-        page.Add(CellsTable.Field("fitToPagesTall", "How many pages tall the sheet is fitted to; null for no fitting.", CellsForms.OptionalInteger, static (PageSetup p) => p.FitToPagesTall, static (p, v) => p.FitToPagesTall = v));
+        page.Add(CellsTable.Field("firstPageNumber", "The number of the first page, from 1; null to count from 1.", CellsForms.Optional(ValueKinds.BoundedInteger(min: 1)), static (PageSetup p) => p.FirstPageNumber, static (p, v) => p.FirstPageNumber = v));
+        page.Add(CellsTable.Field("scale", "The print scale in percent, 10 to 400; null for none.", CellsForms.Optional(ValueKinds.BoundedInteger(10, 400)), static (PageSetup p) => p.Scale, static (p, v) => p.Scale = v));
+        page.Add(CellsTable.Field("fitToPagesWide", "How many pages wide the sheet is fitted to, 0 or more; null for no fitting.", CellsForms.Optional(ValueKinds.BoundedInteger(min: 0)), static (PageSetup p) => p.FitToPagesWide, static (p, v) => p.FitToPagesWide = v));
+        page.Add(CellsTable.Field("fitToPagesTall", "How many pages tall the sheet is fitted to, 0 or more; null for no fitting.", CellsForms.Optional(ValueKinds.BoundedInteger(min: 0)), static (PageSetup p) => p.FitToPagesTall, static (p, v) => p.FitToPagesTall = v));
         page.Add(CellsTable.Field("printArea", "The area that prints, such as A1:F20; empty for the whole sheet.", CellsForms.Text, static (PageSetup p) => p.PrintArea ?? "", static (p, v) => p.PrintArea = v));
         page.Add(CellsTable.Field("printTitleRows", "The rows repeated on every page, such as $1:$1; empty for none.", CellsForms.Text, static (PageSetup p) => p.PrintTitleRows ?? "", static (p, v) => p.PrintTitleRows = v));
         page.Add(CellsTable.Field("printTitleColumns", "The columns repeated on every page, such as $A:$A; empty for none.", CellsForms.Text, static (PageSetup p) => p.PrintTitleColumns ?? "", static (p, v) => p.PrintTitleColumns = v));
@@ -131,7 +131,7 @@ internal static class SheetKinds
         "Defines a name in this scope.",
         [
             Argument.Value("name", "The name, such as Total: a letter, _ or \\ first, then letters, digits, _, ., \\ or ?, unlike a cell reference such as A1 or R1C1; no table of the workbook has it, whatever the case.", CellsForms.Name),
-            Argument.Value("formula", "What it refers to, such as Sheet1!$A$1:$A$9.", CellsForms.Text),
+            Argument.Value("formula", "What it refers to, such as Sheet1!$A$1:$A$9, without '='.", CellsForms.Formula),
         ],
         (parent, args) => book(parent).DefinedNames[book(parent).DefinedNames.Add(args.Get<string>("name"), args.Get<string>("formula"), scope(parent))]);
 
@@ -142,8 +142,8 @@ internal static class SheetKinds
         new(name, help, ValueKinds.Boolean, found => get(found.Worksheet)) { Set = (found, value) => set(found.Worksheet, value) };
 
     private static Row<PageSetup, double> Margin(string name, Func<PageSetup, double> inches, Action<PageSetup, double> setInches) =>
-        new(name, "The margin, in points.", ValueKinds.Number, page => Math.Round(inches(page) * 72, 4)) { Set = (page, points) => setInches(page, points / 72) };
+        new(name, "The margin, in points, 0 or more.", ValueKinds.BoundedNumber(min: 0), page => Math.Round(inches(page) * 72, 6)) { Set = (page, points) => setInches(page, points / 72) };
 
     private static Row<PageSetup, string> HeaderFooter(string name, Func<PageSetup, string?> get, Action<PageSetup, string> set) =>
-        new(name, "The text of this part of the header or footer, with Excel's codes such as &P for the page number; empty for none.", CellsForms.Text, page => get(page) ?? "") { Set = set };
+        new(name, "The text of this part of the header or footer, with Excel's codes such as &P for the page number (no &L, &C or &R section markers); empty for none.", CellsForms.HeaderFooter, page => get(page) ?? "") { Set = set };
 }
