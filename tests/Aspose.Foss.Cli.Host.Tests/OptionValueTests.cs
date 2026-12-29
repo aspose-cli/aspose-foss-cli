@@ -95,7 +95,7 @@ public class OptionValueTests
     [
         new("both", "Help.", ParameterKind.Integer) { Min = 1, Max = 10 },
         new("lower", "Help.", ParameterKind.Integer) { Min = 1 },
-        new("upper", "Help.", ParameterKind.Number) { Max = 9 },
+        new("upper", "Help.", ParameterKind.Integer) { Max = 9 },
     ];
 
     private static CliRun RunBounded(string option, string value)
@@ -107,7 +107,7 @@ public class OptionValueTests
     [Theory]
     [InlineData("--both", "11", "max min requested")]
     [InlineData("--lower", "0", "min requested")]
-    [InlineData("--upper", "9.5", "max requested")]
+    [InlineData("--upper", "10", "max requested")]
     public void A_number_out_of_range_gives_the_bounds_that_are_declared_and_no_other(string option, string value, string facts)
     {
         JsonObject error = Expect.Failure(RunBounded(option, value), "OPTION_INVALID", 2);
@@ -116,15 +116,15 @@ public class OptionValueTests
         Assert.Equal(facts, string.Join(' ', details.Select(fact => fact.Key).Order(StringComparer.Ordinal)));
         Assert.All(details, fact => Assert.NotNull(fact.Value));
         Parameter declared = Bounded.Single(parameter => "--" + parameter.Name == option);
-        Assert.Equal(declared.Min, (double?)details["min"]);
-        Assert.Equal(declared.Max, (double?)details["max"]);
+        Assert.Equal(declared.Min, (int?)details["min"]);
+        Assert.Equal(declared.Max, (int?)details["max"]);
     }
 
     // A message that names a bound nobody declared gives it as a number, an infinity or null, or puts
     // the declared one "between" it and something.
     [Theory]
     [InlineData("--lower", "0", "1")]
-    [InlineData("--upper", "9.5", "9")]
+    [InlineData("--upper", "10", "9")]
     public void The_message_of_a_one_sided_range_names_only_the_bound_that_is_declared(string option, string value, string bound)
     {
         string message = (string)Expect.Failure(RunBounded(option, value), "OPTION_INVALID", 2)["message"]!;

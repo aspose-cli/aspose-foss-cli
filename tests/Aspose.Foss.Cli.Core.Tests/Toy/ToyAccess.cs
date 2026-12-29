@@ -82,6 +82,12 @@ public sealed class FakeInputs(Dictionary<string, string>? secrets = null) : IIn
         return File.ReadAllBytes(admittedPath);
     }
 
+    public string ReadText(string admittedPath)
+    {
+        Read.Add(admittedPath);
+        return File.ReadAllText(admittedPath);
+    }
+
     public Secret ReadSecret(string variable)
     {
         SecretsRead.Add(variable);

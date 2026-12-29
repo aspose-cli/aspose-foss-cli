@@ -54,13 +54,23 @@ internal static class SchemaCommand
         product.Commands.Select(spec => ($"{product.Id}/{spec.Name}", (Func<JsonNode>)(() => Describe(spec))))
             .Concat(product.Documents.Select(document => ($"{product.Id}/{document.Key}", (Func<JsonNode>)document.Value)));
 
-    private static JsonObject Describe(CommandSpec spec) => new()
+    private static JsonObject Describe(CommandSpec spec)
     {
-        ["description"] = spec.Description,
-        ["parameters"] = new JsonArray([.. spec.Parameters.Select(Describe)]),
-        ["output"] = Camel(spec.Output),
-        ["result"] = ResultSchema(spec),
-    };
+        string output = spec.Output == OutputKind.File && OutputTarget.MayWriteFileSet(spec)
+            ? "fileOrDirectory"
+            : Camel(spec.Output);
+        IReadOnlyList<Parameter> outputOptions = OutputTarget.OptionsFor(spec);
+        var node = new JsonObject
+        {
+            ["description"] = spec.Description,
+            ["parameters"] = new JsonArray([.. spec.Parameters.Select(Describe)]),
+            ["output"] = output,
+        };
+        AddIf(node, "outputOptions", outputOptions.Count == 0 ? null : new JsonArray([.. outputOptions.Select(Describe)]));
+        AddIf(node, "writes", spec.Writes is { Count: > 0 } writes ? new JsonArray([.. writes.Select(Describe)]) : null);
+        node["result"] = ResultSchema(spec);
+        return node;
+    }
 
     // The schema describes the whole result line: the command's properties, then what the host adds.
     private static JsonNode ResultSchema(CommandSpec spec)
@@ -71,7 +81,7 @@ internal static class SchemaCommand
         var properties = (JsonObject)(schema["properties"] ??= new JsonObject());
         var required = (JsonArray)(schema["required"] ??= new JsonArray());
         bool file = spec.Output == OutputKind.File;
-        bool fileSet = file && CommandTree.MayWriteFileSet(spec);
+        bool fileSet = file && OutputTarget.MayWriteFileSet(spec);
         if (file)
         {
             properties["output"] = Written();
@@ -142,7 +152,7 @@ internal static class SchemaCommand
         var node = new JsonObject
         {
             ["name"] = parameter.Name,
-            ["option"] = CommandTree.Spelling(parameter),
+            ["option"] = ParameterBinder.Spelling(parameter),
             ["kind"] = Camel(parameter.Kind),
             ["help"] = parameter.Help,
         };

@@ -13,9 +13,7 @@ internal static class Refusals
         string[] names = [.. available];
         var details = new JsonObject();
         Core.Undeclared.Describe(details, requested, names);
-        string listed = names.Length == 0 ? "none" : string.Join(", ", names.Take(Core.Undeclared.Listed));
-        string more = names.Length > Core.Undeclared.Listed ? $" and {names.Length - Core.Undeclared.Listed} more" : "";
-        return new CliError(code, $"{message} Available: {listed}{more}.", details);
+        return new CliError(code, $"{message} Available: {Core.Undeclared.FormatAvailable(names)}.", details);
     }
 
     /// <summary>The file system said no: the system's own words go in <c>details.os</c>.</summary>

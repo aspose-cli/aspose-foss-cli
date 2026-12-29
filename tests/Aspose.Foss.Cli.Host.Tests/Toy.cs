@@ -25,7 +25,6 @@ public static class Toy
     [
         new("text", "Any text.", ParameterKind.Text),
         new("count", "A whole number from 1 to 10.", ParameterKind.Integer) { Min = 1, Max = 10 },
-        new("ratio", "A number from 0 to 1.", ParameterKind.Number) { Min = 0, Max = 1 },
         new("loud", "A switch.", ParameterKind.Flag),
         new("color", "One of two colors.", ParameterKind.Choice) { Choices = ["red", "green"] },
         new("to", "A format.", ParameterKind.Format) { Formats = [Txt, Csv] },
@@ -50,7 +49,7 @@ public static class Toy
         new CommandSpec<Staged>("pack", "Writes text into one csv file.",
             [new("text", "What to write.", ParameterKind.Text)], OutputKind.File, Write)
         {
-            Writes = Csv,
+            Writes = [Csv],
         },
         new CommandSpec<Done>("race", "Stages its file while a rival invocation creates the target.", [], OutputKind.File, Race),
         new CommandSpec<Done>("race-dir", "Stages a file while a rival invocation creates the target directory.",
@@ -143,7 +142,6 @@ public static class Toy
             [.. BindParameters.Select(parameter => parameter.Name).Where(a.Has)],
             a.Has("text") ? a.Get<string>("text") : null,
             a.Has("count") ? a.Get<int>("count") : null,
-            a.Has("ratio") ? a.Get<double>("ratio") : null,
             a.Has("loud") ? a.Get<bool>("loud") : null,
             a.Has("color") ? a.Get<string>("color") : null,
             a.Has("to") ? a.Get<Format>("to").Id : null,
@@ -364,7 +362,6 @@ public sealed record Bound(
     IReadOnlyList<string> Present,
     string? Text,
     int? Count,
-    double? Ratio,
     bool? Loud,
     string? Color,
     string? To,

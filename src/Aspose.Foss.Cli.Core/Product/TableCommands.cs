@@ -64,11 +64,12 @@ public static class TableCommands
         OutputKind.File,
         call =>
         {
+            Format format = FormatOf(access.Formats, call.FileName!);
             DocumentTable<T> table = access.Table();
             Plan plan = call.Args.Has("ops") ? Table.Parse(table, call.Args.Get<JsonElement>("ops")) : Plan.Empty;
-            Format format = FormatOf(access.Formats, call.FileName!);
             return Write(access, call, table, plan, format, () => access.Create(format), null);
-        });
+        })
+        { Writes = access.Formats };
 
     public static CommandSpec Edit<T>(DocumentAccess<T> access)
         where T : IDisposable => new CommandSpec<EditResult>(
@@ -78,14 +79,22 @@ public static class TableCommands
         OutputKind.File,
         call =>
         {
-            DocumentTable<T> table = access.Table();
-            Plan plan = Table.Parse(table, call.Args.Get<JsonElement>("ops"));
             string input = call.Args.Get<string>("file");
             Format format = FormatOf(access.Formats, input);
-            CheckOutput(format, call.FileName!);
+            if (!format.Matches(call.FileName!))
+            {
+                string extension = Path.GetExtension(call.FileName!);
+                throw Refusals.Error(ErrorCode.FORMAT_UNSUPPORTED,
+                    $"--out has '{extension}', and an edit writes its input's format, {format.Id}. Available: {Undeclared.FormatAvailable(format.Extensions)}.",
+                    requested: extension, available: format.Extensions);
+            }
+
+            DocumentTable<T> table = access.Table();
+            Plan plan = Table.Parse(table, call.Args.Get<JsonElement>("ops"));
             Secret? password = call.Args.Find<Secret>("password");
-            return Write(access, call, table, plan, format, () => Open(access, input, password), password);
-        });
+            return Write(access, call, table, plan, format, () => Open(access, input, password, forWrite: true), password);
+        })
+        { Writes = access.Formats };
 
     /// <summary>The <c>ops</c> schema document for a product's table, registered once on its <see cref="ProductDefinition"/>.</summary>
     public static IReadOnlyDictionary<string, Func<JsonObject>> Documents<T>(DocumentAccess<T> access)
@@ -105,9 +114,9 @@ public static class TableCommands
         where T : IDisposable
     {
         string output = call.OutputFile;
-        using BoundBatch batch = Table.Bind(plan, reference => Fetch(access, call, reference));
         Applied applied;
         Secret? reopenWith;
+        using (BoundBatch batch = Table.Bind(plan, reference => Fetch(access, call, reference)))
         using (Lease<T> lease = open())
         {
             applied = Table.Apply(table, lease.Document, batch);
@@ -129,29 +138,18 @@ public static class TableCommands
             case PasswordArgument:
                 return (call.Inputs.ReadSecret(reference.Name), null);
             default:
+                string path = call.Inputs.Admit(reference.Name, access.Formats);
                 Secret? password = reference.PasswordVariable is { } variable ? call.Inputs.ReadSecret(variable) : null;
-                Lease<T> lease = Open(access, call.Inputs.Admit(reference.Name, access.Formats), password);
+                Lease<T> lease = Open(access, path, password);
                 return (lease.Document, lease);
         }
     }
 
-    private static Lease<T> Open<T>(DocumentAccess<T> access, string path, Secret? password)
-        where T : IDisposable => access.Open(new OpenRequest(path, password));
+    private static Lease<T> Open<T>(DocumentAccess<T> access, string path, Secret? password, bool forWrite = false)
+        where T : IDisposable => access.Open(new OpenRequest(path, password, forWrite));
 
     private static Format FormatOf(IReadOnlyList<Format> formats, string path) =>
-        formats.FirstOrDefault(format => format.Matches(path))
-        ?? throw Refusals.Error(ErrorCode.FORMAT_UNSUPPORTED, $"'{Path.GetExtension(path)}' is no extension of a format this product writes",
-            requested: Path.GetExtension(path), available: formats.SelectMany(static format => format.Extensions));
-
-    /// <summary>An edit writes its input's own format, so the output's extension must be one of that format's.</summary>
-    private static void CheckOutput(Format format, string fileName)
-    {
-        if (!format.Matches(fileName))
-        {
-            throw Refusals.Error(ErrorCode.FORMAT_UNSUPPORTED, $"--out has '{Path.GetExtension(fileName)}', and an edit writes its input's format, {format.Id}",
-                requested: Path.GetExtension(fileName), available: format.Extensions);
-        }
-    }
+        formats.First(format => format.Matches(path));
 
     private static Parameter Input<T>(DocumentAccess<T> access)
         where T : IDisposable =>

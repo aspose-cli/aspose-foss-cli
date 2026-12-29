@@ -30,10 +30,11 @@ internal static class NoReplaceRename
     private const int EPERM = 1;
     private const int EEXIST = 17;
     private const int EINVAL = 22;
+    private const int DarwinEopnotsupp = 102;
 
-    // Darwin and Linux define different errno numbers for ENOSYS and ENOTSUP.
+    // Darwin and Linux define different errno numbers for ENOSYS and ENOTSUP (and Darwin distinguishes EOPNOTSUPP).
     private static int Enosys => OperatingSystem.IsMacOS() ? 78 : 38;
-    private static int Enotsup => OperatingSystem.IsMacOS() ? 45 : 95;
+    private static bool IsUnsupported(int errno) => OperatingSystem.IsMacOS() ? errno is 45 or DarwinEopnotsupp : errno == 95;
 
     /// <summary>Throws an <see cref="IOException"/> when the target exists or the rename fails.</summary>
     public static void Move(string source, string target, bool directory)
@@ -68,7 +69,15 @@ internal static class NoReplaceRename
         if (rename(source, target) != 0)
         {
             int errno = Marshal.GetLastPInvokeError();
-            Directory.Delete(target);
+            try
+            {
+                Directory.Delete(target);
+            }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                // Best-effort cleanup of the empty placeholder; do not mask the rename error if a rival wrote into it.
+            }
+
             throw Failure(errno, target);
         }
     }
@@ -96,7 +105,7 @@ internal static class NoReplaceRename
         }
 
         int errno = Marshal.GetLastPInvokeError();
-        return errno == Enosys || errno == EINVAL || errno == Enotsup ? false : throw Failure(errno, target);
+        return errno == Enosys || errno == EINVAL || IsUnsupported(errno) ? false : throw Failure(errno, target);
     }
 
     private static void Link(string source, string target)
@@ -107,7 +116,7 @@ internal static class NoReplaceRename
         }
 
         int errno = Marshal.GetLastPInvokeError();
-        if (errno == EPERM || errno == Enosys || errno == Enotsup)
+        if (errno == EPERM || errno == Enosys || IsUnsupported(errno))
         {
             throw Unsupported($"This file system cannot publish {target} without possibly replacing a file written meanwhile; --overwrite allows the replacement.", target, errno);
         }

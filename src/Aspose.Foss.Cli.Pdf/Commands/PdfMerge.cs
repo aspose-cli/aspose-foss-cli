@@ -19,7 +19,7 @@ internal static class PdfMerge
             },
         ],
         OutputKind.File,
-        Merge) { Writes = PdfFormats.Pdf };
+        Merge) { Writes = [PdfFormats.Pdf] };
 
     private static MergeResult Merge(Call call)
     {

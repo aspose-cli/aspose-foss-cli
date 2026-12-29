@@ -5,7 +5,6 @@ public enum ParameterKind
 {
     Text,
     Integer,
-    Number,
     Flag,
     Choice,
     Format,
@@ -30,9 +29,9 @@ public sealed record Parameter(string Name, string Help, ParameterKind Kind)
     /// <summary>What an <see cref="ParameterKind.InputFile"/> may be, or what a <see cref="ParameterKind.Format"/> may name.</summary>
     public IReadOnlyList<Format>? Formats { get; init; }
 
-    public double? Min { get; init; }
+    public int? Min { get; init; }
 
-    public double? Max { get; init; }
+    public int? Max { get; init; }
 
     public object? Default { get; init; }
 }

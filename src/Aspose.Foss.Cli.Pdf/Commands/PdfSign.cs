@@ -29,7 +29,7 @@ internal static class PdfSign
             InputDocument.Password with { Help = "The password that opens the file; the signed file keeps it." },
         ],
         OutputKind.File,
-        Sign) { Writes = PdfFormats.Pdf };
+        Sign) { Writes = [PdfFormats.Pdf] };
 
     private static SignResult Sign(Call call)
     {

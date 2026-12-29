@@ -20,6 +20,9 @@ public interface IInputs
 
     byte[] ReadFile(string admittedPath);
 
+    /// <summary>Reads an admitted local text file as strict UTF-8 or the UTF-16/UTF-32 its byte order mark names.</summary>
+    string ReadText(string admittedPath);
+
     /// <summary>The secret an environment variable holds.</summary>
     Secret ReadSecret(string variable);
 }
