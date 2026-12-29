@@ -15,18 +15,18 @@ dotnet build Aspose.Foss.Cli.slnx -c Release
 dotnet test Aspose.Foss.Cli.slnx -c Release --no-build
 ```
 
-CI runs both on Windows and on Linux, then makes the packages with `dotnet run eng/pack.cs` and runs
-every example of the Skill once with the unpacked archive and once with the installed .NET tool. To
-do that yourself, set `ASPOSE_FOSS_CLI` to an installed `aspose-foss` and run the tests of
-`tests/Aspose.Foss.Cli.Tests`.
+CI runs on all four declared platforms (Windows x64, Linux x64, Linux ARM64 and macOS ARM64), then
+makes the packages with `dotnet run eng/pack.cs` and runs every example of the Skill once with the
+unpacked archive and once with the installed .NET tool. To do that yourself, set `ASPOSE_FOSS_CLI`
+to an installed `aspose-foss` and run the tests of `tests/Aspose.Foss.Cli.Tests`.
 
 What a product declares, a row, an add, an action or a member of an enumeration, enters only with
 a test that passes on the real engine. Where a change writes a workbook or a presentation, open
 what it writes in Excel or PowerPoint too, and say so in the pull request.
 
 An engine upgrade is its package version in `Directory.Packages.props` and that one product's
-project. Run the tests on both systems: a declared capability whose test no longer passes leaves
-the declaration.
+project. Run the tests on all declared platforms: a declared capability whose test no longer passes
+leaves the declaration.
 
 ## Pull requests
 
