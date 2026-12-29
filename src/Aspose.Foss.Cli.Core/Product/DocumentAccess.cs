@@ -26,7 +26,7 @@ public sealed class Lease<T>(T document, bool encrypted = false) : IDisposable
     public void Dispose() => Document.Dispose();
 }
 
-public sealed record OpenRequest(string Path, Secret? Password);
+public sealed record OpenRequest(string Path, Secret? Password, bool ForWrite = false);
 
 /// <param name="Format">Always stated: no engine guesses it from the path.</param>
 public sealed record SaveRequest(string Path, Format Format, Action<Warning> Warn);

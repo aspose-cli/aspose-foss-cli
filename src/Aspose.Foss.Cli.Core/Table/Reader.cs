@@ -29,9 +29,15 @@ internal static class Reader
     {
         Regex pattern = Pattern(query);
         Reached start = Start(model, document, at);
-        return Window<Hit>(model, document, Walk(model, start), from, limit, found => [.. Hits(found, query, pattern)])
-            with { Skipped = Skipped(model, start, static kind => kind.Rows.Any(static row => row.Searchable || row.SearchWith is not null)) };
+        string[] searchable = [.. model.Kinds.Where(IsSearchable).Select(static kind => kind.Name)];
+        IEnumerable<Reached> walked = searchable.Length == 0 ? [] : Walk(model, start, Reachable(model, searchable));
+        return Window<Hit>(model, document, walked, from, limit, found => IsSearchable(found.Kind) ? [.. Hits(found, query, pattern)] : [])
+            with { Skipped = Skipped(model, start, IsSearchable) };
     }
+
+    internal static bool IsSearchable(IKind kind) => kind.Rows.Any(IsSearchable);
+
+    internal static bool IsSearchable(RowEntry row) => row.Searchable || row.SearchWith is not null;
 
     private static IReadOnlyList<string> Skipped(TableModel model, Reached start, Func<IKind, bool> wanted) =>
         [.. Unlisted(model, start.Kind, start.Address, null, wanted, []).Distinct()];
@@ -197,7 +203,7 @@ internal static class Reader
         }
     }
 
-    private static Regex Pattern(Query query)
+    internal static Regex Pattern(Query query)
     {
         RegexOptions options = RegexOptions.CultureInvariant | (query.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase);
         try
@@ -211,7 +217,7 @@ internal static class Reader
         }
     }
 
-    private static IEnumerable<System.Text.RegularExpressions.Match> Matches(Regex pattern, string text)
+    internal static IReadOnlyList<System.Text.RegularExpressions.Match> Matches(Regex pattern, string text)
     {
         try
         {

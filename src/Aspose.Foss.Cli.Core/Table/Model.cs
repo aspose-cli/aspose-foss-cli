@@ -29,7 +29,7 @@ internal sealed record Placement(
     IKind Parent,
     IKind Child,
     string Segment,
-    IReadOnlyList<ValueKind> Key,
+    IReadOnlyList<ValueKind<string>> Key,
     Func<object, object, string[]> KeyOf,
     Func<object, string[], IEnumerable<object>> Find)
 {

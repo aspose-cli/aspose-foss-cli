@@ -7,13 +7,13 @@ namespace Aspose.Foss.Cli.Core;
 public sealed class Args(IReadOnlyDictionary<string, object?> values)
 {
     /// <summary>Whether the caller gave the value, or the declaration has a default for it.</summary>
-    public bool Has(string name) => values.TryGetValue(name, out object? value) && value is not null;
+    public bool Has(string name) => values.ContainsKey(name);
 
     public V Get<V>(string name) => (V)values[name]!;
 
     /// <summary>The value, or null when there is none; a value type is asked for as its nullable.</summary>
-    public V? Find<V>(string name) => Has(name) ? Get<V>(name) : default;
+    public V? Find<V>(string name) => values.TryGetValue(name, out object? value) && value is not null ? (V)value : default;
 
     /// <summary>The values of a repeatable parameter in the order the caller gave them; empty when none was given.</summary>
-    public IReadOnlyList<V> All<V>(string name) => Has(name) ? (IReadOnlyList<V>)values[name]! : [];
+    public IReadOnlyList<V> All<V>(string name) => values.TryGetValue(name, out object? value) && value is not null ? (IReadOnlyList<V>)value : [];
 }

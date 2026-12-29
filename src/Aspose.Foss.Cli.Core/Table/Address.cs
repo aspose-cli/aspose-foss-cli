@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json;
 
 namespace Aspose.Foss.Cli.Core;
 
@@ -128,7 +127,7 @@ internal static class Addresses
         {
             try
             {
-                placement.Key[part].DecodeObject(JsonSerializer.SerializeToElement(key[part]));
+                placement.Key[part].DecodeText(key[part]);
             }
             catch (FormatException invalid)
             {

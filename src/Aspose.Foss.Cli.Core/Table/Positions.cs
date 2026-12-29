@@ -13,15 +13,26 @@ public sealed class Positions
     private static readonly ConditionalWeakTable<object, Positions> Owners = new();
 
     private readonly List<(string Line, int Index, string What)> changes = [];
+    private readonly Dictionary<string, int> lineVersions = [];
 
     public static Positions Of(object owner) => Owners.GetOrCreateValue(owner);
 
     /// <summary>What a handle remembers to tell later whether its position still holds.</summary>
     public int Version => changes.Count;
 
+    /// <summary>
+    /// The version of one line: changes only when <see cref="Changed"/> is called for <paramref name="line"/>,
+    /// and passes straight into <see cref="Check"/>.
+    /// </summary>
+    public int VersionOf(string line) => lineVersions.GetValueOrDefault(line);
+
     /// <summary>Records that the children of one line, from <paramref name="index"/> on, moved or went.</summary>
     /// <param name="what">The operation's step as a refusal names it, such as <c>deletes a row at or ahead of</c>.</param>
-    public void Changed(string line, int index, string what) => changes.Add((line, index, what));
+    public void Changed(string line, int index, string what)
+    {
+        changes.Add((line, index, what));
+        lineVersions[line] = changes.Count;
+    }
 
     /// <summary>
     /// Refuses a handle whose position moved since <paramref name="version"/>: the operation that took it ran

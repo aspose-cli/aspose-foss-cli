@@ -36,6 +36,11 @@ public sealed class ObjectKind<N>(string name, string help) : IKind
     /// <summary>Adds a row. A row of a subtype belongs to the objects of that subtype only.</summary>
     public void Add<S, V>(Row<S, V> row) where S : N
     {
+        if (rows.Any(existing => existing.Name == row.Name))
+        {
+            throw new ArgumentException($"Kind '{Name}' already declares a row named '{row.Name}'.", nameof(row));
+        }
+
         Action<S, V>? set = row.Set;
         Func<S, Query, IEnumerable<Match>>? search = row.SearchWith;
         Func<S, bool>? when = row.When;
@@ -62,7 +67,7 @@ public sealed class ObjectKind<N>(string name, string help) : IKind
 /// <param name="Find">The children a key names. None is <see cref="ErrorCode.ADDRESS_NOT_FOUND"/>; more than one is <see cref="ErrorCode.ADDRESS_AMBIGUOUS"/>.</param>
 public sealed record Locator<P, N>(
     string Segment,
-    IReadOnlyList<ValueKind> Key,
+    IReadOnlyList<ValueKind<string>> Key,
     Func<P, N, string[]> KeyOf,
     Func<P, string[], IEnumerable<N>> Find)
 {
@@ -151,6 +156,11 @@ public sealed class DocumentTable<T>(ObjectKind<T> root)
 
     public void Place<P, N>(ObjectKind<P> parent, ObjectKind<N> child, Locator<P, N> locator, params Adder<P, N>[] adds)
     {
+        if (Model.Placements.Any(existing => existing.Parent == parent && existing.Segment == locator.Segment))
+        {
+            throw new ArgumentException($"Kind '{parent.Name}' already declares a placement with segment '{locator.Segment}'.", nameof(locator));
+        }
+
         Func<P, IEnumerable<N>>? list = locator.List;
         Action<P, N>? delete = locator.Delete;
         Action<P, N, int>? move = locator.Move;
@@ -169,11 +179,23 @@ public sealed class DocumentTable<T>(ObjectKind<T> root)
         Model.Placements.Add(placement);
         foreach (Adder<P, N> add in adds)
         {
+            if (Model.Adds.Any(existing => existing.Placement.Parent == parent && existing.Name == add.Name))
+            {
+                throw new ArgumentException($"Kind '{parent.Name}' already declares an add named '{add.Name}'.", nameof(adds));
+            }
+
             Func<P, bool>? when = add.When;
             Model.Adds.Add(new AddEntry(add.Name, add.Help, add.Arguments, placement, owner => when is null || when((P)owner), (owner, args) => add.Add((P)owner, args)!));
         }
     }
 
-    public void Action(TableAction<T> action) =>
+    public void Action(TableAction<T> action)
+    {
+        if (Model.Actions.Any(existing => existing.Name == action.Name))
+        {
+            throw new ArgumentException($"The table already declares an action named '{action.Name}'.", nameof(action));
+        }
+
         Model.Actions.Add(new ActionEntry(action.Name, action.Help, action.Arguments, (document, args) => action.Run((T)document, args)));
+    }
 }
