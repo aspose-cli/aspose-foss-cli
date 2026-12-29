@@ -87,6 +87,58 @@ public class OutputTests
     }
 
     [Fact]
+    public void An_existing_directory_at_out_is_OUTPUT_EXISTS_before_the_extension_check()
+    {
+        using var workspace = new Workspace();
+        string target = Directory.CreateDirectory(workspace.PathOf("existing.txt")).FullName;
+
+        Expect.Failure(Toy.Run("toy", "pack", "--out", target), "OUTPUT_EXISTS", 5);
+
+        Assert.True(Directory.Exists(target));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Fact]
+    public void Multi_format_writes_refuses_an_unsupported_extension_before_OUTPUT_EXISTS_staging_or_ops_parsing()
+    {
+        using var workspace = new Workspace();
+        bool ran = false;
+        var command = new CommandSpec<Done>(
+            "multi",
+            "Writes txt or csv.",
+            [new("ops", "Operations.", ParameterKind.Json)],
+            OutputKind.File,
+            call =>
+            {
+                ran = true;
+                throw new CliError(ErrorCode.OPS_INVALID, "Bad ops.");
+            })
+        {
+            Writes = [Toy.Txt, Toy.Csv],
+        };
+        ProductDefinition product = Toy.Product with { Commands = [command] };
+
+        string existing = workspace.Write("existing.doc", "keep");
+        JsonObject error = Expect.Failure(
+            InProcessCli.Run([product], "toy", "multi", "--ops", """{"ops":[]}""", "--out", existing),
+            "FORMAT_UNSUPPORTED",
+            6);
+
+        Assert.Equal(".doc", (string?)error["details"]!["requested"]);
+        Assert.Equal([".csv", ".txt"], Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+        Assert.False(ran);
+        Assert.Equal("keep", File.ReadAllText(existing));
+        Assert.Empty(Expect.Stages(workspace.Root));
+
+        // Even under a missing parent directory, format validation fires before staging or OUTPUT_UNWRITABLE.
+        Expect.Failure(
+            InProcessCli.Run([product], "toy", "multi", "--out", workspace.PathOf(Path.Combine("missing", "out.doc"))),
+            "FORMAT_UNSUPPORTED",
+            6);
+        Assert.False(ran);
+    }
+
+    [Fact]
     public void A_target_that_appears_while_the_command_runs_is_not_replaced_without_overwrite()
     {
         using var workspace = new Workspace();
@@ -215,6 +267,56 @@ public class OutputTests
         string target = Directory.CreateDirectory(workspace.PathOf("pages")).FullName;
 
         Expect.Failure(Toy.Run("toy", "render", "--out-dir", target), "OUTPUT_EXISTS", 5);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_dangling_symlink_at_out_or_out_dir_is_OUTPUT_EXISTS_before_anything_runs(bool directory)
+    {
+        using var workspace = new Workspace();
+        string link = LinkOrSkip(
+            workspace.PathOf(directory ? "pages-link" : "out-link.txt"),
+            workspace.PathOf(directory ? "missing-dir" : "missing.txt"),
+            directory);
+        bool ran = false;
+        var command = new CommandSpec<Done>(
+            "probe",
+            "Notes whether it ran.",
+            [],
+            directory ? OutputKind.Directory : OutputKind.File,
+            _ =>
+            {
+                ran = true;
+                return new Done();
+            });
+        ProductDefinition product = Toy.Product with { Commands = [command] };
+
+        Expect.Failure(
+            InProcessCli.Run([product], "toy", "probe", directory ? "--out-dir" : "--out", link),
+            "OUTPUT_EXISTS",
+            5);
+
+        Assert.False(ran);
+        Assert.Empty(Expect.Stages(workspace.Root));
+        FileSystemInfo info = directory ? new DirectoryInfo(link) : new FileInfo(link);
+        Assert.NotNull(info.LinkTarget);
+    }
+
+    private static string LinkOrSkip(string link, string target, bool directory)
+    {
+        try
+        {
+            FileSystemInfo created = directory
+                ? Directory.CreateSymbolicLink(link, target)
+                : File.CreateSymbolicLink(link, target);
+            return created.FullName;
+        }
+        catch (Exception refused) when (OperatingSystem.IsWindows() && refused is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip("This Windows user may not create symbolic links.");
+            throw;
+        }
     }
 
     [Fact]

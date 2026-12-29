@@ -72,4 +72,79 @@ public class ActionDeletionTests
 
         Assert.Equal(ErrorCode.ENGINE_ERROR, error.Code);
     }
+
+    private sealed class ListDoc
+    {
+        public List<ListItem> Items { get; } = [];
+    }
+
+    private sealed class ListItem
+    {
+        public string Code { get; set; } = "";
+
+        public int Value { get; set; }
+    }
+
+    [Fact]
+    public void An_action_that_silently_removes_a_positional_child_fails_as_ENGINE_ERROR_at_the_touched_op()
+    {
+        ObjectKind<ListDoc> root = new("doc", "Doc.");
+        ObjectKind<ListItem> item = new("item", "Item.");
+        item.Add(new Row<ListItem, int>("value", "Value.", ValueKinds.Integer, x => x.Value) { Set = (x, v) => x.Value = v });
+        DocumentTable<ListDoc> table = new(root);
+        table.Place(root, item, Locators.ByPosition<ListDoc, ListItem>("item", d => d.Items, (d, x) => d.Items.IndexOf(x)));
+        table.Action(new TableAction<ListDoc>("vanish", "Removes item 2 without reporting it.", [], (d, _) =>
+        {
+            d.Items.RemoveAt(1);
+            return new Effect();
+        }));
+
+        ListDoc doc = new();
+        doc.Items.AddRange([new ListItem { Value = 1 }, new ListItem { Value = 2 }]);
+
+        Plan plan = Table.Parse(table, Json.Parse("""{"ops": [{"set": "item/2", "props": {"value": 9}}, {"do": "vanish"}]}"""));
+        using BoundBatch batch = Table.Bind(plan, _ => throw new InvalidOperationException());
+
+        CliError error = Assert.Throws<CliError>(() => Table.Apply(table, doc, batch));
+
+        Assert.Equal(ErrorCode.ENGINE_ERROR, error.Code);
+        Assert.Equal(0, error.Details!["index"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void An_engine_mutating_a_touched_objects_key_to_invalid_text_fails_as_ENGINE_ERROR_at_the_touched_op()
+    {
+        ObjectKind<ListDoc> root = new("doc", "Doc.");
+        ObjectKind<ListItem> item = new("item", "Item.");
+        item.Add(new Row<ListItem, int>("value", "Value.", ValueKinds.Integer, x => x.Value) { Set = (x, v) => x.Value = v });
+        DocumentTable<ListDoc> table = new(root);
+        table.Place(root, item, new Locator<ListDoc, ListItem>(
+            "item",
+            [ValueKinds.Key("code", "^[a-z]+$")],
+            (_, x) => [x.Code],
+            (d, key) => d.Items.Where(x => x.Code == key[0]))
+        {
+            List = d => d.Items,
+        });
+        table.Action(new TableAction<ListDoc>("corruptKey", "Mutates the key to invalid text.", [], (d, _) =>
+        {
+            d.Items[0].Code = "BAD KEY!";
+            return new Effect();
+        }));
+
+        ListDoc doc = new();
+        doc.Items.Add(new ListItem { Code = "alpha", Value = 1 });
+
+        Plan plan = Table.Parse(table, Json.Parse("""{"ops": [{"set": "item/alpha", "props": {"value": 9}}, {"do": "corruptKey"}]}"""));
+        using BoundBatch batch = Table.Bind(plan, _ => throw new InvalidOperationException());
+
+        CliError error = Assert.Throws<CliError>(() =>
+        {
+            Applied applied = Table.Apply(table, doc, batch);
+            Table.ReadBack(table, doc, applied);
+        });
+
+        Assert.Equal(ErrorCode.ENGINE_ERROR, error.Code);
+        Assert.Equal(0, error.Details!["index"]!.GetValue<int>());
+    }
 }

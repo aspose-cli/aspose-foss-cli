@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
+using Aspose.Foss.Cli.Core;
 using Aspose.Foss.Cli.TestKit;
 
 namespace Aspose.Foss.Cli.Host.Tests;
@@ -160,6 +162,63 @@ public class InputTests
         string variable = "ASPOSE_FOSS_TEST_" + Guid.NewGuid().ToString("N");
 
         Expect.Failure(Toy.Run("toy", "admit", "--path", path, "--secret-var", variable), "OPTION_INVALID", 2);
+    }
+
+    [Theory]
+    [InlineData("delete", "FILE_NOT_FOUND")]
+    [InlineData("lock", "FILE_ACCESS_DENIED")]
+    public void Inputs_ReadFile_translates_post_admit_failure_to_a_file_error(string fault, string expectedCode)
+    {
+        using var workspace = new Workspace();
+        string path = workspace.Write("note.txt", "hello");
+        var command = new CommandSpec<Done>(
+            "read-after-admit",
+            "Admits a file, breaks access, then reads it.",
+            [new("path", "Path.", ParameterKind.Text) { Required = true }],
+            OutputKind.None,
+            call =>
+            {
+                string admitted = call.Inputs.Admit(call.Args.Get<string>("path"), [Toy.Txt]);
+                if (fault == "delete")
+                {
+                    File.Delete(admitted);
+                    _ = call.Inputs.ReadFile(admitted);
+                }
+                else
+                {
+                    using var locked = new FileStream(admitted, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                    _ = call.Inputs.ReadFile(admitted);
+                }
+
+                return new Done();
+            });
+
+        CliRun run = InProcessCli.Run([Toy.Product with { Commands = [command] }], "toy", "read-after-admit", "--path", path);
+
+        Expect.Failure(run, expectedCode, 3);
+    }
+
+    [Fact]
+    public void A_non_seekable_unix_fifo_input_is_OPTION_INVALID_never_INTERNAL_ERROR()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Named FIFO inputs apply to Unix.");
+            return;
+        }
+
+        using var workspace = new Workspace();
+        string fifo = workspace.PathOf("stream.txt");
+        using (Process mkfifo = Process.Start(new ProcessStartInfo("mkfifo", fifo) { UseShellExecute = false })!)
+        {
+            mkfifo.WaitForExit();
+            Assert.Equal(0, mkfifo.ExitCode);
+        }
+
+        // Open O_RDWR so the CLI's read-only open does not block waiting for a writer.
+        using var keepAlive = new FileStream(fifo, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+
+        Expect.Failure(Toy.Run("toy", "take", fifo), "OPTION_INVALID", 2);
     }
 
     private static string Sized(Workspace workspace, string name, long length)

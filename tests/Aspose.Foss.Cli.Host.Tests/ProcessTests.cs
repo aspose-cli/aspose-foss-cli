@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
@@ -18,6 +19,22 @@ public class ProcessTests
 
         Assert.Equal(1, listener.Connections);
         Assert.Contains(Origin(listener.Port), BlockedMessage(result));
+    }
+
+    [Theory]
+    [InlineData("http-get")]
+    [InlineData("web-get")]
+    public void A_blocked_request_fails_immediately_with_zero_connections_to_loopback(string command)
+    {
+        using var listener = new LoopbackListener();
+        var elapsed = Stopwatch.StartNew();
+
+        JsonObject result = Expect.Success(Toy.Run("toy", command, "--url", listener.Url));
+        elapsed.Stop();
+
+        Assert.Equal(0, listener.Connections);
+        Assert.Contains(Origin(listener.Port), BlockedMessage(result));
+        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(5), $"Blocked request took {elapsed.Elapsed}.");
     }
 
     [Fact]

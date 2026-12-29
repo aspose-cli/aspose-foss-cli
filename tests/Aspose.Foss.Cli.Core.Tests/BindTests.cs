@@ -14,11 +14,17 @@ public class BindTests
         ]}
         """;
 
-    private sealed class Owner : IDisposable
+    private sealed class Owner(Action? onDispose = null) : IDisposable
     {
-        public bool Disposed { get; private set; }
+        public int DisposeCount { get; private set; }
 
-        public void Dispose() => Disposed = true;
+        public bool Disposed => DisposeCount > 0;
+
+        public void Dispose()
+        {
+            DisposeCount++;
+            onDispose?.Invoke();
+        }
     }
 
     private static object ValueOf(ResourceRef reference) => reference.Declaration.Name switch
@@ -85,6 +91,75 @@ public class BindTests
 
         Assert.Equal(5, owners.Count);
         Assert.All(owners, o => Assert.True(o.Disposed));
+    }
+
+    [Fact]
+    public void Disposing_the_bound_batch_is_idempotent()
+    {
+        List<Owner> owners = [];
+        BoundBatch batch = Table.Bind(Table.Parse(ToyTable.Build(), Json.Parse(Ops)), r =>
+        {
+            Owner owner = new();
+            owners.Add(owner);
+            return (ValueOf(r), owner);
+        });
+
+        batch.Dispose();
+        batch.Dispose();
+
+        Assert.Equal(5, owners.Count);
+        Assert.All(owners, o => Assert.Equal(1, o.DisposeCount));
+    }
+
+    [Fact]
+    public void Disposing_the_bound_batch_still_disposes_remaining_owners_when_an_earlier_dispose_throws()
+    {
+        List<Owner> owners = [];
+        BoundBatch batch = Table.Bind(Table.Parse(ToyTable.Build(), Json.Parse(Ops)), r =>
+        {
+            Owner owner = owners.Count == 0
+                ? new Owner(() => throw new InvalidOperationException("dispose failed"))
+                : new Owner();
+            owners.Add(owner);
+            return (ValueOf(r), owner);
+        });
+
+        try
+        {
+            batch.Dispose();
+        }
+        catch (Exception)
+        {
+            // Whether Dispose surfaces or suppresses cleanup errors, every remaining owner must be released.
+        }
+
+        Assert.Equal(5, owners.Count);
+        Assert.All(owners, o => Assert.Equal(1, o.DisposeCount));
+    }
+
+    [Fact]
+    public void When_binding_fails_a_throwing_owner_dispose_does_not_mask_the_primary_CliError_and_releases_remaining_owners()
+    {
+        List<Owner> owners = [];
+        Plan plan = Table.Parse(ToyTable.Build(), Json.Parse(Ops));
+
+        CliError error = Assert.Throws<CliError>(() => Table.Bind(plan, r =>
+        {
+            if (owners.Count == 2)
+            {
+                throw new CliError(ErrorCode.FILE_NOT_FOUND, "Gone.");
+            }
+
+            Owner owner = owners.Count == 0
+                ? new Owner(() => throw new InvalidOperationException("dispose failed"))
+                : new Owner();
+            owners.Add(owner);
+            return (ValueOf(r), owner);
+        }));
+
+        Assert.Equal(ErrorCode.FILE_NOT_FOUND, error.Code);
+        Assert.Equal(2, owners.Count);
+        Assert.All(owners, o => Assert.Equal(1, o.DisposeCount));
     }
 
     [Fact]

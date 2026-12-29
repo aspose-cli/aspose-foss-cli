@@ -296,6 +296,8 @@ public class SkillInstallTests
 
         JsonObject error = Expect.Failure(run, "OUTPUT_UNWRITABLE", 5);
         Assert.Equal(page, (string?)error["details"]!["path"]);
+        Assert.DoesNotContain(".aspose-foss-", run.Stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain(".aspose-foss-", (string?)error["details"]?["os"] ?? "", StringComparison.Ordinal);
         Assert.Equal("old index", File.ReadAllText(InSkill(workspace.Root, Index)));
         Expect.Success(Install(workspace.Root, "--overwrite"));
         Assert.Equal(complete, Contents(workspace.Root));
