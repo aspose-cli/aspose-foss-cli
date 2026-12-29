@@ -12,4 +12,17 @@ public sealed class CliError(ErrorCode code, string message, JsonObject? details
     public ErrorCode Code { get; } = code;
 
     public JsonObject? Details { get; } = details;
+
+    /// <summary>Wraps an untranslated engine exception as <see cref="ErrorCode.ENGINE_ERROR"/>.</summary>
+    public static CliError FromEngine(Exception thrown)
+    {
+        var details = new JsonObject { ["type"] = thrown.GetType().FullName, ["message"] = thrown.Message };
+        // An engine can wrap what went wrong in a message that does not say it, such as a missing system library.
+        if (thrown.InnerException is not null)
+        {
+            details["cause"] = thrown.GetBaseException().Message;
+        }
+
+        return new CliError(ErrorCode.ENGINE_ERROR, thrown.Message, details);
+    }
 }

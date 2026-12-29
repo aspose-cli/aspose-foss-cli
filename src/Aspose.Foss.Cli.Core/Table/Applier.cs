@@ -2,8 +2,11 @@ using System.Text.Json.Nodes;
 
 namespace Aspose.Foss.Cli.Core;
 
+/// <summary>A row whose in-memory value differed from its pre-write value at the end of the batch.</summary>
+internal sealed record ChangedRow(string Name, JsonNode? Before);
+
 /// <summary>What one operation left after the batch: where its object is, or was when it was deleted.</summary>
-internal sealed record Outcome(string? At, bool Deleted, JsonNode? Returned);
+internal sealed record Outcome(string? At, bool Deleted, JsonNode? Returned, IReadOnlyList<ChangedRow> Changed);
 
 /// <summary>
 /// Runs a batch in memory. Each operation keeps the object it touched with its chain of parents,
@@ -30,14 +33,15 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
     public static IReadOnlyList<OpReport> ReadBack(TableModel model, object reopened, Applied applied) =>
         [.. applied.Outcomes.Select((outcome, index) => outcome.Deleted || outcome.At is null
             ? new OpReport(outcome.At, null, outcome.Returned)
-            : new OpReport(outcome.At, Refusals.InOperation(index, () => Now(model, reopened, outcome.At)), outcome.Returned))];
+            : new OpReport(outcome.At, Refusals.InOperation(index, () => Now(model, reopened, outcome)), outcome.Returned))];
 
-    private static JsonObject Now(TableModel model, object reopened, string at)
+    private static JsonObject Now(TableModel model, object reopened, Outcome outcome)
     {
+        string at = outcome.At!;
         Trail trail;
         try
         {
-            trail = Addresses.Resolve(model, reopened, Addresses.Parse(model, at, ErrorCode.OPS_INVALID));
+            trail = Addresses.Resolve(model, reopened, Addresses.Parse(model, at, ErrorCode.ENGINE_ERROR));
         }
         catch (CliError missing) when (missing.Code == ErrorCode.ADDRESS_NOT_FOUND)
         {
@@ -45,7 +49,19 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
             throw Refusals.Error(ErrorCode.ENGINE_ERROR, $"the saved file does not hold the object at {at}: the engine did not keep what this operation did", at);
         }
 
-        return TableModel.ReadRows(trail.Kind, trail.Item);
+        JsonObject now = TableModel.ReadRows(trail.Kind, trail.Item);
+        foreach (ChangedRow changed in outcome.Changed)
+        {
+            if (now.TryGetPropertyValue(changed.Name, out JsonNode? saved) && JsonNode.DeepEquals(saved, changed.Before))
+            {
+                // The engine took the write in memory and discarded it on Save(); refuse before publishing.
+                throw Refusals.Error(ErrorCode.ENGINE_ERROR,
+                    $"the saved file did not keep {changed.Name}: it reverted to {changed.Before?.ToJsonString() ?? "null"}",
+                    at, changed.Name);
+            }
+        }
+
+        return now;
     }
 
     private Touched Run(Op op) => op switch
@@ -61,8 +77,7 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
     private Touched Set(SetOp op)
     {
         Trail trail = Resolve(op.At);
-        Write(trail, op.Props);
-        return new Touched(trail, null);
+        return new Touched(trail, null, Write(trail, op.Props));
     }
 
     private Touched Add(AddOp op)
@@ -78,8 +93,7 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
 
         object child = op.Entry.Add(parent.Item, Bind(op.Args));
         Trail trail = parent.Then(new Link(op.Entry.Placement, parent.Item, child));
-        Write(trail, op.Props);
-        return new Touched(trail, null);
+        return new Touched(trail, null, Write(trail, op.Props));
     }
 
     private Touched Delete(DeleteOp op)
@@ -146,8 +160,9 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
             var value => value,
         }));
 
-    private void Write(Trail trail, IReadOnlyList<Prop> props)
+    private List<(RowEntry Row, JsonNode? Before)> Write(Trail trail, IReadOnlyList<Prop> props)
     {
+        List<(RowEntry Row, JsonNode? Before)> written = [];
         foreach (Prop prop in props)
         {
             // Whether a row fits is known once the object is found, and asked again for each row: setting one can take another away.
@@ -155,15 +170,17 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
             RowEntry row = settable.FirstOrDefault(row => row.Name == prop.Name)
                 ?? throw Refusals.Error(ErrorCode.OPS_INVALID, $"this {trail.Kind.Name} has no settable row '{prop.Name}'",
                     trail.Address(model.Root), prop.Name, settable.Select(static row => row.Name));
-            Set(trail, row, prop.Value);
+            written.Add((row, Set(trail, row, prop.Value)));
         }
+
+        return written;
     }
 
     /// <summary>
     /// Sets one row and refuses a value the engine ignored: the row still reads as before and not as given.
     /// A value the engine changed into another one is the read-back's to show.
     /// </summary>
-    private void Set(Trail trail, RowEntry row, object? value)
+    private JsonNode? Set(Trail trail, RowEntry row, object? value)
     {
         JsonNode? before = row.Read(trail.Item);
         row.Write!(trail.Item, value);
@@ -175,19 +192,46 @@ internal sealed class Applier(TableModel model, object document, BoundBatch batc
                 $"the engine did not take {row.Name} = {given?.ToJsonString() ?? "null"}; it still reads {after?.ToJsonString() ?? "null"}",
                 trail.Address(model.Root), row.Name);
         }
+
+        return before;
     }
 
-    private Outcome Settle(Touched op) => op.Trail is null
-        ? new Outcome(op.DeletedAt, op.DeletedAt is not null, op.Returned)
-        : new Outcome(op.Trail.Address(model.Root), false, op.Returned);
+    private Outcome Settle(Touched op)
+    {
+        if (op.Trail is null)
+        {
+            return new Outcome(op.DeletedAt, op.DeletedAt is not null, op.Returned, []);
+        }
 
-    private sealed class Touched(Trail? trail, JsonNode? returned)
+        string at = op.Trail.Address(model.Root);
+        List<ChangedRow> changed = [];
+        foreach ((RowEntry row, JsonNode? before) in op.Written)
+        {
+            if (!row.AppliesTo(op.Trail.Item))
+            {
+                continue;
+            }
+
+            // Compare the batch-end in-memory value (not the originally requested one), so a later op legitimately restoring
+            // the old value is accepted while a write silently dropped by Save() is caught in ReadBack.
+            if (!JsonNode.DeepEquals(row.Read(op.Trail.Item), before))
+            {
+                changed.Add(new ChangedRow(row.Name, before));
+            }
+        }
+
+        return new Outcome(at, false, op.Returned, changed);
+    }
+
+    private sealed class Touched(Trail? trail, JsonNode? returned, IReadOnlyList<(RowEntry Row, JsonNode? Before)>? written = null)
     {
         public Trail? Trail { get; private set; } = trail;
 
         public string? DeletedAt { get; private set; }
 
         public JsonNode? Returned { get; } = returned;
+
+        public IReadOnlyList<(RowEntry Row, JsonNode? Before)> Written { get; } = written ?? [];
 
         /// <summary>Keeps the address the object had while it was still there, and lets the object go.</summary>
         public void Gone(string at)

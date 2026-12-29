@@ -40,4 +40,26 @@ public static class Undeclared
             details["availableCount"] = count;
         }
     }
+
+    /// <summary>Formats up to <see cref="Listed"/> available names for an error message, counting any remainder.</summary>
+    public static string FormatAvailable(IEnumerable<string> available)
+    {
+        var names = new List<string>(Listed);
+        int count = 0;
+        foreach (string name in available)
+        {
+            if (count++ < Listed)
+            {
+                names.Add(name);
+            }
+        }
+
+        if (count == 0)
+        {
+            return "none";
+        }
+
+        string listed = string.Join(", ", names);
+        return count > Listed ? $"{listed} and {count - Listed} more" : listed;
+    }
 }

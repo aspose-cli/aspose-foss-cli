@@ -57,7 +57,7 @@ public class SearchTests
         JsonObject rest = Expect.Success(Slides.Run("slides", "search", deck, "--pattern", "world", "--from", (string)first["next"]!));
 
         Assert.Equal([($"slide/1/shape/{title}", "text", "world", 6)], Hits(first));
-        string[] order = Slides.Addresses(Expect.Success(Slides.Run("slides", "read", deck)));
+        string[] order = Slides.Addresses(Expect.Success(Slides.Run("slides", "read", deck, "--kind", "shape", "--kind", "cell", "--kind", "notes")));
         Assert.Equal(order[Array.IndexOf(order, $"slide/1/shape/{title}") + 1], (string?)first["next"]);
         Assert.Equal([($"slide/2/shape/{body}", "text", "world", 0)], Hits(rest));
         Assert.False(rest.ContainsKey("next"));

@@ -6,27 +6,50 @@ namespace Aspose.Foss.Cli.Core;
 /// <summary>The table written out for a caller, from the declarations and nothing else.</summary>
 internal static class Description
 {
-    public static JsonObject Describe(TableModel model) => new()
+    public static JsonObject Describe(TableModel model)
     {
-        ["root"] = model.Root.Name,
-        ["kinds"] = new JsonArray([.. model.Kinds.Select(kind => (JsonNode)Kind(model, kind))]),
-        ["adds"] = new JsonArray([.. model.Adds.Select(static add => (JsonNode)new JsonObject
+        HashSet<IKind> listed = Listed(model);
+        return new()
         {
-            ["name"] = add.Name,
-            ["help"] = add.Help,
-            ["in"] = add.Placement.Parent.Name,
-            ["makes"] = add.Placement.Child.Name,
-            ["args"] = Arguments(add.Arguments),
-        })]),
-        ["actions"] = new JsonArray([.. model.Actions.Select(static action => (JsonNode)new JsonObject
-        {
-            ["name"] = action.Name,
-            ["help"] = action.Help,
-            ["args"] = Arguments(action.Arguments),
-        })]),
-    };
+            ["root"] = model.Root.Name,
+            ["kinds"] = new JsonArray([.. model.Kinds.Select(kind => (JsonNode)Kind(model, kind, listed))]),
+            ["adds"] = new JsonArray([.. model.Adds.Select(static add => (JsonNode)new JsonObject
+            {
+                ["name"] = add.Name,
+                ["help"] = add.Help,
+                ["in"] = add.Placement.Parent.Name,
+                ["makes"] = add.Placement.Child.Name,
+                ["args"] = Arguments(add.Arguments),
+            })]),
+            ["actions"] = new JsonArray([.. model.Actions.Select(static action => (JsonNode)new JsonObject
+            {
+                ["name"] = action.Name,
+                ["help"] = action.Help,
+                ["args"] = Arguments(action.Arguments),
+            })]),
+        };
+    }
 
-    private static JsonObject Kind(TableModel model, IKind kind)
+    /// <summary>Kinds reachable from the root solely through listed placements.</summary>
+    private static HashSet<IKind> Listed(TableModel model)
+    {
+        HashSet<IKind> listed = [model.Root];
+        var pending = new Queue<IKind>([model.Root]);
+        while (pending.TryDequeue(out IKind? parent))
+        {
+            foreach (Placement placement in model.Below(parent))
+            {
+                if (placement.List is not null && listed.Add(placement.Child))
+                {
+                    pending.Enqueue(placement.Child);
+                }
+            }
+        }
+
+        return listed;
+    }
+
+    private static JsonObject Kind(TableModel model, IKind kind, HashSet<IKind> listed)
     {
         Placement[] placements = [.. model.Placements.Where(placement => placement.Child == kind)];
         var entry = new JsonObject
@@ -35,7 +58,7 @@ internal static class Description
             ["help"] = kind.Help,
             ["addresses"] = new JsonArray([.. Forms(model, kind, []).Select(static form => (JsonNode)form)]),
         };
-        Flag(entry, "listed", placements.Length == 0 || placements.Any(static placement => placement.List is not null));
+        Flag(entry, "listed", listed.Contains(kind));
         Flag(entry, "delete", placements.Any(static placement => placement.Delete is not null));
         Flag(entry, "move", placements.Any(static placement => placement.Move is not null));
         entry["rows"] = new JsonArray([.. kind.Rows.Select(static row => (JsonNode)Row(row))]);
@@ -51,7 +74,7 @@ internal static class Description
             ["value"] = row.Kind.Schema.DeepClone(),
         };
         Flag(entry, "set", row.Write is not null);
-        Flag(entry, "searched", row.Searchable || row.SearchWith is not null);
+        Flag(entry, "searched", Reader.IsSearchable(row));
         if (row.Subtype is not null)
         {
             entry["only"] = row.Subtype;

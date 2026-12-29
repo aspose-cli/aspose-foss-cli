@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -25,7 +26,15 @@ public static class Table
         }
         catch
         {
-            batch.Dispose();
+            try
+            {
+                batch.Dispose();
+            }
+            catch
+            {
+                // Do not let a cleanup error mask the primary binding failure.
+            }
+
             throw;
         }
     }
@@ -84,7 +93,33 @@ public sealed class BoundBatch : IDisposable
 
     internal Plan Plan { get; }
 
-    public void Dispose() => owners.ForEach(static owner => owner.Dispose());
+    public void Dispose()
+    {
+        IDisposable[] toDispose = [.. owners];
+        owners.Clear();
+        List<Exception>? failures = null;
+        foreach (IDisposable owner in toDispose)
+        {
+            try
+            {
+                owner.Dispose();
+            }
+            catch (Exception failure)
+            {
+                (failures ??= []).Add(failure);
+            }
+        }
+
+        if (failures is { Count: 1 })
+        {
+            ExceptionDispatchInfo.Throw(failures[0]);
+        }
+
+        if (failures is { Count: > 1 })
+        {
+            throw new AggregateException(failures);
+        }
+    }
 
     internal void Hold(ResourceRef reference, (object Value, IDisposable? Owner) bound)
     {
@@ -118,7 +153,11 @@ public sealed class Applied
     internal IReadOnlyList<Outcome> Outcomes { get; }
 }
 
-public sealed record Query(string Text, bool Regex, bool MatchCase);
+public sealed record Query(string Text, bool Regex, bool MatchCase)
+{
+    /// <summary>Matches <paramref name="text"/> with the CLI's regex timeout, throwing <see cref="ErrorCode.OPTION_INVALID"/> on backtracking timeout.</summary>
+    public IReadOnlyList<System.Text.RegularExpressions.Match> Match(string text) => Reader.Matches(Reader.Pattern(this), text);
+}
 
 /// <param name="Offset">Where the match starts in the row's text, from 0.</param>
 /// <param name="Rect">Where the engine's own search placed the match.</param>

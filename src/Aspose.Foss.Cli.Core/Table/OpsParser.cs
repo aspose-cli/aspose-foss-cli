@@ -143,7 +143,7 @@ internal sealed class OpsParser(TableModel model)
             throw Invalid("props is an object of rows", at);
         }
 
-        string[] settable = [.. kind.Rows.Where(static row => row.Write is not null).Select(static row => row.Name).Distinct()];
+        string[] settable = [.. kind.Rows.Where(static row => row.Write is not null).Select(static row => row.Name)];
         return Decode("props", at, () => ValueKinds.Members(
             props,
             name => kind.Rows.FirstOrDefault(row => row.Name == name && row.Write is not null)?.Kind,
@@ -226,7 +226,7 @@ internal sealed class OpsParser(TableModel model)
         catch (FormatException invalid)
         {
             KeyRefusal refused = KeyRefusal.Below(field, invalid);
-            throw Invalid($"{refused.Path}: {refused.Message}", at, refused.Requested, refused.Available);
+            throw Refusals.Error(refused.Code, $"{refused.Path}: {refused.Message}", at, refused.Requested, refused.Available);
         }
     }
 

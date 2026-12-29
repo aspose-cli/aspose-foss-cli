@@ -20,9 +20,16 @@ public abstract class ValueKind(JsonObject schema)
 /// <param name="encode">Writes the engine's value in the same form.</param>
 public sealed class ValueKind<V>(JsonObject schema, Func<JsonElement, V> decode, Func<V, JsonNode?> encode) : ValueKind(schema)
 {
+    private readonly Func<string, V>? decodeText;
+
+    internal ValueKind(JsonObject schema, Func<JsonElement, V> decode, Func<V, JsonNode?> encode, Func<string, V> decodeText)
+        : this(schema, decode, encode) => this.decodeText = decodeText;
+
     public V Decode(JsonElement written) => decode(written);
 
     public JsonNode? Encode(V value) => encode(value);
+
+    internal V DecodeText(string text) => decodeText is not null ? decodeText(text) : decode(JsonSerializer.SerializeToElement(text));
 
     internal override object? DecodeObject(JsonElement written) => decode(written);
 }
@@ -35,10 +42,49 @@ public static class ValueKinds
         static value => value.ValueKind == JsonValueKind.String ? value.GetString()! : throw Expected("a string", value),
         static value => value);
 
+    public static ValueKind<string> NonEmptyText { get; } = new(
+        new JsonObject { ["type"] = "string", ["minLength"] = 1 },
+        static value => value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text ? text : throw Expected("a non-empty string", value),
+        static value => value);
+
     public static ValueKind<int> Integer { get; } = new(
         new JsonObject { ["type"] = "integer" },
         static value => value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : throw Expected("a whole number", value),
         static value => value);
+
+    /// <summary>A whole number within inclusive bounds; null leaves a side unbounded.</summary>
+    public static ValueKind<int> BoundedInteger(int? min = null, int? max = null)
+    {
+        if (min is { } lo && max is { } hi && lo > hi)
+        {
+            throw new ArgumentException($"min ({lo}) cannot exceed max ({hi}).", nameof(min));
+        }
+
+        var schema = new JsonObject { ["type"] = "integer" };
+        if (min is { } minBound)
+        {
+            schema["minimum"] = minBound;
+        }
+
+        if (max is { } maxBound)
+        {
+            schema["maximum"] = maxBound;
+        }
+
+        return new(
+            schema,
+            value =>
+            {
+                int number = Integer.Decode(value);
+                if ((min is { } low && number < low) || (max is { } high && number > high))
+                {
+                    throw new FormatException(RangeMessage(value.GetRawText(), min, max, exclusiveMin: false));
+                }
+
+                return number;
+            },
+            static value => value);
+    }
 
     /// <remarks>
     /// An engine value that is no number (NaN, an infinity) is written as null. A number written whole, with neither a
@@ -48,6 +94,65 @@ public static class ValueKinds
         new JsonObject { ["type"] = "number" },
         DecodeNumber,
         static value => double.IsFinite(value) ? value : null);
+
+    /// <summary>A finite number within optional bounds, optionally constrained to single-precision finite values.</summary>
+    public static ValueKind<double> BoundedNumber(double? min = null, double? max = null, bool exclusiveMin = false, bool asFloat = false)
+    {
+        if (min is { } minCheck && !double.IsFinite(minCheck))
+        {
+            throw new ArgumentException("min must be finite.", nameof(min));
+        }
+
+        if (max is { } maxCheck && !double.IsFinite(maxCheck))
+        {
+            throw new ArgumentException("max must be finite.", nameof(max));
+        }
+
+        if (exclusiveMin && min is null)
+        {
+            throw new ArgumentException("exclusiveMin requires min.", nameof(exclusiveMin));
+        }
+
+        if (min is { } lo && max is { } hi && (exclusiveMin ? lo >= hi : lo > hi))
+        {
+            throw new ArgumentException($"min ({lo}) cannot exceed max ({hi}).", nameof(min));
+        }
+
+        var schema = new JsonObject { ["type"] = "number" };
+        if (min is { } minBound)
+        {
+            schema[exclusiveMin ? "exclusiveMinimum" : "minimum"] = minBound;
+        }
+
+        if (max is { } maxBound)
+        {
+            schema["maximum"] = maxBound;
+        }
+
+        return new(
+            schema,
+            value =>
+            {
+                double number = DecodeNumber(value);
+                if (asFloat && !float.IsFinite((float)number))
+                {
+                    throw new FormatException($"{value.GetRawText()} is outside single-precision range");
+                }
+
+                // Single-precision rows read back via shortest round-trip; match that precision so sub-ULP writes compare equal.
+                double effective = asFloat
+                    ? double.Parse(((float)number).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)
+                    : number;
+                if ((min is { } low && (exclusiveMin ? effective <= low : effective < low))
+                    || (max is { } high && effective > high))
+                {
+                    throw new FormatException(RangeMessage(value.GetRawText(), min, max, exclusiveMin));
+                }
+
+                return effective;
+            },
+            static value => double.IsFinite(value) ? value : null);
+    }
 
     private const long Exact = 1L << 53;
 
@@ -65,8 +170,17 @@ public static class ValueKinds
             throw new FormatException($"{written} is a whole number beyond 2^53 ({Exact}), where a double cannot hold every whole number exactly");
         }
 
-        return double.IsFinite(value.GetDouble()) ? value.GetDouble() : throw Expected("a number", value);
+        double number = value.GetDouble();
+        return double.IsFinite(number) ? number : throw Expected("a number", value);
     }
+
+    private static string RangeMessage(string written, double? min, double? max, bool exclusiveMin) => (min, max) switch
+    {
+        ({ } lo, { } hi) => $"{written} is out of range ({(exclusiveMin ? ">" : "")}{lo.ToString(CultureInfo.InvariantCulture)} to {hi.ToString(CultureInfo.InvariantCulture)})",
+        ({ } lo, null) => $"{written} must be {(exclusiveMin ? "greater than" : "at least")} {lo.ToString(CultureInfo.InvariantCulture)}",
+        (null, { } hi) => $"{written} must be at most {hi.ToString(CultureInfo.InvariantCulture)}",
+        (null, null) => $"{written} is out of range",
+    };
 
     public static ValueKind<bool> Boolean { get; } = new(
         new JsonObject { ["type"] = "boolean" },
@@ -82,15 +196,20 @@ public static class ValueKinds
     /// <remarks>An engine's empty color is written as null, and null is read as it.</remarks>
     public static ValueKind<System.Drawing.Color> Color { get; } = new(
         new JsonObject { ["type"] = new JsonArray("string", "null"), ["pattern"] = "^#[0-9A-Fa-f]{6}$" },
-        static value => value.ValueKind switch
-        {
-            JsonValueKind.Null => System.Drawing.Color.Empty,
-            JsonValueKind.String when value.GetString() is { Length: 7 } text && text[0] == '#'
-                && int.TryParse(text.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int rgb)
-                => System.Drawing.Color.FromArgb(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF),
-            _ => throw Expected("a color written #RRGGBB", value),
-        },
+        static value => value.ValueKind == JsonValueKind.Null ? System.Drawing.Color.Empty : DecodeHexColor(value),
         static value => value.IsEmpty ? null : $"#{value.R:X2}{value.G:X2}{value.B:X2}");
+
+    /// <summary>A color, written <c>#RRGGBB</c>, never null.</summary>
+    public static ValueKind<System.Drawing.Color> RequiredColor { get; } = new(
+        new JsonObject { ["type"] = "string", ["pattern"] = "^#[0-9A-Fa-f]{6}$" },
+        DecodeHexColor,
+        static value => value.IsEmpty ? null : $"#{value.R:X2}{value.G:X2}{value.B:X2}");
+
+    private static System.Drawing.Color DecodeHexColor(JsonElement value) =>
+        value.ValueKind == JsonValueKind.String && value.GetString() is { Length: 7 } text && text[0] == '#'
+            && int.TryParse(text.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int rgb)
+            ? System.Drawing.Color.FromArgb(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF)
+            : throw Expected("a color written #RRGGBB", value);
 
     /// <summary>An enumeration, written as the engine's member name.</summary>
     public static ValueKind<TEnum> Enum<TEnum>() where TEnum : struct, Enum => Named<TEnum>(System.Enum.GetNames<TEnum>());
@@ -101,12 +220,13 @@ public static class ValueKinds
 
     private static ValueKind<TEnum> Named<TEnum>(string[] names) where TEnum : struct, Enum
     {
+        string[] distinct = [.. names.Distinct(StringComparer.Ordinal)];
         return new(
-            new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. names.Select(static name => (JsonNode)name)]) },
-            value => value.ValueKind == JsonValueKind.String && names.Contains(value.GetString(), StringComparer.Ordinal)
+            new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. distinct.Select(static name => (JsonNode)name)]) },
+            value => value.ValueKind == JsonValueKind.String && distinct.Contains(value.GetString(), StringComparer.Ordinal)
                 ? System.Enum.Parse<TEnum>(value.GetString()!)
-                : throw new KeyRefusal(null, $"{Describe(value)} is not one of {string.Join(", ", names)}",
-                    value.ValueKind == JsonValueKind.String ? value.GetString() : value.GetRawText(), names),
+                : throw new KeyRefusal(null, $"{Describe(value)} is not one of {Undeclared.FormatAvailable(distinct)}",
+                    value.ValueKind == JsonValueKind.String ? value.GetString() : value.GetRawText(), distinct),
             // A value the enumeration does not name, such as a combination of flags, keeps its number.
             static value => System.Enum.GetName(value) ?? Convert.ToInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture));
     }
@@ -172,15 +292,28 @@ public static class ValueKinds
     /// <summary>The form of one part of an address key: text that matches a pattern, such as an ordinal or a name.</summary>
     /// <param name="name">What the part is, as the table's description states it, such as <c>ordinal</c>.</param>
     /// <param name="pattern">A regular expression the whole part matches.</param>
-    public static ValueKind<string> Key(string name, string pattern)
+    /// <param name="check">Optional validation beyond the pattern, throwing <see cref="FormatException"/> on refusal.</param>
+    public static ValueKind<string> Key(string name, string pattern, Action<string>? check = null)
     {
         string anchored = $"^(?:{pattern})$";
         // .NET's $ also matches before a final newline; \z holds the whole text to the form.
         var regex = new Regex($"^(?:{pattern})\\z", RegexOptions.CultureInvariant);
+        string Check(string text)
+        {
+            if (!regex.IsMatch(text))
+            {
+                throw new FormatException($"{DescribeText(text)} is not a valid {name}");
+            }
+
+            check?.Invoke(text);
+            return text;
+        }
+
         return new(
             new JsonObject { ["type"] = "string", ["title"] = name, ["pattern"] = anchored },
-            value => value.ValueKind == JsonValueKind.String && regex.IsMatch(value.GetString()!) ? value.GetString()! : throw Expected($"a valid {name}", value),
-            static value => value);
+            value => value.ValueKind == JsonValueKind.String ? Check(value.GetString()!) : throw Expected($"a valid {name}", value),
+            static value => value,
+            Check);
     }
 
     private static FormatException Expected(string expected, JsonElement value) => new($"{Describe(value)} is not {expected}");
@@ -188,11 +321,13 @@ public static class ValueKinds
     /// <summary>What the caller wrote, short enough for a message.</summary>
     private static string Describe(JsonElement value) => value.ValueKind switch
     {
-        JsonValueKind.String => value.GetString() is { Length: <= 40 } text ? $"\"{text}\"" : "the string",
+        JsonValueKind.String => DescribeText(value.GetString()!),
         JsonValueKind.Array => "an array",
         JsonValueKind.Object => "an object",
         _ => value.GetRawText(),
     };
+
+    private static string DescribeText(string text) => text is { Length: <= 40 } ? $"\"{text}\"" : "the string";
 }
 
 /// <summary>
@@ -202,7 +337,13 @@ public static class ValueKinds
 /// <param name="path">The keys down to the refused value, joined by dots; null when the value itself is refused.</param>
 /// <param name="requested">A key the object does not take, or a name an enumeration does not have.</param>
 /// <param name="available">The keys it takes, or the names the enumeration has.</param>
-internal sealed class KeyRefusal(string? path, string reason, string? requested = null, IEnumerable<string>? available = null) : FormatException(reason)
+/// <param name="code">The error code to report; defaults to <see cref="ErrorCode.OPS_INVALID"/>.</param>
+public sealed class KeyRefusal(
+    string? path,
+    string reason,
+    string? requested = null,
+    IEnumerable<string>? available = null,
+    ErrorCode code = ErrorCode.OPS_INVALID) : FormatException(reason)
 {
     public string? Path { get; } = path;
 
@@ -210,8 +351,10 @@ internal sealed class KeyRefusal(string? path, string reason, string? requested 
 
     public IEnumerable<string>? Available { get; } = available;
 
+    public ErrorCode Code { get; } = code;
+
     /// <summary>The refusal of a value written under <paramref name="key"/>.</summary>
-    public static KeyRefusal Below(string key, FormatException invalid) => invalid is KeyRefusal inner
-        ? new(inner.Path is null ? key : $"{key}.{inner.Path}", inner.Message, inner.Requested, inner.Available)
+    internal static KeyRefusal Below(string key, FormatException invalid) => invalid is KeyRefusal inner
+        ? new(inner.Path is null ? key : $"{key}.{inner.Path}", inner.Message, inner.Requested, inner.Available, inner.Code)
         : new(key, invalid.Message);
 }
