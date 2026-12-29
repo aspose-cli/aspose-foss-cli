@@ -16,13 +16,44 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
     public string? FileName => Kind == OutputKind.File ? System.IO.Path.GetFileName(Path) : null;
 
     /// <param name="kind">What the command writes for the format the caller chose.</param>
-    /// <param name="writes">The format a file output must have; null when the command decides it.</param>
-    public static OutputTarget? Plan(OutputKind kind, OutputRequest request, Format? writes) => kind switch
+    /// <param name="writes">The formats a file output may have; null when the command accepts any extension.</param>
+    public static OutputTarget? Plan(OutputKind kind, OutputRequest request, IReadOnlyList<Format>? writes) => kind switch
     {
         OutputKind.None => null,
         OutputKind.File => ForFile(request, writes),
         OutputKind.Directory => ForDirectory(request),
     };
+
+    public static bool MayWriteFileSet(CommandSpec spec) =>
+        spec.Parameters.Any(parameter => ChoosesOutput(parameter) && parameter.Formats!.Any(format => format.FileSet));
+
+    /// <summary>Whether the format a caller gives this parameter decides what the command writes; a repeated one names several, so it decides nothing.</summary>
+    public static bool ChoosesOutput(Parameter parameter) => parameter.Kind == ParameterKind.Format && !parameter.Repeatable;
+
+    /// <summary>The host-added output options for a command, shared by the CLI parser and <c>schema</c>.</summary>
+    public static IReadOnlyList<Parameter> OptionsFor(CommandSpec spec)
+    {
+        if (spec.Output == OutputKind.None)
+        {
+            return [];
+        }
+
+        bool file = spec.Output == OutputKind.File;
+        bool directory = spec.Output == OutputKind.Directory || (file && MayWriteFileSet(spec));
+        List<Parameter> options = [];
+        if (file)
+        {
+            options.Add(new("out", "The file to write.", ParameterKind.Text) { Required = !directory });
+            options.Add(new("overwrite", "Replace the file --out names when it exists.", ParameterKind.Flag));
+        }
+
+        if (directory)
+        {
+            options.Add(new("out-dir", "The new directory to write the files into.", ParameterKind.Text) { Required = !file });
+        }
+
+        return options;
+    }
 
     /// <summary>Has the stage filled, then publishes it.</summary>
     /// <param name="fill">
@@ -35,7 +66,16 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         try
         {
             CheckName(stage);
-            JsonObject result = fill(stage);
+            JsonObject result;
+            try
+            {
+                result = fill(stage);
+            }
+            catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
+            {
+                throw Unwritable($"Cannot write {Path}.", stage, cause);
+            }
+
             Publish(stage, result);
             return result;
         }
@@ -145,7 +185,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         {
             rename();
         }
-        catch (IOException) when (!Overwrite && System.IO.Path.Exists(Path))
+        catch (IOException) when (!Overwrite && (System.IO.Path.Exists(Path) || IsLink(Path)))
         {
             throw Exists(Path, "another writer created it while the command ran.");
         }
@@ -155,7 +195,7 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         }
     }
 
-    private static OutputTarget ForFile(OutputRequest request, Format? writes)
+    private static OutputTarget ForFile(OutputRequest request, IReadOnlyList<Format>? writes)
     {
         if (request.OutDir is not null)
         {
@@ -168,15 +208,23 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         }
 
         string path = Inputs.FilePath(request.Out);
-        string extension = System.IO.Path.GetExtension(path);
-        if (writes is not null && !writes.Matches(path))
+        if (Directory.Exists(path))
         {
-            throw Refusals.Undeclared(ErrorCode.FORMAT_UNSUPPORTED, $"--out must have an extension of the format {writes.Id}, not '{extension}'.", extension, writes.Extensions);
+            throw Exists(path, "a directory is in the way.");
         }
 
-        if (Directory.Exists(path) || (File.Exists(path) && !request.Overwrite))
+        string extension = System.IO.Path.GetExtension(path);
+        if (writes is { Count: > 0 } && !writes.Any(format => format.Matches(path)))
         {
-            throw Exists(path, Directory.Exists(path) ? "a directory is in the way." : "give --overwrite to replace it.");
+            string message = writes.Count == 1
+                ? $"--out must have an extension of the format {writes[0].Id}, not '{extension}'."
+                : $"--out has '{extension}', which is not an extension of a format this command writes.";
+            throw Refusals.Undeclared(ErrorCode.FORMAT_UNSUPPORTED, message, extension, writes.SelectMany(static format => format.Extensions));
+        }
+
+        if ((File.Exists(path) || IsLink(path)) && !request.Overwrite)
+        {
+            throw Exists(path, "give --overwrite to replace it.");
         }
 
         return new OutputTarget(OutputKind.File, RequireParent(path), request.Overwrite);
@@ -196,13 +244,16 @@ internal sealed record OutputTarget(OutputKind Kind, string Path, bool Overwrite
         }
 
         string path = Inputs.DirectoryPath(request.OutDir);
-        if (System.IO.Path.Exists(path))
+        if (System.IO.Path.Exists(path) || IsLink(path))
         {
             throw Exists(path, "a directory output is never overwritten.");
         }
 
         return new OutputTarget(OutputKind.Directory, RequireParent(path), Overwrite: false);
     }
+
+    // Path.Exists / File.Exists follow symlinks on Windows and return false for a dangling link, while rename refuses EEXIST.
+    private static bool IsLink(string path) => new FileInfo(path).LinkTarget is not null;
 
     private static string RequireParent(string path) => Directory.Exists(Parent(path))
         ? path

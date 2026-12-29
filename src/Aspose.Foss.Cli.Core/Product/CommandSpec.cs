@@ -21,10 +21,10 @@ public abstract record CommandSpec(string Name, string Description, IReadOnlyLis
     public abstract object Run(Call call);
 
     /// <summary>
-    /// The format of the file the command writes, when it is always the same one. With it, or with a
-    /// <see cref="ParameterKind.Format"/> parameter, the host refuses an output of another extension.
+    /// The formats of the file the command writes, when not chosen by a <see cref="ParameterKind.Format"/> parameter.
+    /// With it, or with such a parameter, the host refuses an output of another extension.
     /// </summary>
-    public Format? Writes { get; init; }
+    public IReadOnlyList<Format>? Writes { get; init; }
 }
 
 /// <inheritdoc/>

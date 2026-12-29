@@ -20,18 +20,22 @@ internal static class SkillCommand
             HelpName = "path",
             Description = "The directory an agent keeps its Skills in, in a project or in the home directory: .claude/skills for Claude Code, .agents/skills for Codex. It is created when missing.",
         };
-        var overwrite = new Option<bool>("--overwrite") { Description = $"Replace the files of this Skill when the folder {Skill} exists; other files in it stay." };
+        var overwrite = new Option<bool>("--overwrite")
+        {
+            Arity = ArgumentArity.Zero,
+            Description = $"Replace the files of this Skill when the folder {Skill} exists; other files in it stay.",
+        };
         var install = new Command("install", $"Write the Skill into the folder {Skill} of the directory --dir names.") { directory, overwrite };
         install.SetAction(parsed =>
         {
             string folder = Path.Combine(Inputs.DirectoryPath(parsed.GetValue(directory)!), Skill);
-            Wire.WriteLine(output, Install(folder, SkillFiles.Of(products), parsed.GetValue(overwrite)));
+            Wire.WriteLine(output, Install(folder, () => SkillFiles.Of(products), parsed.GetValue(overwrite)));
             return 0;
         });
         return new Command("skill", "Install the Skill that teaches an AI agent to use this command line.") { install };
     }
 
-    private static JsonObject Install(string folder, IReadOnlyList<SkillFile> files, bool overwrite)
+    private static JsonObject Install(string folder, Func<IReadOnlyList<SkillFile>> readFiles, bool overwrite)
     {
         if (File.Exists(folder))
         {
@@ -40,10 +44,10 @@ internal static class SkillCommand
 
         if (!Directory.Exists(folder))
         {
-            return Write(new OutputTarget(OutputKind.Directory, folder, Overwrite: false), files);
+            return Write(new OutputTarget(OutputKind.Directory, folder, Overwrite: false), readFiles);
         }
 
-        return overwrite ? Replace(folder, files) : throw OutputTarget.Exists(folder, "give --overwrite to replace the files of this Skill in it.");
+        return overwrite ? Replace(folder, readFiles()) : throw OutputTarget.Exists(folder, "give --overwrite to replace the files of this Skill in it.");
     }
 
     private static JsonObject Replace(string folder, IReadOnlyList<SkillFile> files)
@@ -52,7 +56,7 @@ internal static class SkillCommand
         foreach (SkillFile file in files)
         {
             var target = new OutputTarget(OutputKind.File, Path.Combine(folder, file.Name), Overwrite: true);
-            written.Add(Write(target, [file])["output"]!.DeepClone());
+            written.Add(Write(target, () => [file])["output"]!.DeepClone());
         }
 
         JsonObject result = Result();
@@ -60,18 +64,11 @@ internal static class SkillCommand
         return result;
     }
 
-    private static JsonObject Write(OutputTarget target, IReadOnlyList<SkillFile> files) => target.Produce(stage =>
+    private static JsonObject Write(OutputTarget target, Func<IReadOnlyList<SkillFile>> readFiles) => target.Produce(stage =>
     {
-        try
+        foreach (SkillFile file in readFiles())
         {
-            foreach (SkillFile file in files)
-            {
-                File.WriteAllText(Path.Combine(stage, file.Name), file.Text);
-            }
-        }
-        catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
-        {
-            throw Refusals.FileSystem(ErrorCode.OUTPUT_UNWRITABLE, $"Cannot write {target.Path}.", target.Path, cause);
+            File.WriteAllText(Path.Combine(stage, file.Name), file.Text);
         }
 
         return Result();

@@ -11,13 +11,16 @@ internal sealed class NetworkGate : IWebProxy
 {
     private const int Listed = 20;
 
-    // Nothing listens on the unspecified address: .NET refuses the connection before a packet leaves.
-    private static readonly Uri Nowhere = new("http://0.0.0.0:9/");
+    // SocketsHttpHandler catches exceptions thrown by IWebProxy and falls back to a direct connection, while
+    // 0.0.0.0 routes to loopback on Linux/macOS. An unsupported proxy scheme fails in proxy validation before
+    // any socket or DNS call on every platform.
+    private static readonly Uri BlockedProxy = new("blocked://local/");
 
     // One instance for the process, so an HttpClient an engine keeps across calls still reports here.
     private static readonly NetworkGate Instance = new();
 
     private readonly List<string> refused = [];
+    private readonly HashSet<string> seen = new(StringComparer.Ordinal);
 
     public ICredentials? Credentials { get; set; }
 
@@ -26,6 +29,7 @@ internal sealed class NetworkGate : IWebProxy
         lock (Instance.refused)
         {
             Instance.refused.Clear();
+            Instance.seen.Clear();
         }
 
         HttpClient.DefaultProxy = Instance;
@@ -55,13 +59,13 @@ internal sealed class NetworkGate : IWebProxy
         string origin = $"{destination.Scheme}://{destination.Host}:{destination.Port}";
         lock (refused)
         {
-            if (!refused.Contains(origin))
+            if (seen.Add(origin))
             {
                 refused.Add(origin);
             }
         }
 
-        return Nowhere;
+        return BlockedProxy;
     }
 
     public bool IsBypassed(Uri host) => false;

@@ -41,31 +41,20 @@ internal static class CommandRunner
         {
             var failed = thrown as OperationFailure;
             Exception cause = failed?.InnerException ?? thrown;
-            CliError error = product.Translate(cause) ?? EngineError(cause);
+            CliError error = product.Translate(cause) ?? CliError.FromEngine(cause);
             throw failed is null ? error : OperationFailure.Name(error, failed.Index);
         }
-    }
-
-    private static CliError EngineError(Exception thrown)
-    {
-        var details = new JsonObject { ["type"] = thrown.GetType().FullName, ["message"] = thrown.Message };
-        // An engine can wrap what went wrong in a message that does not say it, such as a missing system library.
-        if (thrown.InnerException is not null)
-        {
-            details["cause"] = thrown.GetBaseException().Message;
-        }
-
-        return new CliError(ErrorCode.ENGINE_ERROR, thrown.Message, details);
     }
 
     // The caller's chosen format decides what is written; a format that writes a set of files turns a file output into a directory.
     private static OutputTarget? PlanOutput(CommandSpec spec, Args args, OutputRequest request)
     {
         Format? chosen = spec.Parameters
-            .Where(parameter => CommandTree.ChoosesOutput(parameter) && args.Has(parameter.Name))
+            .Where(parameter => OutputTarget.ChoosesOutput(parameter) && args.Has(parameter.Name))
             .Select(parameter => args.Get<Format>(parameter.Name))
             .FirstOrDefault();
         OutputKind kind = spec.Output == OutputKind.File && chosen is { FileSet: true } ? OutputKind.Directory : spec.Output;
-        return OutputTarget.Plan(kind, request, chosen ?? spec.Writes);
+        IReadOnlyList<Format>? writes = chosen is not null ? [chosen] : spec.Writes;
+        return OutputTarget.Plan(kind, request, writes);
     }
 }

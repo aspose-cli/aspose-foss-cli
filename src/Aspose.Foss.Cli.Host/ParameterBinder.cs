@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.Core;
@@ -9,6 +8,21 @@ namespace Aspose.Foss.Cli.Host;
 /// <summary>Turns the words a caller wrote for each parameter into the typed values of <see cref="Args"/>.</summary>
 internal static class ParameterBinder
 {
+    /// <summary>How a parameter is written on the command line.</summary>
+    public static string Spelling(Parameter parameter) =>
+        parameter.Positional ? $"<{parameter.Name}>"
+        : parameter.Kind == ParameterKind.Secret ? $"--{parameter.Name}-env"
+        : $"--{parameter.Name}";
+
+    /// <summary>The bounds a parameter declares, as its help and its range error name them; null when it declares none.</summary>
+    public static string? Range(Parameter parameter) => (parameter.Min, parameter.Max) switch
+    {
+        ({ } min, { } max) => $"{min} to {max}",
+        ({ } min, null) => $"min {min}",
+        (null, { } max) => $"max {max}",
+        (null, null) => null,
+    };
+
     /// <param name="words">For each parameter by name, the words given, in the caller's order; a flag that was set has one.</param>
     public static Args Bind(IReadOnlyList<Parameter> parameters, IReadOnlyDictionary<string, IReadOnlyList<string>> words, Inputs inputs)
     {
@@ -34,7 +48,6 @@ internal static class ParameterBinder
     {
         ParameterKind.Text => word,
         ParameterKind.Integer => InRange(parameter, word, int.TryParse(word, NumberStyles.Integer, CultureInfo.InvariantCulture, out int integer) ? integer : null),
-        ParameterKind.Number => InRange(parameter, word, double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && double.IsFinite(number) ? number : null),
         ParameterKind.Flag => true,
         ParameterKind.Choice => Choice(parameter, word),
         ParameterKind.Format => FormatNamed(parameter, word),
@@ -43,12 +56,12 @@ internal static class ParameterBinder
         ParameterKind.Json => Json(parameter, word),
     };
 
-    private static object InRange(Parameter parameter, string word, double? number)
+    private static int InRange(Parameter parameter, string word, int? number)
     {
-        string option = CommandTree.Spelling(parameter);
+        string option = Spelling(parameter);
         if (number is not { } value)
         {
-            throw Refusals.Invalid($"{option} expects a {Kind(parameter)}, not '{word}'.", word);
+            throw Refusals.Invalid($"{option} expects a whole number, not '{word}'.", word);
         }
 
         if (value < parameter.Min || value > parameter.Max)
@@ -64,71 +77,60 @@ internal static class ParameterBinder
                 details["max"] = max;
             }
 
-            throw new CliError(ErrorCode.OPTION_INVALID, $"{option} {word} is out of range ({CommandTree.Range(parameter)}).", details);
+            throw new CliError(ErrorCode.OPTION_INVALID, $"{option} {word} is out of range ({Range(parameter)}).", details);
         }
 
-        return parameter.Kind == ParameterKind.Integer ? (object)(int)value : value;
+        return value;
     }
 
     private static string Choice(Parameter parameter, string word) => parameter.Choices!.Contains(word)
         ? word
-        : throw Refusals.Undeclared(ErrorCode.OPTION_INVALID, $"{CommandTree.Spelling(parameter)} does not accept '{word}'.", word, parameter.Choices!);
+        : throw Refusals.Undeclared(ErrorCode.OPTION_INVALID, $"{Spelling(parameter)} does not accept '{word}'.", word, parameter.Choices!);
 
     private static Format FormatNamed(Parameter parameter, string word) =>
         parameter.Formats!.FirstOrDefault(format => string.Equals(format.Id, word, StringComparison.OrdinalIgnoreCase))
-        ?? throw Refusals.Undeclared(ErrorCode.FORMAT_UNSUPPORTED, $"{CommandTree.Spelling(parameter)} does not support the format '{word}'.",
+        ?? throw Refusals.Undeclared(ErrorCode.FORMAT_UNSUPPORTED, $"{Spelling(parameter)} does not support the format '{word}'.",
             word, parameter.Formats!.Select(format => format.Id));
 
     private static JsonElement Json(Parameter parameter, string word)
     {
-        string text = word.StartsWith('{') ? word : ReadText(parameter, word);
+        string option = Spelling(parameter);
+        string text = word.AsSpan().TrimStart().StartsWith("{") ? word : Inputs.ReadText(word, option);
         try
         {
-            return JsonElement.Parse(text);
+            JsonElement parsed = JsonElement.Parse(text);
+            // System.Text.Json defers string unescaping until access; validate eagerly so lone surrogates fail here.
+            ValidateStrings(parsed);
+            return parsed;
         }
-        catch (JsonException invalid)
+        catch (Exception invalid) when (invalid is JsonException or InvalidOperationException)
         {
-            throw new CliError(ErrorCode.OPTION_INVALID, $"{CommandTree.Spelling(parameter)} is not valid JSON: {invalid.Message}");
+            throw new CliError(ErrorCode.OPTION_INVALID, $"{option} is not valid JSON: {invalid.Message}");
         }
     }
 
-    // Strict, so a file saved in another code page is refused instead of read as replacement characters
-    // that end up in the document. It has the UTF-8 mark, which ReadText skips where a file begins with it.
-    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
-
-    private static string ReadText(Parameter parameter, string path)
+    private static void ValidateStrings(JsonElement element)
     {
-        string full = Inputs.FilePath(path);
-        try
+        switch (element.ValueKind)
         {
-            // Read whole: a pipe, such as bash's <(...), cannot go back to its start after the mark is looked at.
-            byte[] bytes = File.ReadAllBytes(full);
-            Encoding encoding = Marked(bytes);
-            int mark = bytes.AsSpan().StartsWith(encoding.Preamble) ? encoding.Preamble.Length : 0;
-            return encoding.GetString(bytes, mark, bytes.Length - mark);
-        }
-        catch (DecoderFallbackException)
-        {
-            throw new CliError(ErrorCode.OPTION_INVALID, $"{CommandTree.Spelling(parameter)} names {full}, which is not valid UTF-8 text, or valid text in the UTF-16 or UTF-32 its byte order mark names. Save it as UTF-8.");
-        }
-        catch (Exception cause) when (cause is IOException or UnauthorizedAccessException)
-        {
-            throw Refusals.FileSystem(ErrorCode.FILE_NOT_FOUND, $"Cannot read {full}.", full, cause);
+            case JsonValueKind.String:
+                _ = element.GetString();
+                break;
+            case JsonValueKind.Object:
+                foreach (JsonProperty property in element.EnumerateObject())
+                {
+                    _ = property.Name;
+                    ValidateStrings(property.Value);
+                }
+                break;
+            case JsonValueKind.Array:
+                foreach (JsonElement item in element.EnumerateArray())
+                {
+                    ValidateStrings(item);
+                }
+                break;
         }
     }
-
-    // The encoding the file's byte order mark names, as strict as Utf8, which a file without a mark is read in.
-    // Windows PowerShell 5 writes UTF-16 with a mark by default.
-    private static Encoding Marked(ReadOnlySpan<byte> bytes) => bytes switch
-    {
-        [0xFF, 0xFE, 0, 0, ..] => new UTF32Encoding(bigEndian: false, byteOrderMark: true, throwOnInvalidCharacters: true),
-        [0, 0, 0xFE, 0xFF, ..] => new UTF32Encoding(bigEndian: true, byteOrderMark: true, throwOnInvalidCharacters: true),
-        [0xFF, 0xFE, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true, throwOnInvalidBytes: true),
-        [0xFE, 0xFF, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true, throwOnInvalidBytes: true),
-        _ => Utf8,
-    };
-
-    private static string Kind(Parameter parameter) => parameter.Kind == ParameterKind.Integer ? "whole number" : "number";
 
     // Args.All casts to IReadOnlyList<V>, so a repeated value needs an array of its own element type;
     // every value of one parameter has the same type, and a repeated one has at least one value.

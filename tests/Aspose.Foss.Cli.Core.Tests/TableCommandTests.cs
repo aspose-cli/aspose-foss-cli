@@ -106,7 +106,7 @@ public sealed class TableCommandTests : IDisposable
         Assert.Equal(new[] { ToyFormats.Toy, ToyFormats.ToyX }, file.Formats!);
         Assert.Equal((ParameterKind.Text, true), (Of("read", "kind").Kind, Of("read", "kind").Repeatable));
         Parameter limit = Of("read", "limit");
-        Assert.Equal((ParameterKind.Integer, 1d, 500d), (limit.Kind, limit.Min, limit.Max));
+        Assert.Equal((ParameterKind.Integer, 1, 500), (limit.Kind, limit.Min, limit.Max));
         Assert.Equal(50, Assert.IsType<int>(limit.Default));
         Assert.Equal((ParameterKind.Text, true), (Of("search", "pattern").Kind, Of("search", "pattern").Required));
         Assert.Equal((ParameterKind.Flag, ParameterKind.Flag), (Of("search", "regex").Kind, Of("search", "match-case").Kind));
@@ -222,13 +222,12 @@ public sealed class TableCommandTests : IDisposable
     }
 
     [Fact]
-    public void Create_to_an_extension_of_no_declared_format_is_refused_before_anything_is_created()
+    public void Create_and_edit_declare_the_products_formats_as_written()
     {
-        CliError error = Assert.Throws<CliError>(() => Run(TableCommands.Create(engine.Access()), new(), "new.txt"));
+        DocumentAccess<ToyDoc> access = engine.Access();
 
-        Assert.Equal(ErrorCode.FORMAT_UNSUPPORTED, error.Code);
-        Assert.Empty(engine.Creates);
-        Assert.Empty(Staged());
+        Assert.Equal(access.Formats, TableCommands.Create(access).Writes);
+        Assert.Equal(access.Formats, TableCommands.Edit(access).Writes);
     }
 
     [Fact]

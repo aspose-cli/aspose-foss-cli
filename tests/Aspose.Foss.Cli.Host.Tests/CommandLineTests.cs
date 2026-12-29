@@ -9,7 +9,6 @@ public class CommandLineTests
     [Theory]
     [InlineData("--text", "hi", "text", "\"hi\"")]
     [InlineData("--count", "7", "count", "7")]
-    [InlineData("--ratio", "0.25", "ratio", "0.25")]
     [InlineData("--loud", null, "loud", "true")]
     [InlineData("--color", "green", "color", "\"green\"")]
     [InlineData("--to", "csv", "to", "\"csv\"")]
@@ -103,7 +102,7 @@ public class CommandLineTests
 
     [Theory]
     [InlineData("--count", "seven")]
-    [InlineData("--ratio", "half")]
+    [InlineData("--count", "1.5")]
     public void A_value_that_is_not_a_number_is_OPTION_INVALID(string option, string value)
     {
         Expect.Failure(Toy.Run("toy", "bind", option, value), "OPTION_INVALID", 2);
@@ -112,7 +111,6 @@ public class CommandLineTests
     [Theory]
     [InlineData("--count", "0")]
     [InlineData("--count", "11")]
-    [InlineData("--ratio", "1.5")]
     public void A_number_outside_min_and_max_is_OPTION_INVALID(string option, string value)
     {
         Expect.Failure(Toy.Run("toy", "bind", option, value), "OPTION_INVALID", 2);
@@ -238,7 +236,7 @@ public class CommandLineTests
     }
 
     [Theory]
-    [InlineData("bind", new[] { "--text", "--count", "--ratio", "--loud", "--color", "--to", "--password-env", "--spec", "--tag", "--level" })]
+    [InlineData("bind", new[] { "--text", "--count", "--loud", "--color", "--to", "--password-env", "--spec", "--tag", "--level" })]
     [InlineData("write", new[] { "--text", "--out", "--overwrite" })]
     [InlineData("render", new[] { "--out-dir" })]
     [InlineData("convert", new[] { "--to", "--out", "--overwrite", "--out-dir" })]
@@ -260,7 +258,7 @@ public class CommandLineTests
         JsonObject error = Expect.Failure(Toy.Run(args), "USAGE_ERROR", 2);
 
         Assert.Equal(unknown, (string?)error["details"]!["requested"]);
-        string[] options = ["--text", "--count", "--ratio", "--loud", "--color", "--to", "--password-env", "--spec", "--tag", "--level"];
+        string[] options = ["--text", "--count", "--loud", "--color", "--to", "--password-env", "--spec", "--tag", "--level"];
         Assert.Equal(options.Order(StringComparer.Ordinal), Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
     }
 
@@ -303,7 +301,7 @@ public class CommandLineTests
     private static readonly IReadOnlyList<Parameter> LimitedParameters =
     [
         new("both", "Help.", ParameterKind.Integer) { Min = 72, Max = 600, Default = 150 },
-        new("range", "Help.", ParameterKind.Number) { Min = 0.5, Max = 2 },
+        new("range", "Help.", ParameterKind.Integer) { Min = 1, Max = 2 },
         new("lower", "Help.", ParameterKind.Integer) { Min = 1 },
         new("lower-default", "Help.", ParameterKind.Integer) { Min = 1, Default = 1 },
         new("upper", "Help.", ParameterKind.Integer) { Max = 9 },
@@ -313,7 +311,7 @@ public class CommandLineTests
 
     [Theory]
     [InlineData("both", "Help. (72 to 600; default 150)")]
-    [InlineData("range", "Help. (0.5 to 2)")]
+    [InlineData("range", "Help. (1 to 2)")]
     [InlineData("lower", "Help. (min 1)")]
     [InlineData("lower-default", "Help. (min 1; default 1)")]
     [InlineData("upper", "Help. (max 9)")]

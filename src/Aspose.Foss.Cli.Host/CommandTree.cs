@@ -24,6 +24,11 @@ internal static class CommandTree
             SchemaCommand.Create(products, output),
             SkillCommand.Create(products, output),
         };
+        // Opt-in boundary: remove undeclared directives ([suggest], etc.) and slash help aliases that hijack Unix paths.
+        root.Directives.Clear();
+        HelpOption help = root.Options.OfType<HelpOption>().Single();
+        help.Aliases.Remove("/h");
+        help.Aliases.Remove("/?");
         root.Options.OfType<VersionOption>().Single().Action = new PrintVersion(output);
         foreach (ProductDefinition product in products)
         {
@@ -33,15 +38,15 @@ internal static class CommandTree
         return root;
     }
 
-    /// <summary>How a parameter is written on the command line.</summary>
-    public static string Spelling(Parameter parameter) =>
-        parameter.Positional ? $"<{parameter.Name}>"
-        : parameter.Kind == ParameterKind.Secret ? $"--{parameter.Name}-env"
-        : $"--{parameter.Name}";
-
     /// <summary>Null when the command line is one the parser can act on: a command to run, help or the version.</summary>
     public static CliError? UsageError(ParseResult parsed, IReadOnlyList<string> args)
     {
+        // The parser silently drops leading [directive] tokens not on RootCommand; refuse all of them since none are declared.
+        if (parsed.Tokens.FirstOrDefault(static token => token.Type == TokenType.Directive) is { } directive)
+        {
+            return Refusals.Undeclared(ErrorCode.USAGE_ERROR, $"Unrecognized directive '{directive.Value}'.", directive.Value, []);
+        }
+
         Command command = parsed.CommandResult.Command;
         // The words as written are needed: the parser's tokens show neither the separator nor whether a value was a word of its own.
         string[] words = [.. args.TakeWhile(arg => arg != "--")];
@@ -51,10 +56,14 @@ internal static class CommandTree
         string? valueless = Valueless(parsed, words);
         bool group = command.Action is null;
         bool runs = parsed.Action == command.Action;
+        bool version = parsed.Action is PrintVersion;
         // The parser reads --name= as --name alone and takes the next word, if any, as its value, and takes an option
         // name as the value of an option written without one; asked for help or the version, it would not look at the
         // line at all.
-        if (empty is null && valueless is null && parsed.Action is not ParseErrorAction && !(runs && (group || stray is not null)))
+        if (empty is null && valueless is null && parsed.Action is not ParseErrorAction
+            && !((runs || version) && stray is not null)
+            && !(runs && group)
+            && !(version && (parsed.Errors.Count > 0 || parsed.UnmatchedTokens.Count > 0)))
         {
             return null;
         }
@@ -108,9 +117,8 @@ internal static class CommandTree
     private static string? Valueless(ParseResult parsed, string[] words)
     {
         HashSet<string> valued = [.. parsed.CommandResult.Command.Options.Where(option => option.Arity.MinimumNumberOfValues > 0).Select(option => option.Name)];
-        // Only the names that start with -: on Linux /h is a path.
         HashSet<string> help = [.. parsed.RootCommandResult.Command.Options.OfType<HelpOption>()
-            .SelectMany(option => option.Aliases.Append(option.Name)).Where(name => name.StartsWith('-'))];
+            .SelectMany(option => option.Aliases.Append(option.Name))];
         return words.Where((word, at) => valued.Contains(word)
             && (at + 1 == words.Length || words[at + 1].StartsWith("--", StringComparison.Ordinal) || help.Contains(words[at + 1]))).FirstOrDefault();
     }
@@ -151,12 +159,12 @@ internal static class CommandTree
 
         if (parameter.Kind == ParameterKind.Flag)
         {
-            var flag = new Option<bool>(Spelling(parameter)) { Description = Help(parameter) };
+            var flag = new Option<bool>(ParameterBinder.Spelling(parameter)) { Arity = ArgumentArity.Zero, Description = Help(parameter) };
             command.Options.Add(flag);
             return parsed => parsed.GetValue(flag) ? [bool.TrueString] : [];
         }
 
-        Option option = parameter.Repeatable ? new Option<string[]>(Spelling(parameter)) : new Option<string>(Spelling(parameter));
+        Option option = parameter.Repeatable ? new Option<string[]>(ParameterBinder.Spelling(parameter)) : new Option<string>(ParameterBinder.Spelling(parameter));
         option.Description = Help(parameter);
         option.Required = parameter.Required;
         option.HelpName = ValueName(parameter);
@@ -167,22 +175,31 @@ internal static class CommandTree
     // A command whose format may be a file set takes either output option; which one applies is known only once the format is.
     private static Func<ParseResult, OutputRequest> AddOutputOptions(Command command, CommandSpec spec)
     {
-        bool file = spec.Output == OutputKind.File;
-        bool directory = spec.Output == OutputKind.Directory || (file && MayWriteFileSet(spec));
-        Option<string>? @out = file ? Add(command, new Option<string>("--out") { Required = !directory, HelpName = "path", Description = "The file to write." }) : null;
-        Option<bool>? overwrite = file ? Add(command, new Option<bool>("--overwrite") { Description = "Replace the file --out names when it exists." }) : null;
-        Option<string>? outDir = directory ? Add(command, new Option<string>("--out-dir") { Required = !file, HelpName = "path", Description = "The new directory to write the files into." }) : null;
+        Option<string>? @out = null;
+        Option<bool>? overwrite = null;
+        Option<string>? outDir = null;
+        foreach (Parameter parameter in OutputTarget.OptionsFor(spec))
+        {
+            string spelling = ParameterBinder.Spelling(parameter);
+            if (parameter.Name == "out")
+            {
+                @out = Add(command, new Option<string>(spelling) { Required = parameter.Required, HelpName = "path", Description = parameter.Help });
+            }
+            else if (parameter.Name == "overwrite")
+            {
+                overwrite = Add(command, new Option<bool>(spelling) { Arity = ArgumentArity.Zero, Description = parameter.Help });
+            }
+            else if (parameter.Name == "out-dir")
+            {
+                outDir = Add(command, new Option<string>(spelling) { Required = parameter.Required, HelpName = "path", Description = parameter.Help });
+            }
+        }
+
         return parsed => new OutputRequest(
             @out is null ? null : parsed.GetValue(@out),
             outDir is null ? null : parsed.GetValue(outDir),
             overwrite is not null && parsed.GetValue(overwrite));
     }
-
-    public static bool MayWriteFileSet(CommandSpec spec) =>
-        spec.Parameters.Any(parameter => ChoosesOutput(parameter) && parameter.Formats!.Any(format => format.FileSet));
-
-    /// <summary>Whether the format a caller gives this parameter decides what the command writes; a repeated one names several, so it decides nothing.</summary>
-    public static bool ChoosesOutput(Parameter parameter) => parameter.Kind == ParameterKind.Format && !parameter.Repeatable;
 
     private static T Add<T>(Command command, T option)
         where T : Option
@@ -196,18 +213,9 @@ internal static class CommandTree
     private static string Help(Parameter parameter)
     {
         string? fallback = parameter.Default is null ? null : $"default {parameter.Default}";
-        string limits = string.Join("; ", new[] { Range(parameter), fallback }.Where(part => part is not null));
+        string limits = string.Join("; ", new[] { ParameterBinder.Range(parameter), fallback }.Where(part => part is not null));
         return limits.Length == 0 ? parameter.Help : $"{parameter.Help} ({limits})";
     }
-
-    /// <summary>The bounds a parameter declares, as its help and its range error name them; null when it declares none.</summary>
-    public static string? Range(Parameter parameter) => (parameter.Min, parameter.Max) switch
-    {
-        ({ } min, { } max) => $"{min} to {max}",
-        ({ } min, null) => $"min {min}",
-        (null, { } max) => $"max {max}",
-        (null, null) => null,
-    };
 
     private static string? ValueName(Parameter parameter) => parameter.Kind switch
     {
@@ -216,7 +224,7 @@ internal static class CommandTree
         ParameterKind.InputFile => "path",
         ParameterKind.Secret => "variable",
         ParameterKind.Json => "path|json",
-        ParameterKind.Integer or ParameterKind.Number => "number",
+        ParameterKind.Integer => "number",
         ParameterKind.Text => "text",
         // A flag's option takes no value to name.
         ParameterKind.Flag => null,

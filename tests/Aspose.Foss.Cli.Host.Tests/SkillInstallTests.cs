@@ -187,8 +187,9 @@ public class SkillInstallTests
             },
         };
 
-        Expect.Failure(InProcessCli.Run([racing], "skill", "install", "--dir", workspace.Root), "OUTPUT_EXISTS", 5);
+        JsonObject error = Expect.Failure(InProcessCli.Run([racing], "skill", "install", "--dir", workspace.Root), "OUTPUT_EXISTS", 5);
 
+        Assert.Contains("another writer created it while the command ran.", (string)error["message"]!, StringComparison.Ordinal);
         Assert.Equal(["aspose-foss", Path.Combine("aspose-foss", Index)], Contents(workspace.Root).Keys);
         Assert.Equal("rival", File.ReadAllText(InSkill(workspace.Root, Index)));
     }

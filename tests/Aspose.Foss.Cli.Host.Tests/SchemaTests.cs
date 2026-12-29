@@ -76,7 +76,6 @@ public class SchemaTests
     [Theory]
     [InlineData("bind", "text", "text")]
     [InlineData("bind", "count", "integer")]
-    [InlineData("bind", "ratio", "number")]
     [InlineData("bind", "loud", "flag")]
     [InlineData("bind", "color", "choice")]
     [InlineData("bind", "to", "format")]
