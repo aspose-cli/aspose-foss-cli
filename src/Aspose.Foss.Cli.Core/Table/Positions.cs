@@ -17,9 +17,6 @@ public sealed class Positions
 
     public static Positions Of(object owner) => Owners.GetOrCreateValue(owner);
 
-    /// <summary>What a handle remembers to tell later whether its position still holds.</summary>
-    public int Version => changes.Count;
-
     /// <summary>
     /// The version of one line: changes only when <see cref="Changed"/> is called for <paramref name="line"/>,
     /// and passes straight into <see cref="Check"/>.
