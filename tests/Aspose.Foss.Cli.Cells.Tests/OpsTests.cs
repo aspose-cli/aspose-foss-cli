@@ -79,9 +79,12 @@ public sealed class OpsTests : IDisposable
     [Fact]
     public void Two_conditional_formats_with_the_same_first_area_are_ambiguous_and_nothing_is_written()
     {
-        Cli.CreateFails("ADDRESS_AMBIGUOUS", book,
+        JsonObject error = Cli.CreateFails("ADDRESS_AMBIGUOUS", book,
             """{"add": "conditionalFormatting", "in": "sheet/Sheet1", "args": {"area": "B2:B9", "type": "Expression", "formula1": "1"}}""",
             """{"add": "conditionalFormatting", "in": "sheet/Sheet1", "args": {"area": "B2:B9", "type": "Expression", "formula1": "2"}}""");
+
+        Assert.Equal(1, (int)error["details"]!["index"]!);
+        Assert.Equal("sheet/Sheet1/conditionalFormatting/B2:B9", (string?)error["details"]!["at"]);
     }
 
     // Rows that hold only on some objects: absent elsewhere, and a set of them names the rows the object has.

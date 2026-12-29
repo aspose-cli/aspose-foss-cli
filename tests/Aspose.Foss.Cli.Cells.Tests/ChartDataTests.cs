@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
 
 namespace Aspose.Foss.Cli.Cells.Tests;
@@ -15,10 +16,13 @@ public sealed class ChartDataTests : IDisposable
     [InlineData("<Plan>")]
     public void A_chart_whose_data_holds_an_ampersand_or_a_less_than_sign_is_FEATURE_UNSUPPORTED_and_writes_nothing(string sheet)
     {
-        Cli.CreateFails("FEATURE_UNSUPPORTED", workspace.PathOf("book.xlsx"),
+        JsonObject error = Cli.CreateFails("FEATURE_UNSUPPORTED", workspace.PathOf("book.xlsx"),
             $$$"""{"add": "sheet", "in": "workbook", "args": {"name": "{{{sheet}}}"}}""",
             $$$"""{"do": "write_values", "args": {"cell": "sheet/{{{sheet}}}/cell/B2", "values": [[1], [3], [2]]}}""",
             $$$"""{"add": "chart", "in": "sheet/{{{sheet}}}", "args": {"type": "Line", "data": "'{{{sheet}}}'!$B$2:$B$4", "area": "F2:M18"}}""");
+
+        Assert.Equal(2, (int)error["details"]!["index"]!);
+        Assert.Contains("args.data", (string?)error["message"]);
     }
 
     // XML text cannot hold ]]>. No sheet name holds a bracket, so the data names a sheet that is not there.
@@ -41,5 +45,15 @@ public sealed class ChartDataTests : IDisposable
             """{"add": "chart", "in": "sheet/R&D", "args": {"type": "Line", "data": "Sheet1!$B$2:$B$4", "area": "F2:M18"}}""");
 
         SavedPackage.AssertWellFormed(book);
+    }
+
+    [Fact]
+    public void A_chart_with_empty_data_is_OPS_INVALID_and_writes_nothing()
+    {
+        JsonObject error = Cli.CreateFails("OPS_INVALID", workspace.PathOf("book.xlsx"),
+            """{"do": "write_values", "args": {"cell": "sheet/Sheet1/cell/B2", "values": [[1], [3], [2]]}}""",
+            """{"add": "chart", "in": "sheet/Sheet1", "args": {"type": "Line", "data": "", "area": "F2:M18"}}""");
+
+        Assert.Equal(1, (int)error["details"]!["index"]!);
     }
 }

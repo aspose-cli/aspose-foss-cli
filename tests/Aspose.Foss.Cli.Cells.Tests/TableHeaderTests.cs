@@ -29,10 +29,23 @@ public sealed class TableHeaderTests : IDisposable
     [Theory]
     [InlineData("""{"set": "sheet/Sheet1/cell/C2", "props": {"value": 7}}""")]
     [InlineData("""{"set": "sheet/Sheet1/cell/C2", "props": {"value": "region"}}""")]
+    [InlineData("""{"set": "sheet/Sheet1/cell/C2", "props": {"value": "Quarter", "formula": "\"Quarter\""}}""")]
     public void A_header_cell_that_a_later_operation_of_the_batch_changes_is_held_to_the_same_rule(string change)
     {
         JsonObject error = Cli.CreateFails("FEATURE_UNSUPPORTED", workspace.PathOf("book.xlsx"), Values("""["Region", "Quarter", "Total"]"""), AddTable, change);
 
+        Assert.Contains("C2", (string?)error["message"]);
+    }
+
+    [Fact]
+    public void A_header_cell_holding_a_formula_is_FEATURE_UNSUPPORTED_naming_the_cell_and_writes_nothing()
+    {
+        JsonObject error = Cli.CreateFails("FEATURE_UNSUPPORTED", workspace.PathOf("book.xlsx"),
+            Values("""["Region", "Quarter", "Total"]"""),
+            """{"set": "sheet/Sheet1/cell/C2", "props": {"value": "Quarter", "formula": "\"Quarter\""}}""",
+            AddTable);
+
+        Assert.Equal("sheet/Sheet1/table/1", (string?)error["details"]!["at"]);
         Assert.Contains("C2", (string?)error["message"]);
     }
 

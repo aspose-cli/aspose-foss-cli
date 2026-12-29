@@ -218,4 +218,17 @@ public sealed class ActionTests : IDisposable
         Assert.Equal(1, (int)error["details"]!["index"]!);
         Assert.Contains("args.style.font.size", (string?)error["message"]);
     }
+
+    [Fact]
+    public void Apply_style_and_cell_style_set_both_refuse_an_empty_number_format_identically()
+    {
+        const string EmptyFormat = """{"numberFormat": ""}""";
+
+        JsonObject applied = Cli.CreateFails("OPS_INVALID", book, First, ApplyStyle("A1:A1", EmptyFormat));
+        JsonObject set = Cli.CreateFails("OPS_INVALID", book, First, """{"set": "sheet/Sheet1/cell/A1/style", "props": """ + EmptyFormat + "}");
+
+        Assert.Equal((1, 1), ((int)applied["details"]!["index"]!, (int)set["details"]!["index"]!));
+        Assert.Contains("args.style.numberFormat", (string?)applied["message"]);
+        Assert.Contains("props.numberFormat", (string?)set["message"]);
+    }
 }

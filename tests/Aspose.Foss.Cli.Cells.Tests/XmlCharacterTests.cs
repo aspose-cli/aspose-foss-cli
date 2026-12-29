@@ -84,6 +84,23 @@ public sealed class XmlCharacterTests : IDisposable
         Assert.Equal(text, (string?)cell["props"]!["value"]);
     }
 
+    [Fact]
+    public void Savable_refusals_report_the_nested_property_path_and_target_address()
+    {
+        JsonObject author = Cli.CreateFails("FEATURE_UNSUPPORTED", book,
+            """{"set": "workbook", "props": {"author": "bad\u0007text"}}""");
+
+        Assert.Equal(0, (int)author["details"]!["index"]!);
+        Assert.Equal("workbook", (string?)author["details"]!["at"]);
+        Assert.Contains("props.author", (string?)author["message"]);
+
+        JsonObject style = Cli.CreateFails("FEATURE_UNSUPPORTED", book,
+            """{"do": "apply_style", "args": {"range": "sheet/Sheet1/range/A1:A1", "style": {"font.name": "bad_x0041_font"}}}""");
+
+        Assert.Equal(0, (int)style["details"]!["index"]!);
+        Assert.Contains("args.style.font.name", (string?)style["message"]);
+    }
+
     private static string Op(string place, string text) => (place switch
     {
         "page header" => new JsonObject { ["set"] = "sheet/Sheet1/pageSetup", ["props"] = new JsonObject { ["centerHeader"] = text } },
