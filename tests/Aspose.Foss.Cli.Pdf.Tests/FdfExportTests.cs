@@ -51,12 +51,12 @@ public class FdfExportTests
     // 0xA0 is the euro sign, 0x7F to 0x9F other signs or none, and 0xAD and the control codes but tab, line
     // feed and carriage return no letter at all.
     [Theory]
-    [InlineData("Net\u00A0price")]
-    [InlineData("co\u00ADoperate")]
-    [InlineData("Pad\u0080")]
-    [InlineData("Del\u007F")]
-    [InlineData("Bell\u0007")]
-    public void Form_fdf_of_a_value_PDFDocEncoding_reads_as_other_text_is_FEATURE_UNSUPPORTED_naming_the_field_and_writes_nothing(string value)
+    [InlineData("Net\u00A0price", true)]
+    [InlineData("co\u00ADoperate", true)]
+    [InlineData("Pad\u0080", true)]
+    [InlineData("Del\u007F", true)]
+    [InlineData("Bell\u0007", false)]
+    public void Form_fdf_of_a_value_PDFDocEncoding_reads_as_other_text_is_FEATURE_UNSUPPORTED_naming_the_field_and_writes_nothing(string value, bool xfdfAvailable)
     {
         using var workspace = new Workspace();
         string input = TwoFields(workspace.PathOf("in.pdf"), "Remark", value);
@@ -64,7 +64,8 @@ public class FdfExportTests
 
         JsonObject error = Expect.Failure(Cli.Run("pdf", "extract", input, "--what", "form-fdf", "--out-dir", target), "FEATURE_UNSUPPORTED", 6);
 
-        Assert.Equal(["form-json", "form-xfdf"], Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
+        string[] expected = xfdfAvailable ? ["form-json", "form-xfdf"] : ["form-json"];
+        Assert.Equal(expected, Expect.Strings(error["details"]!["available"]).Order(StringComparer.Ordinal));
         Assert.Contains("Remark", (string?)error["message"]);
         Assert.False(Path.Exists(target));
         Assert.Empty(Expect.Stages(workspace.Root));
@@ -154,6 +155,43 @@ public class FdfExportTests
 
         byte[] fdf = File.ReadAllBytes(Path.Combine(target, "form.fdf"));
         Assert.True(RawPdf.IndexOf(fdf, Encoding.Latin1.GetBytes($"({value})")) >= 0, Encoding.Latin1.GetString(fdf));
+    }
+
+    [Theory]
+    [InlineData("Remark", "Bell\u0007")]
+    [InlineData("Bell\u0007", "Plain")]
+    public void Form_xfdf_of_a_field_with_xml_illegal_control_char_is_FEATURE_UNSUPPORTED_offering_form_json_which_succeeds(string name, string value)
+    {
+        using var workspace = new Workspace();
+        string input = TwoFields(workspace.PathOf("in.pdf"), name, value);
+        string xfdfTarget = workspace.PathOf("xfdf");
+        string jsonTarget = workspace.PathOf("json");
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "extract", input, "--what", "form-xfdf", "--out-dir", xfdfTarget), "FEATURE_UNSUPPORTED", 6);
+
+        Assert.Equal(["form-json"], Expect.Strings(error["details"]!["available"]));
+        Assert.False(Path.Exists(xfdfTarget));
+        Assert.Empty(Expect.Stages(workspace.Root));
+
+        JsonObject jsonResult = Expect.Success(Cli.Run("pdf", "extract", input, "--what", "form-json", "--out-dir", jsonTarget));
+        Assert.Equal([("form.json", "document")], Cli.Objects(jsonResult["items"]).Select(item => ((string)item["file"]!, (string)item["at"]!)));
+        Assert.True(File.Exists(Path.Combine(jsonTarget, "form.json")));
+    }
+
+    [Theory]
+    [InlineData("备注", "张三")]
+    [InlineData("emoji", "🍜 𠮷野家")]
+    public void Form_xfdf_succeeds_with_valid_unicode_text(string name, string value)
+    {
+        using var workspace = new Workspace();
+        string input = TwoFields(workspace.PathOf("in.pdf"), name, value);
+        string target = workspace.PathOf("xfdf");
+
+        JsonObject result = Expect.Success(Cli.Run("pdf", "extract", input, "--what", "form-xfdf", "--out-dir", target));
+
+        Assert.Equal([("form.xfdf", "document")], Cli.Objects(result["items"]).Select(item => ((string)item["file"]!, (string)item["at"]!)));
+        string xfdf = File.ReadAllText(Path.Combine(target, "form.xfdf"));
+        Assert.Contains(value, xfdf);
     }
 
     /// <summary>One page with the text field "name" (value "Ann") and a second one whose name and value are written in UTF-16, as a PDF can hold any letter.</summary>

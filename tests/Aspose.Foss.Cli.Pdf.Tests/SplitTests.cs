@@ -142,6 +142,31 @@ public class SplitTests
     }
 
     [Fact]
+    public void An_input_encrypted_with_an_owner_password_alone_split_with_password_env_still_opens_without_one_and_keeps_restrictions()
+    {
+        using var workspace = new Workspace();
+        using var owner = new PasswordVariable("owner-secret");
+        string input = Engine.Make(workspace.PathOf("in.pdf"), [new PageSpec("One"), new PageSpec("Two")], also: document =>
+            document.Encrypt("", owner.Value, DocumentPrivilege.Print, CryptoAlgorithm.AESx128));
+        string parts = workspace.PathOf("parts");
+        int restrictions;
+        using (Document original = Engine.Open(input))
+        {
+            restrictions = original.Permissions;
+        }
+
+        Expect.Success(Cli.Run("pdf", "split", input, "--password-env", owner.Name, "--pages", "1", "--out-dir", parts));
+
+        string part = Path.Combine(parts, "part-1.pdf");
+        Assert.True(Engine.OpensWithoutPassword(part));
+        Assert.Equal(["One"], Engine.PageTexts(part));
+        using Document saved = Engine.Open(part);
+        Assert.True(saved.IsEncrypted);
+        Assert.Equal(restrictions, saved.Permissions);
+        Assert.Equal(CryptoAlgorithm.AESx128, saved.CryptoAlgorithm);
+    }
+
+    [Fact]
     public void A_page_past_the_end_is_PAGE_NOT_FOUND_and_publishes_nothing()
     {
         using var workspace = new Workspace();
@@ -150,7 +175,8 @@ public class SplitTests
 
         JsonObject error = Expect.Failure(Cli.Run("pdf", "split", input, "--pages", "1", "--pages", "2-3", "--out-dir", parts), "PAGE_NOT_FOUND", 4);
 
-        Assert.Equal(("3", "1-2"), ((string?)error["details"]!["requested"], (string?)error["details"]!["available"]));
+        Assert.Equal("3", (string?)error["details"]!["requested"]);
+        Assert.Equal(["1", "2"], Expect.Strings(error["details"]!["available"]));
         Assert.False(Directory.Exists(parts));
         Assert.Empty(Expect.Stages(workspace.Root));
     }

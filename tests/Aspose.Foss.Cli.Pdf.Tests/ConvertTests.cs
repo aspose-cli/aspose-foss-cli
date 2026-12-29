@@ -144,6 +144,65 @@ public partial class ConvertTests
         Assert.False(Path.Exists(workspace.PathOf(name)));
     }
 
+    [Fact]
+    public void Converting_a_zero_page_pdf_to_tiff_is_FEATURE_UNSUPPORTED_and_writes_nothing()
+    {
+        using var workspace = new Workspace();
+        string empty = workspace.PathOf("empty.pdf");
+        Expect.Success(Cli.Run("pdf", "create", "--out", empty));
+        string output = workspace.PathOf("out.tiff");
+
+        Expect.Failure(Cli.Run("pdf", "convert", empty, "--to", "tiff", "--out", output), "FEATURE_UNSUPPORTED", 6);
+
+        Assert.False(File.Exists(output));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    public static TheoryData<string, byte[]> InvalidTextBytes => new()
+    {
+        { "latin1", [0x43, 0x61, 0x66, 0xE9] },
+        { "gbk", [0xBC, 0xBE, 0xB6, 0xC8] },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidTextBytes))]
+    public void Converting_txt_with_invalid_utf8_bytes_to_pdf_is_OPTION_INVALID_and_writes_nothing(string name, byte[] bytes)
+    {
+        using var workspace = new Workspace();
+        string input = workspace.Write($"{name}.txt", bytes);
+        string output = workspace.PathOf("out.pdf");
+
+        Expect.Failure(Cli.Run("pdf", "convert", input, "--to", "pdf", "--out", output), "OPTION_INVALID", 2);
+
+        Assert.False(File.Exists(output));
+        Assert.Empty(Expect.Stages(workspace.Root));
+    }
+
+    [Theory]
+    [InlineData("utf8")]
+    [InlineData("utf16le-bom")]
+    public void Converting_valid_utf8_or_utf16_le_bom_txt_to_pdf_preserves_unicode_text(string encoding)
+    {
+        using var workspace = new Workspace();
+        // Latin accented characters are in every platform's default PDF font (no optional CJK font dependency on Linux CI).
+        const string expected = "Café résumé naïve";
+        byte[] bytes = encoding == "utf16le-bom"
+            ? [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(expected)]
+            : new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(expected);
+        string input = workspace.Write($"{encoding}.txt", bytes);
+        string output = workspace.PathOf("out.pdf");
+
+        Expect.Success(Cli.Run("pdf", "convert", input, "--to", "pdf", "--out", output));
+        JsonObject read = Expect.Success(Cli.Run("pdf", "read", output, "--at", "page/1"));
+
+        string text = (string)Assert.Single(Cli.Objects(read["objects"]))["props"]!["text"]!;
+        Assert.Contains("Café", text);
+        Assert.Contains("résumé", text);
+        Assert.Contains("naïve", text);
+        Assert.DoesNotContain('?', text);
+        Assert.DoesNotContain('\uFFFD', text);
+    }
+
     private static string Extension(string target) => target switch
     {
         "tiff" => ".tiff",

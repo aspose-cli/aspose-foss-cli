@@ -32,6 +32,7 @@ public class RedactTests
     [Theory]
     [InlineData("100 200 300")]
     [InlineData("a b c d")]
+    [InlineData("10\t 20\n 30 40")]
     public void A_rect_that_is_not_four_numbers_is_OPS_INVALID_and_writes_nothing(string rect)
     {
         using var workspace = new Workspace();
@@ -39,9 +40,23 @@ public class RedactTests
         string output = workspace.PathOf("out.pdf");
 
         Expect.Failure(
-            Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "{{{rect}}}"}}]}""", "--out", output),
+            Cli.Run("pdf", "edit", input, "--ops", $$$"""{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": {{{Cli.Json(rect)}}}}}]}""", "--out", output),
             "OPS_INVALID",
             4);
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void Redact_area_with_null_color_is_OPS_INVALID_and_writes_nothing()
+    {
+        using var workspace = new Workspace();
+        string input = Samples.Secret(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+        const string Ops = """{"ops": [{"do": "redact_area", "args": {"page": "page/1", "rect": "60 690 300 730", "color": null}}]}""";
+
+        JsonObject error = Expect.Failure(Cli.Run("pdf", "edit", input, "--ops", Ops, "--out", output), "OPS_INVALID", 4);
+
+        Assert.Equal(0, (int)error["details"]!["index"]!);
         Assert.False(File.Exists(output));
     }
 

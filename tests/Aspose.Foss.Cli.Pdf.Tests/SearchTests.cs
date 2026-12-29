@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Aspose.Foss.Cli.TestKit;
@@ -78,6 +79,37 @@ public class SearchTests
         JsonObject hit = Assert.Single(Cli.Objects(result["hits"]));
         Assert.Equal("page/1", (string?)hit["at"]);
         Assert.Equal("1234", (string?)hit["text"]);
+        Assert.False(string.IsNullOrEmpty((string?)hit["rect"]));
+    }
+
+    [Fact]
+    public void Search_with_regex_honors_match_case_and_returns_rects()
+    {
+        using var workspace = new Workspace();
+        string file = Engine.Make(workspace.PathOf("in.pdf"), "Order ABC-123", "Order abc-456");
+
+        JsonObject[] insensitive = Cli.Objects(Expect.Success(Cli.Run("pdf", "search", file, "--pattern", "abc-[0-9]{3}", "--regex"))["hits"]);
+        JsonObject[] sensitive = Cli.Objects(Expect.Success(Cli.Run("pdf", "search", file, "--pattern", "abc-[0-9]{3}", "--regex", "--match-case"))["hits"]);
+
+        Assert.Equal([("page/1", "ABC-123"), ("page/2", "abc-456")], insensitive.Select(hit => ((string)hit["at"]!, (string)hit["text"]!)));
+        Assert.All(insensitive, hit => Assert.False(string.IsNullOrEmpty((string?)hit["rect"])));
+        JsonObject only = Assert.Single(sensitive);
+        Assert.Equal(("page/2", "abc-456"), ((string)only["at"]!, (string)only["text"]!));
+        Assert.False(string.IsNullOrEmpty((string?)only["rect"]));
+    }
+
+    [Fact]
+    public void Search_with_backtracking_regex_times_out_promptly_as_OPTION_INVALID()
+    {
+        using var workspace = new Workspace();
+        string file = Engine.Make(workspace.PathOf("in.pdf"), new string('a', 30) + "!");
+
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        CliRun run = Cli.Run("pdf", "search", file, "--pattern", "(a+)+b", "--regex");
+        stopwatch.Stop();
+
+        Expect.Failure(run, "OPTION_INVALID", 2);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15), $"regex timeout took {stopwatch.Elapsed}");
     }
 
     [Theory]
@@ -144,5 +176,32 @@ public class SearchTests
         JsonObject result = Expect.Success(Cli.Run("pdf", "search", file, "--pattern", "Item", "--at", "page/2"));
 
         Assert.Equal(["page/2"], Cli.Objects(result["hits"]).Select(hit => (string)hit["at"]!));
+    }
+
+    [Theory]
+    [InlineData("", false, false)]
+    [InlineData("^", true, false)]
+    [InlineData(".*", true, true)]
+    public void Empty_and_zero_width_patterns_never_emit_empty_text_or_degenerate_rects(string pattern, bool regex, bool expectHits)
+    {
+        using var workspace = new Workspace();
+        string file = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
+        string[] args = regex
+            ? ["pdf", "search", file, "--pattern", pattern, "--regex"]
+            : ["pdf", "search", file, "--pattern", pattern];
+
+        JsonObject[] hits = Cli.Objects(Expect.Success(Cli.Run(args))["hits"]);
+
+        Assert.Equal(expectHits, hits.Length > 0);
+        Assert.All(hits, hit =>
+        {
+            Assert.NotEmpty((string)hit["text"]!);
+            if (hit["rect"] is JsonNode node)
+            {
+                double[] rect = [.. ((string)node!).Split(' ').Select(part => double.Parse(part, CultureInfo.InvariantCulture))];
+                Assert.Equal(4, rect.Length);
+                Assert.True(rect[2] > rect[0] && rect[3] > rect[1], $"degenerate rect: {node}");
+            }
+        });
     }
 }

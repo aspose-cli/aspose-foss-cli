@@ -55,6 +55,73 @@ public class BookmarkTests
         Assert.False(report.ContainsKey("now"));
     }
 
+    [Theory]
+    [InlineData("page/2", "page/2", null)]
+    [InlineData("page/1", "page/1", null)]
+    [InlineData("page/2", "page/1", 1)]
+    public void Bookmark_added_and_page_deleted_in_same_batch_updates_or_omits_target_page(string bookmarkPage, string deletedPage, int? expectedPage)
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
+        string output = workspace.PathOf("out.pdf");
+
+        JsonObject edit = Cli.Edit(input, output, $$$"""
+            {"ops": [
+                {"add": "bookmark", "in": "document", "args": {"title": "Target", "page": "{{{bookmarkPage}}}"}},
+                {"delete": "{{{deletedPage}}}"}
+            ]}
+            """);
+
+        JsonObject addNow = Cli.Objects(edit["ops"])[0]["now"]!.AsObject();
+        AssertBookmarkPage(addNow, expectedPage);
+
+        JsonObject[] objects = Cli.Objects(Expect.Success(Cli.Run("pdf", "read", output))["objects"]);
+        JsonObject docProps = objects.Single(item => (string?)item["at"] == "document")["props"]!.AsObject();
+        Assert.Equal(1, (int)docProps["pageCount"]!);
+        JsonObject bookmarkProps = objects.Single(item => (string?)item["at"] == "bookmark/1")["props"]!.AsObject();
+        Assert.Equal("Target", (string?)bookmarkProps["title"]);
+        AssertBookmarkPage(bookmarkProps, expectedPage);
+    }
+
+    [Fact]
+    public void Nested_bookmark_targeting_a_page_deleted_in_same_batch_has_no_page_after_save()
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Make(workspace.PathOf("in.pdf"), "Alpha", "Beta");
+        string output = workspace.PathOf("out.pdf");
+
+        JsonObject edit = Cli.Edit(input, output, """
+            {"ops": [
+                {"add": "bookmark", "in": "document", "args": {"title": "Parent", "page": "page/1"}},
+                {"add": "bookmark", "in": "bookmark/1", "args": {"title": "Child", "page": "page/2"}},
+                {"delete": "page/2"}
+            ]}
+            """);
+
+        JsonObject[] reports = Cli.Objects(edit["ops"]);
+        AssertBookmarkPage(reports[0]["now"]!.AsObject(), 1);
+        Assert.Equal("bookmark/1/bookmark/1", (string?)reports[1]["at"]);
+        AssertBookmarkPage(reports[1]["now"]!.AsObject(), null);
+
+        JsonObject[] objects = Cli.Objects(Expect.Success(Cli.Run("pdf", "read", output))["objects"]);
+        AssertBookmarkPage(objects.Single(item => (string?)item["at"] == "bookmark/1")["props"]!.AsObject(), 1);
+        JsonObject childProps = objects.Single(item => (string?)item["at"] == "bookmark/1/bookmark/1")["props"]!.AsObject();
+        Assert.Equal("Child", (string?)childProps["title"]);
+        AssertBookmarkPage(childProps, null);
+    }
+
+    private static void AssertBookmarkPage(JsonObject props, int? expectedPage)
+    {
+        if (expectedPage is int page)
+        {
+            Assert.Equal(page, (int)props["page"]!);
+        }
+        else
+        {
+            Assert.False(props.ContainsKey("page"), props.ToJsonString());
+        }
+    }
+
     /// <summary>Each top-level bookmark as "title -> page", with its children in brackets.</summary>
     private static string[] Outline(string path)
     {

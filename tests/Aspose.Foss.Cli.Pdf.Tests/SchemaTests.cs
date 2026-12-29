@@ -70,7 +70,7 @@ public class SchemaTests
     [InlineData("extract", "directory", "--password-env,--what,<file>")]
     [InlineData("sign", "file", "--certificate,--certificate-password-env,--contact,--location,--page,--password-env,--reason,--rect,<file>")]
     [InlineData("validate", "none", "--password-env,--profile,<file>")]
-    [InlineData("convert", "file", "--password-env,--to,<file>")]
+    [InlineData("convert", "fileOrDirectory", "--password-env,--to,<file>")]
     public void Each_command_of_the_second_milestone_takes_the_options_the_contract_names(string command, string output, string options)
     {
         JsonObject document = Expect.Success(Cli.Run("schema", "pdf/" + command));
@@ -120,6 +120,38 @@ public class SchemaTests
         JsonObject pages = Parameter(Expect.Success(Cli.Run("schema", "pdf/split")), "pages");
 
         Assert.Equal(("text", true, true), ((string?)pages["kind"], Flag(pages, "required"), Flag(pages, "repeatable")));
+    }
+
+    [Theory]
+    [InlineData("split")]
+    [InlineData("render")]
+    public void Pages_parameter_help_notes_ascending_order(string command)
+    {
+        JsonObject pages = Parameter(Expect.Success(Cli.Run("schema", "pdf/" + command)), "pages");
+
+        Assert.Contains("ascending", (string?)pages["help"], StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Create_and_convert_publish_output_options_and_written_formats()
+    {
+        JsonObject create = Expect.Success(Cli.Run("schema", "pdf/create"));
+        Assert.Equal("file", (string?)create["output"]);
+        Assert.Equal(
+            [("--out", "text", true), ("--overwrite", "flag", false)],
+            Cli.Objects(create["outputOptions"]).Select(option => ((string)option["option"]!, (string)option["kind"]!, Flag(option, "required"))));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""[{"id": "pdf", "extensions": [".pdf"]}]"""), create["writes"]), create.ToJsonString());
+
+        JsonObject convert = Expect.Success(Cli.Run("schema", "pdf/convert"));
+        Assert.Equal("fileOrDirectory", (string?)convert["output"]);
+        Assert.Equal(
+            [("--out", "text", false), ("--overwrite", "flag", false), ("--out-dir", "text", false)],
+            Cli.Objects(convert["outputOptions"]).Select(option => ((string)option["option"]!, (string)option["kind"]!, Flag(option, "required"))));
+        Assert.False(convert.ContainsKey("writes"));
+        string[] parameterOptions = [.. Cli.Objects(convert["parameters"]).Select(parameter => (string)parameter["option"]!)];
+        Assert.DoesNotContain("--out", parameterOptions);
+        Assert.DoesNotContain("--overwrite", parameterOptions);
+        Assert.DoesNotContain("--out-dir", parameterOptions);
     }
 
     private static JsonObject Parameter(JsonObject document, string name) =>

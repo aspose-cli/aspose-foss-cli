@@ -57,7 +57,7 @@ public class FormTests
             "OPS_INVALID",
             4);
 
-        Assert.Equal("Purple", (string?)error["details"]!["requested"]);
+        Assert.Equal(("field/color", "Purple"), ((string?)error["details"]!["at"], (string?)error["details"]!["requested"]));
         Assert.Equal(["Red", "Green", "Blue"], Expect.Strings(error["details"]!["available"]));
         Assert.False(File.Exists(output));
     }
@@ -275,6 +275,82 @@ public class FormTests
 
         Assert.Equal(("field/name", "checked"), ((string?)error["details"]!["at"], (string?)error["details"]!["requested"]));
         Assert.False(File.Exists(output));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("S")]
+    public void Setting_a_radio_group_to_an_unknown_option_is_OPS_INVALID_naming_its_options_and_writes_nothing(string? initial)
+    {
+        using var workspace = new Workspace();
+        string input = RadioGroup(workspace.PathOf("in.pdf"), initial);
+        string output = workspace.PathOf("out.pdf");
+        JsonObject before = Expect.Success(Cli.Run("pdf", "read", input, "--at", "field/size"))["objects"]![0]!["props"]!.AsObject();
+        Assert.Equal(["S", "L"], Expect.Strings(before["options"]));
+        Assert.Equal(initial ?? "", (string?)before["value"]);
+
+        JsonObject error = Expect.Failure(
+            Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "field/size", "props": {"value": "XL"}}]}""", "--out", output),
+            "OPS_INVALID",
+            4);
+
+        Assert.Equal(("field/size", "XL"), ((string?)error["details"]!["at"], (string?)error["details"]!["requested"]));
+        Assert.Equal(["S", "L"], Expect.Strings(error["details"]!["available"]));
+        Assert.False(File.Exists(output));
+    }
+
+    [Theory]
+    [InlineData(null, "S")]
+    [InlineData("S", "L")]
+    public void Setting_a_radio_group_to_one_of_its_options_persists_and_reads_back(string? initial, string selected)
+    {
+        using var workspace = new Workspace();
+        string input = RadioGroup(workspace.PathOf("in.pdf"), initial);
+        string output = workspace.PathOf("out.pdf");
+
+        JsonObject report = Assert.Single(Cli.Objects(Cli.Edit(input, output, $$$"""{"ops": [{"set": "field/size", "props": {"value": "{{{selected}}}"}}]}""")["ops"]));
+
+        Assert.Equal(selected, (string?)report["now"]!["value"]);
+        JsonObject after = Expect.Success(Cli.Run("pdf", "read", output, "--at", "field/size"))["objects"]![0]!["props"]!.AsObject();
+        Assert.Equal(selected, (string?)after["value"]);
+        Assert.Equal([selected], Expect.Strings(after["selectedValues"]));
+        using Document saved = Engine.Open(output);
+        Assert.Equal(selected, saved.Form.FindByName("size")!.Value);
+    }
+
+    [Fact]
+    public void Setting_value_on_a_check_box_is_OPS_INVALID_pointing_to_checked_while_read_still_exposes_value()
+    {
+        using var workspace = new Workspace();
+        string input = Engine.Rich(workspace.PathOf("in.pdf"));
+        string output = workspace.PathOf("out.pdf");
+        JsonObject props = Expect.Success(Cli.Run("pdf", "read", input, "--at", "field/agree"))["objects"]![0]!["props"]!.AsObject();
+        Assert.Equal("", (string?)props["value"]);
+
+        JsonObject error = Expect.Failure(
+            Cli.Run("pdf", "edit", input, "--ops", """{"ops": [{"set": "field/agree", "props": {"value": "Yes"}}]}""", "--out", output),
+            "OPS_INVALID",
+            4);
+
+        Assert.Equal(("field/agree", "value"), ((string?)error["details"]!["at"], (string?)error["details"]!["requested"]));
+        Assert.Contains("checked", Expect.Strings(error["details"]!["available"]));
+        Assert.False(File.Exists(output));
+    }
+
+    private static string RadioGroup(string path, string? selected)
+    {
+        string value = selected is null ? "" : $" /V /{selected}";
+        string smallState = selected == "S" ? "/S" : "/Off";
+        string largeState = selected == "L" ? "/L" : "/Off";
+        return new RawPdf()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [5 0 R 6 0 R] >>")
+            .Object(4, $"<< /FT /Btn /Ff 49152 /T (size){value} /Kids [5 0 R 6 0 R] >>")
+            .Object(5, $"<< /Type /Annot /Subtype /Widget /Parent 4 0 R /AS {smallState} /Rect [72 500 92 520] /P 3 0 R /AP << /N << /S 7 0 R /Off 7 0 R >> >> >>")
+            .Object(6, $"<< /Type /Annot /Subtype /Widget /Parent 4 0 R /AS {largeState} /Rect [100 500 120 520] /P 3 0 R /AP << /N << /L 7 0 R /Off 7 0 R >> >> >>")
+            .Stream(7, "/Type /XObject /Subtype /Form /BBox [0 0 20 20]", "")
+            .Save(path);
     }
 
     [Fact]
