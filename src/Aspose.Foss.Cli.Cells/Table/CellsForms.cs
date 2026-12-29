@@ -16,28 +16,51 @@ internal static partial class CellsForms
     private const string Reference = "[A-Z]{1,3}[1-9][0-9]{0,6}";
 
     /// <summary>A reference such as <c>B2</c>, inside the grid of an xlsx sheet.</summary>
-    public static ValueKind<string> CellKey { get; } = Checked(ValueKinds.Key("a1", Reference), static reference => A1.Parse(reference));
+    public static ValueKind<string> CellKey { get; } = ValueKinds.Key("a1", Reference, static reference => A1.Parse(reference));
 
     /// <summary>A range such as <c>A1:C3</c>, top left corner first, of at most <see cref="Area.MaxCells"/> cells.</summary>
-    public static ValueKind<string> RangeKey { get; } = Checked(ValueKinds.Key("a1:a1", $"{Reference}:{Reference}"), static range => Area.ParseRange(range));
+    public static ValueKind<string> RangeKey { get; } = ValueKinds.Key("a1:a1", $"{Reference}:{Reference}", static range => Area.ParseRange(range));
 
     /// <summary>An area such as <c>A1:C3</c>, top left corner first, of any size.</summary>
-    public static ValueKind<string> AreaKey { get; } = Checked(ValueKinds.Key("area", $"{Reference}:{Reference}"), static area => Area.Parse(area));
+    public static ValueKind<string> AreaKey { get; } = ValueKinds.Key("area", $"{Reference}:{Reference}", static area => Area.Parse(area));
 
     /// <summary>Where an object sits, such as <c>B2</c> or <c>B2:C3</c>; <c>B2:B2</c> names <c>B2</c> too.</summary>
-    public static ValueKind<string> PlaceKey { get; } = Checked(ValueKinds.Key("area", $"{Reference}(?::{Reference})?"), static area => Area.Parse(area));
+    public static ValueKind<string> PlaceKey { get; } = ValueKinds.Key("area", $"{Reference}(?::{Reference})?", static area => Area.Parse(area));
 
     /// <summary>A row number such as <c>3</c>, from 1.</summary>
-    public static ValueKind<string> RowKey { get; } = Checked(ValueKinds.Key("row", "[1-9][0-9]{0,6}"), static row => A1.RowNumber(row));
+    public static ValueKind<string> RowKey { get; } = ValueKinds.Key("row", "[1-9][0-9]{0,6}", static row => A1.RowNumber(row));
 
     /// <summary>Column letters such as <c>C</c>.</summary>
-    public static ValueKind<string> ColumnKey { get; } = Checked(ValueKinds.Key("column", "[A-Z]{1,3}"), static column => A1.ColumnNumber(column));
+    public static ValueKind<string> ColumnKey { get; } = ValueKinds.Key("column", "[A-Z]{1,3}", static column => A1.ColumnNumber(column));
 
     /// <summary>An area such as <c>A1:C3</c>, top left corner first, as an argument.</summary>
     public static ValueKind<Area> AreaForm { get; } = new(AreaKey.Schema, static written => Area.Parse(AreaKey.Decode(written)), static area => area.ToString());
 
     /// <summary>Text the engine can save: any but a character XML has not.</summary>
     public static ValueKind<string> Text { get; } = new(new JsonObject { ["type"] = "string" }, static written => Savable(ValueKinds.Text.Decode(written)), static text => text);
+
+    /// <summary>Non-empty text the engine can save.</summary>
+    public static ValueKind<string> NonEmptyText { get; } = new(
+        ValueKinds.NonEmptyText.Schema,
+        static written => Savable(ValueKinds.NonEmptyText.Decode(written)),
+        static text => text);
+
+    /// <summary>A formula written without its leading <c>=</c>.</summary>
+    public static ValueKind<string> Formula { get; } = new(
+        new JsonObject { ["type"] = "string", ["pattern"] = "^(?!=)" },
+        static written => Text.Decode(written) is var formula && !formula.StartsWith('=')
+            ? formula
+            : throw new FormatException("write the formula without a leading '='"),
+        static formula => formula);
+
+    /// <summary>Header or footer text: XML-savable text without Excel's section markers (<c>&amp;L</c>, <c>&amp;C</c>, <c>&amp;R</c>).</summary>
+    public static ValueKind<string> HeaderFooter { get; } = new(
+        new JsonObject { ["type"] = "string" },
+        static written => Text.Decode(written) is var text && SectionMarkerRegex().Match(text) is { Success: true } marker
+            ? throw new FormatException(
+                $"the header or footer text holds '{marker.Value}', which the engine treats as a section marker (&L, &C or &R) and splits across sections; write each section in its own left, center or right row")
+            : text,
+        static text => text);
 
     /// <summary>
     /// A name Excel takes for a defined name or a table: 1 to 255 characters, a letter, _ or \ first, then letters,
@@ -105,17 +128,23 @@ internal static partial class CellsForms
         },
         static rows => new JsonArray([.. rows.Select(static row => (JsonNode)new JsonArray([.. row.Select(Stored.Encode)]))]));
 
-    /// <summary>A color written <c>#RRGGBB</c>, or null for none: the form of <see cref="ValueKinds.Color"/>, on the engine's own color type.</summary>
     /// <summary>The patterns of a fill, of a cell's style and of a conditional format's rule alike.</summary>
     public static ValueKind<FillPattern> Patterns { get; } = ValueKinds.Enum(
         FillPattern.None, FillPattern.Solid, FillPattern.MediumGray, FillPattern.DarkGray, FillPattern.LightGray, FillPattern.Gray125, FillPattern.Gray0625,
         FillPattern.DarkHorizontal, FillPattern.DarkVertical, FillPattern.DarkDown, FillPattern.DarkUp, FillPattern.DarkGrid, FillPattern.DarkTrellis,
         FillPattern.LightHorizontal, FillPattern.LightVertical, FillPattern.LightDown, FillPattern.LightUp, FillPattern.LightGrid, FillPattern.LightTrellis);
 
+    /// <summary>A color written <c>#RRGGBB</c>, or null for none: the form of <see cref="ValueKinds.Color"/>, on the engine's own color type.</summary>
     public static ValueKind<EngineColor> Color { get; } = new(
         ValueKinds.Color.Schema,
         static written => ValueKinds.Color.Decode(written) is { IsEmpty: false } color ? EngineColor.FromArgb(255, color.R, color.G, color.B) : EngineColor.Empty,
         static color => color.Equals(EngineColor.Empty) ? null : ValueKinds.Color.Encode(System.Drawing.Color.FromArgb(255, color.R, color.G, color.B)));
+
+    /// <summary>A color written <c>#RRGGBB</c>, never null.</summary>
+    public static ValueKind<EngineColor> RequiredColor { get; } = new(
+        ValueKinds.RequiredColor.Schema,
+        static written => ValueKinds.RequiredColor.Decode(written) is var color ? EngineColor.FromArgb(255, color.R, color.G, color.B) : EngineColor.Empty,
+        Color.Encode);
 
     /// <summary>The reference of a chart's data, such as <c>Sheet1!$B$2:$B$9</c>.</summary>
     /// <remarks>
@@ -123,24 +152,39 @@ internal static partial class CellsForms
     /// name, leaves a chart part that is no XML and a file Excel cannot open, not even by repairing it.
     /// </remarks>
     public static ValueKind<string> ChartData { get; } = new(
-        new JsonObject { ["type"] = "string" },
+        ValueKinds.NonEmptyText.Schema,
         static written =>
         {
-            string data = Text.Decode(written);
+            string data = NonEmptyText.Decode(written);
             int at = data.AsSpan().IndexOfAny('&', '<');
             string? held = at >= 0 ? data[at].ToString() : data.Contains("]]>", StringComparison.Ordinal) ? "]]>" : null;
             return held is null
                 ? data
-                : throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                    $"the chart's data {data} holds '{held}', which the engine writes into the chart unescaped, leaving a file Excel cannot open; chart cells whose reference has no &, < or ]]>, such as those of a sheet with no & or < in its name");
+                : throw new KeyRefusal(null,
+                    $"the chart's data {data} holds '{held}', which the engine writes into the chart unescaped, leaving a file Excel cannot open; chart cells whose reference has no &, < or ]]>, such as those of a sheet with no & or < in its name",
+                    code: ErrorCode.FEATURE_UNSUPPORTED);
         },
         static data => data);
 
-    /// <summary>A whole number, or null where the engine holds none.</summary>
-    public static ValueKind<int?> OptionalInteger { get; } = Optional(ValueKinds.Integer);
+    /// <summary>A cell text rotation angle: 0 to 180 degrees, or 255 for vertical stacked letters.</summary>
+    public static ValueKind<int> TextRotation { get; } = new(
+        new JsonObject
+        {
+            ["type"] = "integer",
+            ["anyOf"] = new JsonArray(
+                new JsonObject { ["minimum"] = 0, ["maximum"] = 180 },
+                new JsonObject { ["enum"] = new JsonArray(255) }),
+        },
+        static written => ValueKinds.Integer.Decode(written) is var angle && (angle is >= 0 and <= 180 || angle == 255)
+            ? angle
+            : throw new FormatException($"{written.GetRawText()} is out of range (0 to 180, or 255 for vertical text)"),
+        static angle => angle);
 
-    /// <summary>A number, or null where the engine holds none.</summary>
-    public static ValueKind<double?> OptionalNumber { get; } = Optional(ValueKinds.Number);
+    /// <summary>A row height in points, above 0 and at most 409.5, or null for the default height.</summary>
+    public static ValueKind<double?> RowHeight { get; } = Optional(ValueKinds.BoundedNumber(min: 0, max: 409.5, exclusiveMin: true));
+
+    /// <summary>A column width in characters, above 0 and at most 255, or null for the default width.</summary>
+    public static ValueKind<double?> ColumnWidth { get; } = Optional(ValueKinds.BoundedNumber(min: 0, max: 255, exclusiveMin: true));
 
     private const string SheetNamePattern = @"^(?!')[^\[\]:*?/\\]{1,31}(?<!')$";
 
@@ -164,19 +208,25 @@ internal static partial class CellsForms
         int at = text.AsSpan().IndexOfAny(NotInXml);
         if (at >= 0)
         {
-            throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                $"the text holds U+{(int)text[at]:X4} at position {at}, which the engine cannot save: a workbook is XML, which has no control character but tab, line feed and carriage return, nor U+FFFE or U+FFFF");
+            throw new KeyRefusal(null,
+                $"the text holds U+{(int)text[at]:X4} at position {at}, which the engine cannot save: a workbook is XML, which has no control character but tab, line feed and carriage return, nor U+FFFE or U+FFFF",
+                code: ErrorCode.FEATURE_UNSUPPORTED);
         }
 
         // Excel reads _xHHHH_ in the text of a workbook as the character it encodes, and the engine does not escape it.
         return EscapeLikeRegex().Match(text) is { Success: true } escape
-            ? throw new CliError(ErrorCode.FEATURE_UNSUPPORTED,
-                $"the text holds {escape.Value} at position {escape.Index}, which the engine writes as it is and Excel reads as U+{escape.Value[2..6].ToUpperInvariant()}")
+            ? throw new KeyRefusal(null,
+                $"the text holds {escape.Value} at position {escape.Index}, which the engine writes as it is and Excel reads as U+{escape.Value[2..6].ToUpperInvariant()}",
+                code: ErrorCode.FEATURE_UNSUPPORTED)
             : text;
     }
 
     [GeneratedRegex("_x[0-9A-Fa-f]{4}_", RegexOptions.CultureInvariant)]
     private static partial Regex EscapeLikeRegex();
+
+    // The engine splits any &L, &C or &R (any case, even after another '&' as in "R&&C") into separate header/footer sections.
+    [GeneratedRegex("&[LCRlcr]", RegexOptions.CultureInvariant)]
+    private static partial Regex SectionMarkerRegex();
 
     private static bool IsExcelName(string name)
     {
@@ -220,19 +270,13 @@ internal static partial class CellsForms
         }
     }
 
-    private static ValueKind<V?> Optional<V>(ValueKind<V> kind) where V : struct => new(
-        new JsonObject { ["type"] = new JsonArray(kind.Schema["type"]!.DeepClone(), "null") },
-        written => written.ValueKind == JsonValueKind.Null ? null : kind.Decode(written),
-        value => value is { } present ? kind.Encode(present) : null);
-
-    /// <summary>A key form that also refuses what its pattern lets through, such as a column past XFD.</summary>
-    private static ValueKind<string> Checked(ValueKind<string> form, Action<string> check) => new(
-        form.Schema,
-        written =>
-        {
-            string key = form.Decode(written);
-            check(key);
-            return key;
-        },
-        static key => key);
+    public static ValueKind<V?> Optional<V>(ValueKind<V> kind) where V : struct
+    {
+        JsonObject schema = kind.Schema.DeepClone().AsObject();
+        schema["type"] = new JsonArray(schema["type"]!.DeepClone(), "null");
+        return new(
+            schema,
+            written => written.ValueKind == JsonValueKind.Null ? null : kind.Decode(written),
+            value => value is { } present ? kind.Encode(present) : null);
+    }
 }
