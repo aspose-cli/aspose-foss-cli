@@ -58,6 +58,17 @@ public sealed class Persistence(string product, string extension, Func<string[],
         .Where(row => row!["set"] is not null)
         .Select(row => $"{kind["name"]}.{row!["name"]}"))];
 
+    /// <summary>Every settable enumeration row with each of its members, as <c>(kind.row, member)</c>.</summary>
+    public IReadOnlyList<(string Row, string Member)> SettableEnumMembers => [.. Kinds.SelectMany(kind => kind["rows"]!.AsArray()
+        .Where(row => row!["set"] is not null)
+        .SelectMany(row => EnumMembers(row!).Select(member => ($"{kind["name"]}.{row!["name"]}", member))))];
+
+    /// <summary>Every enumeration argument of an add with each of its members, as <c>(add.arg, member)</c>.</summary>
+    public IReadOnlyList<(string Argument, string Member)> AddEnumMembers => ArgumentEnumMembers("adds");
+
+    /// <summary>Every enumeration argument of an action with each of its members, as <c>(action.arg, member)</c>.</summary>
+    public IReadOnlyList<(string Argument, string Member)> ActionEnumMembers => ArgumentEnumMembers("actions");
+
     /// <summary>Every add with its parent, every kind's delete and move, and every action: <c>add page in document</c>, <c>do encrypt</c>.</summary>
     public IReadOnlyList<string> Named => [
         .. ops.Value["adds"]!.AsArray().Select(add => $"add {add!["name"]} in {add["in"]}"),
@@ -66,6 +77,14 @@ public sealed class Persistence(string product, string extension, Func<string[],
         .. ops.Value["actions"]!.AsArray().Select(action => $"do {action!["name"]}")];
 
     private IEnumerable<JsonObject> Kinds => ops.Value["kinds"]!.AsArray().Select(kind => kind!.AsObject());
+
+    private IReadOnlyList<(string Argument, string Member)> ArgumentEnumMembers(string section) => [.. ops.Value[section]!.AsArray()
+        .SelectMany(op => (op!["args"] as JsonArray ?? [])
+            .SelectMany(arg => EnumMembers(arg!).Select(member => ($"{op["name"]}.{arg!["name"]}", member))))
+        .Distinct()];
+
+    private static string[] EnumMembers(JsonNode declared) =>
+        declared["value"]?["enum"] is JsonArray members ? Expect.Strings(members) : [];
 
     /// <summary>Fails, naming each, for a declaration without a case and a case for what is not declared.</summary>
     public void AssertCovered(IEnumerable<SetCase> cases, IEnumerable<string> named)

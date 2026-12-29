@@ -14,8 +14,18 @@ public class SkillTests
     /// <summary>The installed files by name.</summary>
     private static Dictionary<string, string> Files => Installed.Value;
 
+    private static string[] LinkedPages => [.. Links(Files[Index]).Distinct()];
+
     /// <summary>The product pages the index links: one for each product, named by its id.</summary>
-    public static TheoryData<string> Pages => [.. Links(Files[Index]).Distinct()];
+    public static TheoryData<string> Pages => [.. LinkedPages];
+
+    [Fact]
+    public void Every_product_in_schema_has_a_linked_skill_page()
+    {
+        string[] expected = [.. SchemaProducts().Select(product => $"{product["id"]}.md")];
+
+        Assert.Equal(expected.Order(StringComparer.Ordinal), LinkedPages.Order(StringComparer.Ordinal));
+    }
 
     [Theory]
     [MemberData(nameof(Pages))]
@@ -79,22 +89,63 @@ public class SkillTests
     }
 
     [Fact]
-    public void Every_option_the_skill_names_in_code_is_an_option_of_some_command()
+    public void Every_option_the_skill_names_in_code_is_an_option_in_its_scope()
     {
-        JsonArray products = RealCli.Run("schema").Result["products"]!.AsArray();
-        IEnumerable<string[]> commands = products.SelectMany(product =>
-            product!["commands"]!.AsArray().Select(command => new[] { (string)product["id"]!, (string)command!["name"]! }));
-        string[] options = ["--help", "--version", .. commands.Append(["skill", "install"]).SelectMany(Options)];
+        string[] global = ["--help", "--version"];
+        Dictionary<(string Product, string Command), HashSet<string>> byCommand = [];
+        Dictionary<string, HashSet<string>> byProduct = [];
+        foreach (JsonObject product in SchemaProducts())
+        {
+            string id = (string)product["id"]!;
+            HashSet<string> productOptions = [.. global];
+            foreach (JsonNode? command in product["commands"]!.AsArray())
+            {
+                string name = (string)command!["name"]!;
+                HashSet<string> commandOptions = [.. global, .. Options([id, name])];
+                byCommand[(id, name)] = commandOptions;
+                productOptions.UnionWith(commandOptions);
+            }
 
-        string[] named = [.. Files.Values
-            .SelectMany(text => Regex.Matches(text, "```.*?```|`[^`\n]+`", RegexOptions.Singleline))
-            .SelectMany(code => Regex.Matches(code.Value, @"(?<![\w-])--[a-z][a-z-]*"))
-            .Select(option => option.Value)
-            .Distinct()];
+            byProduct[id] = productOptions;
+        }
 
-        Assert.NotEmpty(named);
-        Assert.Empty(named.Except(options));
+        HashSet<string> allOptions = [.. global, .. Options(["skill", "install"]), .. byProduct.Values.SelectMany(options => options)];
+
+        List<string> checkedOptions = [];
+        List<string> violations = [];
+        foreach ((string file, string text) in Files)
+        {
+            HashSet<string> scope = file == Index ? allOptions : byProduct[Path.GetFileNameWithoutExtension(file)];
+            foreach (Match code in Regex.Matches(text, "```.*?```|`[^`\n]+`", RegexOptions.Singleline))
+            {
+                foreach (string line in code.Value.Split('\n'))
+                {
+                    HashSet<string> lineScope = scope;
+                    if (file != Index
+                        && Regex.Match(line, @"^\s*aspose-foss\s+(?<product>[a-z]+)\s+(?<command>[a-z-]+)(?:\s|$)") is { Success: true } invocation
+                        && byCommand.TryGetValue((invocation.Groups["product"].Value, invocation.Groups["command"].Value), out HashSet<string>? explicitCommand))
+                    {
+                        lineScope = explicitCommand;
+                    }
+
+                    foreach (Match option in Regex.Matches(line, @"(?<![\w-])--[a-z][a-z-]*"))
+                    {
+                        checkedOptions.Add(option.Value);
+                        if (!lineScope.Contains(option.Value))
+                        {
+                            violations.Add($"{file}: {option.Value}");
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.NotEmpty(checkedOptions);
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations.Distinct()));
     }
+
+    private static IEnumerable<JsonObject> SchemaProducts() =>
+        RealCli.Run("schema").Result["products"]!.AsArray().Select(product => product!.AsObject());
 
     private static Dictionary<string, string> Install()
     {
