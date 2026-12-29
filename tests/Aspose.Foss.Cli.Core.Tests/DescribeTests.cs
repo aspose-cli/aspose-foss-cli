@@ -147,4 +147,42 @@ public class DescribeTests
 
         Assert.Equal(Canon(expected)!.ToJsonString(), Canon(actual)!.ToJsonString());
     }
+
+    [Fact]
+    public void A_kind_is_listed_only_when_reachable_from_root_through_listed_placements()
+    {
+        ObjectKind<ToyDoc> document = new("document", "The root.");
+        ObjectKind<Page> page = new("page", "Listed under root.");
+        ObjectKind<Grid> grid = new("grid", "Unlisted parent under root.");
+        ObjectKind<Cell> cell = new("cell", "Listed under unlisted parent.");
+
+        DocumentTable<ToyDoc> table = new(document);
+        table.Place(document, page, new Locator<ToyDoc, Page>(
+            "page",
+            [ValueKinds.Key("ordinal", "^[1-9][0-9]*$")],
+            (d, p) => [(d.Pages.IndexOf(p) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)],
+            (d, key) => [])
+        {
+            List = d => d.Pages,
+        });
+        table.Place(document, grid, new Locator<ToyDoc, Grid>("grid", [], (d, g) => [], (d, key) => []));
+        table.Place(grid, cell, new Locator<Grid, Cell>(
+            "cell",
+            [ValueKinds.Key("ref", "^[A-Z][1-9][0-9]*$")],
+            (g, c) => ["A1"],
+            (g, key) => [])
+        {
+            List = g => g.Cells.Values,
+        });
+
+        JsonObject actual = Table.Describe(table);
+        JsonObject KindOf(string name) => actual["kinds"]!.AsArray()
+            .Select(entry => entry!.AsObject())
+            .Single(entry => (string?)entry["name"] == name);
+
+        Assert.True((bool?)KindOf("document")["listed"]);
+        Assert.True((bool?)KindOf("page")["listed"]);
+        Assert.False(KindOf("grid").ContainsKey("listed"));
+        Assert.False(KindOf("cell").ContainsKey("listed"));
+    }
 }

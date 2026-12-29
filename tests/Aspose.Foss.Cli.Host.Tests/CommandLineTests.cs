@@ -176,6 +176,22 @@ public class CommandLineTests
         Expect.Failure(Toy.Run("toy", "bind", "--spec", "{\"a\":"), "OPTION_INVALID", 2);
     }
 
+    [Fact]
+    public void Inline_json_with_leading_whitespace_and_newline_binds_as_inline_json()
+    {
+        JsonObject result = Expect.Success(Toy.Run("toy", "bind", "--spec", " \n  {\"k\": 1}"));
+
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"k": 1}"""), result["spec"]), result.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData("""{"\uD800": []}""")]
+    [InlineData("""{"ops": [{"text": "bad\uD800char"}]}""")]
+    public void Json_with_a_lone_surrogate_in_a_key_or_nested_string_is_OPTION_INVALID(string spec)
+    {
+        Expect.Failure(Toy.Run("toy", "bind", "--spec", spec), "OPTION_INVALID", 2);
+    }
+
     [Theory]
     [InlineData("take")]
     [InlineData("admit")]
@@ -338,5 +354,86 @@ public class CommandLineTests
         Assert.Equal(0, run.ExitCode);
         Assert.Equal(RealCli.DeclaredVersion, version);
         Assert.Equal(RealCli.DeclaredVersion, run.Stdout.TrimEnd('\r', '\n'));
+    }
+
+    [Theory]
+    [InlineData("[suggest:4]", new[] { "[suggest:4]", "toy", "bind" })]
+    [InlineData("[suggest:4]", new[] { "[suggest:4]", "--version" })]
+    [InlineData("[parse]", new[] { "[parse]", "toy", "bind" })]
+    [InlineData("[bogus]", new[] { "[bogus]", "schema" })]
+    public void Leading_directives_are_refused_as_json_USAGE_ERROR(string directive, string[] args)
+    {
+        CliRun run = Toy.Run(args);
+
+        JsonObject error = Expect.Failure(run, "USAGE_ERROR", 2);
+        Assert.Empty(run.Stdout);
+        Assert.Equal(directive, (string?)error["details"]!["requested"]);
+        Assert.Empty(error["details"]!["available"]!.AsArray());
+    }
+
+    [Fact]
+    public void A_bracketed_positional_argument_is_not_treated_as_a_directive()
+    {
+        using var workspace = new Workspace();
+
+        Expect.Failure(Toy.RunIn(workspace.Root, "toy", "take", "[bracketed].txt"), "FILE_NOT_FOUND", 3);
+    }
+
+    [Theory]
+    [InlineData("/h")]
+    [InlineData("/?")]
+    public void Slash_help_aliases_are_treated_as_file_paths_not_help(string path)
+    {
+        Expect.Failure(Toy.Run("toy", "take", path), "FILE_NOT_FOUND", 3);
+    }
+
+    [Theory]
+    [InlineData("toy bind --loud false")]
+    [InlineData("toy bind --loud=false")]
+    [InlineData("--version --nope")]
+    public void Undeclared_flag_values_and_extra_options_with_version_are_USAGE_ERROR(string line)
+    {
+        Expect.Failure(Toy.Run(line.Split(' ')), "USAGE_ERROR", 2);
+    }
+
+    [Fact]
+    public void Overwrite_flag_with_a_value_is_USAGE_ERROR_on_file_and_directory_commands()
+    {
+        using var workspace = new Workspace();
+        string input = workspace.Write("in.txt", "a");
+
+        Expect.Failure(Toy.Run("toy", "write", "--out", workspace.PathOf("out.txt"), "--overwrite=false"), "USAGE_ERROR", 2);
+        Expect.Failure(Toy.Run("toy", "render", "--out-dir", workspace.PathOf("pages"), "--overwrite=false"), "USAGE_ERROR", 2);
+        Expect.Failure(Toy.Run("toy", "convert", input, "--to", "pages", "--out-dir", workspace.PathOf("conv"), "--overwrite=false"), "USAGE_ERROR", 2);
+    }
+
+    [Fact]
+    public void A_json_option_refuses_http_and_file_uris_as_OPTION_INVALID()
+    {
+        using var listener = new LoopbackListener();
+        using var workspace = new Workspace();
+        string existing = workspace.Write("ops.json", "{}");
+
+        Expect.Failure(Toy.Run("toy", "bind", "--spec", listener.Url + "ops.json"), "OPTION_INVALID", 2);
+        Assert.Equal(0, listener.Connections);
+        Expect.Failure(Toy.Run("toy", "bind", "--spec", new Uri(existing).AbsoluteUri), "OPTION_INVALID", 2);
+    }
+
+    [Fact]
+    public void A_json_option_pointing_to_a_directory_or_locked_file_is_FILE_ACCESS_DENIED()
+    {
+        using var workspace = new Workspace();
+        string directory = Directory.CreateDirectory(workspace.PathOf("ops-dir")).FullName;
+        string locked = workspace.Write("locked.json", "{}");
+
+        Expect.Failure(Toy.Run("toy", "bind", "--spec", directory), "FILE_ACCESS_DENIED", 3);
+
+        CliRun run;
+        using (new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            run = Toy.Run("toy", "bind", "--spec", locked);
+        }
+
+        Expect.Failure(run, "FILE_ACCESS_DENIED", 3);
     }
 }

@@ -48,13 +48,16 @@ public class ReaderAcceptanceTests
         static _ => throw new FormatException("read-only"),
         static items => new JsonArray([.. items.Select(static item => JsonValue.Create(item))]));
 
-    private static (DocumentTable<BranchDoc> Table, ListCounts Counts, BranchDoc Doc) BuildBranchTable()
+    private static (DocumentTable<BranchDoc> Table, ListCounts Counts, BranchDoc Doc) BuildBranchTable(bool alphaSearchable = false)
     {
         var counts = new ListCounts();
 
         ObjectKind<BranchDoc> root = new("root", "The root.");
         ObjectKind<Alpha> alpha = new("alpha", "An alpha branch item.");
-        alpha.Add(new Row<Alpha, string>("name", "The name.", ValueKinds.Text, item => item.Name));
+        alpha.Add(new Row<Alpha, string>("name", "The name.", ValueKinds.Text, item => item.Name)
+        {
+            Searchable = alphaSearchable,
+        });
         ObjectKind<Gamma> gamma = new("gamma", "A gamma leaf item.");
         gamma.Add(new Row<Gamma, string>("name", "The name.", ValueKinds.Text, item => item.Name));
         ObjectKind<Beta> beta = new("beta", "A beta branch item.");
@@ -355,5 +358,49 @@ public class ReaderAcceptanceTests
         Assert.Equal([("item/2", "values", "hit", (int?)null), ("item/2", "values", "hit", (int?)null)],
             second.Items.Select(hit => (hit.At, hit.Row, hit.Text, hit.Offset)));
         Assert.Null(second.Next);
+    }
+
+    [Fact]
+    public void Search_prunes_non_searchable_sibling_and_leaf_branches_and_never_sets_next_to_a_non_searchable_leaf()
+    {
+        (DocumentTable<BranchDoc> table, ListCounts counts, _) = BuildBranchTable(alphaSearchable: true);
+        BranchDoc doc = new()
+        {
+            Alphas =
+            [
+                new Alpha { Name = "hit-1", Gammas = [new Gamma { Name = "hit-g1" }] },
+                new Alpha { Name = "hit-2", Gammas = [new Gamma { Name = "hit-g2" }] },
+            ],
+            Betas = [new Beta { Name = "hit-b1" }],
+        };
+
+        Window<Hit> first = Table.Search(table, doc, null, new Query("hit", false, false), null, 1);
+
+        Assert.Equal(["alpha/1"], first.Items.Select(hit => hit.At));
+        Assert.Equal("alpha/2", first.Next);
+        Assert.Equal(1, counts.Alpha);
+        Assert.Equal(0, counts.Gamma);
+        Assert.Equal(0, counts.Beta);
+
+        Window<Hit> second = Table.Search(table, doc, null, new Query("hit", false, false), first.Next, 1);
+
+        Assert.Equal(["alpha/2"], second.Items.Select(hit => hit.At));
+        Assert.Null(second.Next);
+        Assert.Equal(0, counts.Gamma);
+        Assert.Equal(0, counts.Beta);
+    }
+
+    [Fact]
+    public void Search_with_no_searchable_kinds_returns_empty_without_listing_any_branch()
+    {
+        (DocumentTable<BranchDoc> table, ListCounts counts, BranchDoc doc) = BuildBranchTable(alphaSearchable: false);
+
+        Window<Hit> window = Table.Search(table, doc, null, new Query("a", false, false), null, 50);
+
+        Assert.Empty(window.Items);
+        Assert.Null(window.Next);
+        Assert.Equal(0, counts.Alpha);
+        Assert.Equal(0, counts.Gamma);
+        Assert.Equal(0, counts.Beta);
     }
 }

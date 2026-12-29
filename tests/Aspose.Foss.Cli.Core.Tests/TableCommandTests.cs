@@ -400,4 +400,61 @@ public sealed class TableCommandTests : IDisposable
         Assert.True(engine.Leases.Count >= 2);
         Assert.All(engine.Leases, l => Assert.True(l.Disposed));
     }
+
+    [Fact]
+    public void A_second_document_admits_its_path_before_reading_its_password_variable()
+    {
+        string missing = Path.Combine(dir, "missing.toy");
+
+        CliError error = EditRefused($$"""
+            {"ops": [{"do": "append", "args": {"source": "{{Json.PathIn(missing)}}", "sourcePassword": "MISSING_PW"} }]}
+            """);
+
+        Assert.Equal(ErrorCode.FILE_NOT_FOUND, error.Code);
+        Assert.Equal([Json.PathIn(missing)], inputs.Admitted);
+        Assert.Empty(inputs.SecretsRead);
+    }
+
+    [Fact]
+    public void Edit_disposes_bound_leases_before_reopening_the_saved_file_for_read_back()
+    {
+        string source = Path.Combine(dir, "other.toy");
+        ToyFile.Write(source, new ToyDoc { Pages = [new Page { Width = 9, Text = "appended" }] });
+
+        ToyDoc? sourceDoc = null;
+        bool? sourceDisposedAtReadBack = null;
+        List<OpenRequest> opens = [];
+        DocumentAccess<ToyDoc> inner = engine.Access();
+        DocumentAccess<ToyDoc> access = new(
+            inner.Table,
+            inner.Formats,
+            inner.Passwords,
+            request =>
+            {
+                opens.Add(request);
+                if (request.Path == Path.Combine(Stage, "out.toy"))
+                {
+                    sourceDisposedAtReadBack = sourceDoc?.Disposed;
+                }
+
+                Lease<ToyDoc> lease = inner.Open(request);
+                if (request.Path == source)
+                {
+                    sourceDoc = lease.Document;
+                }
+
+                return lease;
+            },
+            inner.Create,
+            inner.Save);
+
+        Run(TableCommands.Edit(access),
+            new() { ["file"] = Input, ["ops"] = Json.Parse($$"""{"ops": [{"do": "append", "args": {"source": "{{Json.PathIn(source)}}"} }]}""") },
+            "out.toy");
+
+        Assert.True(sourceDisposedAtReadBack);
+        Assert.True(opens.Single(o => o.Path == Input).ForWrite);
+        Assert.False(opens.Single(o => o.Path == source).ForWrite);
+        Assert.False(opens.Single(o => o.Path == Path.Combine(Stage, "out.toy")).ForWrite);
+    }
 }

@@ -104,11 +104,64 @@ public class SchemaTests
     [InlineData("bind", "none")]
     [InlineData("write", "file")]
     [InlineData("render", "directory")]
+    [InlineData("convert", "fileOrDirectory")]
     public void A_commands_document_states_what_it_writes(string command, string output)
     {
         JsonObject document = Expect.Success(Toy.Run("schema", "toy/" + command));
 
         Assert.Equal(output, (string?)document["output"]);
+    }
+
+    [Fact]
+    public void A_commands_document_omits_output_options_when_it_writes_nothing()
+    {
+        JsonObject document = Expect.Success(Toy.Run("schema", "toy/bind"));
+
+        Assert.False(document.ContainsKey("outputOptions"));
+    }
+
+    [Theory]
+    [InlineData("write", "--out:text:true,--overwrite:flag:false")]
+    [InlineData("render", "--out-dir:text:true")]
+    [InlineData("convert", "--out:text:false,--overwrite:flag:false,--out-dir:text:false")]
+    public void A_commands_document_describes_its_output_options_separately_from_parameters(string command, string expected)
+    {
+        JsonObject document = Expect.Success(Toy.Run("schema", "toy/" + command));
+
+        (string Option, string Kind, bool Required)[] expectedOptions = [.. expected.Split(',').Select(entry =>
+        {
+            string[] parts = entry.Split(':');
+            return (parts[0], parts[1], bool.Parse(parts[2]));
+        })];
+        JsonObject[] actualOptions = [.. document["outputOptions"]!.AsArray().Select(entry => entry!.AsObject())];
+        Assert.Equal(expectedOptions.Length, actualOptions.Length);
+        for (int i = 0; i < expectedOptions.Length; i++)
+        {
+            Assert.Equal(expectedOptions[i].Option, (string?)actualOptions[i]["option"]);
+            Assert.Equal(expectedOptions[i].Kind, (string?)actualOptions[i]["kind"]);
+            Assert.Equal(expectedOptions[i].Required, actualOptions[i].ContainsKey("required"));
+            if (expectedOptions[i].Required)
+            {
+                Assert.True((bool)actualOptions[i]["required"]!);
+            }
+        }
+
+        string[] parameterOptions = [.. document["parameters"]!.AsArray().Select(parameter => (string)parameter!["option"]!)];
+        Assert.DoesNotContain("--out", parameterOptions);
+        Assert.DoesNotContain("--overwrite", parameterOptions);
+        Assert.DoesNotContain("--out-dir", parameterOptions);
+    }
+
+    [Fact]
+    public void A_commands_document_declares_writes_only_when_the_command_declares_written_formats()
+    {
+        JsonObject pack = Expect.Success(Toy.Run("schema", "toy/pack"));
+        JsonNode expected = JsonNode.Parse("""[{"id": "csv", "extensions": [".csv"]}]""")!;
+        Assert.True(JsonNode.DeepEquals(expected, pack["writes"]), pack.ToJsonString());
+
+        Assert.False(Expect.Success(Toy.Run("schema", "toy/bind")).ContainsKey("writes"));
+        Assert.False(Expect.Success(Toy.Run("schema", "toy/write")).ContainsKey("writes"));
+        Assert.False(Expect.Success(Toy.Run("schema", "toy/convert")).ContainsKey("writes"));
     }
 
     [Fact]
