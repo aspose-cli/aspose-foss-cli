@@ -52,9 +52,9 @@ public class ShapeTests
     }
 
     /// <summary>The geometries <c>add autoShape</c> declares.</summary>
-    private static string[] Geometries => Expect.Strings(Expect.Success(Slides.Run("schema", "slides/ops"))["adds"]!.AsArray()
-        .Single(add => (string?)add!["name"] == "autoShape")!["args"]!.AsArray()
-        .Single(arg => (string?)arg!["name"] == "shapeType")!["value"]!["enum"]);
+    private static string[] Geometries => [.. PersistenceTests.Table.AddEnumMembers
+        .Where(item => item.Argument == "autoShape.shapeType")
+        .Select(item => item.Member)];
 
     public static TheoryData<string> DeclaredGeometries => [.. Geometries];
 
@@ -173,5 +173,50 @@ public class ShapeTests
         using Presentation saved = Deck.Open(output);
         Assert.Equal(order, Deck.Shapes(saved.Slides[0]).Select(shape => shape.Name));
         Assert.Equal(ids, new[] { "A", "B", "C" }.Select(name => Deck.IdOf(saved, 0, name)));
+    }
+
+    [Theory]
+    [InlineData("x", "1e39")]
+    [InlineData("width", "-1")]
+    [InlineData("line.width", "-5")]
+    public void Out_of_bounds_shape_numeric_properties_are_refused_and_write_nothing(string property, string value)
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
+        string title = Deck.At(deck, 0, "Title");
+
+        Slides.Refused(deck, workspace.PathOf("out.pptx"), $$$"""
+            {"ops": [{"set": "{{{title}}}", "props": {"{{{property}}}": {{{value}}}}}]}
+            """, "OPS_INVALID", 4);
+    }
+
+    [Fact]
+    public void Setting_float_backed_properties_within_sub_ulp_of_their_current_value_succeeds_and_reads_back_normalized()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.Build(workspace.PathOf("deck.pptx"), presentation =>
+        {
+            ISlide slide = Deck.AddSlide(presentation, "First");
+            IAutoShape shape = slide.Shapes!.AddAutoShape(ShapeType.Rectangle, 100, 36, 200, 50);
+            shape.Name = "Box";
+            shape.AddTextFrame("Hello");
+            shape.TextFrame!.Paragraphs[0].Portions[0].PortionFormat!.FontHeight = 18;
+        });
+        string output = workspace.PathOf("out.pptx");
+        string box = Deck.At(deck, 0, "Box");
+
+        JsonObject result = Slides.Edit(deck, output, $$$"""
+            {"ops": [
+              {"set": "{{{box}}}", "props": {"x": 100.0000001}},
+              {"set": "{{{box}}}/paragraph/1/run/1", "props": {"fontHeight": 18.0000001}}
+            ]}
+            """);
+
+        Assert.Equal(100, (double)Slides.Now(result, 0)["x"]!);
+        Assert.Equal(18, (double)Slides.Now(result, 1)["fontHeight"]!);
+        using Presentation saved = Deck.Open(output);
+        IAutoShape savedBox = Assert.IsAssignableFrom<IAutoShape>(Deck.Named(saved.Slides[0], "Box"));
+        Assert.Equal(100f, savedBox.X);
+        Assert.Equal(18f, savedBox.TextFrame!.Paragraphs[0].Portions[0].PortionFormat!.FontHeight);
     }
 }

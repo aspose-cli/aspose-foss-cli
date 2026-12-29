@@ -6,7 +6,13 @@ namespace Aspose.Foss.Cli.Slides.Tests;
 // Every success satisfies the result schema its command publishes.
 public class ResultSchemaTests
 {
-    public static TheoryData<string> Commands => ["read", "search", "create", "edit", "extract", "convert"];
+    private static readonly string[] CommandNames = ["read", "search", "create", "edit", "extract", "convert"];
+
+    public static TheoryData<string> Commands => [.. CommandNames];
+
+    [Fact]
+    public void Every_declared_command_is_covered() =>
+        PublishedSchema.AssertAllCommandsCovered(Slides.Run, "slides", CommandNames);
 
     [Theory]
     [MemberData(nameof(Commands))]
@@ -31,5 +37,14 @@ public class ResultSchemaTests
         JsonObject result = Expect.Success(Slides.Run(args));
 
         PublishedSchema.AssertResultSatisfies(Slides.Run, "slides/" + command, result);
+        if (command is "read" or "create" or "edit")
+        {
+            PublishedSchema.AssertPropsSatisfyOps(Slides.Run, "slides", result);
+        }
+
+        if (command == "read")
+        {
+            PublishedSchema.AssertPropsSatisfyOps(Slides.Run, "slides", Expect.Success(Slides.Run("slides", "read", deck, "--limit", "500")));
+        }
     }
 }

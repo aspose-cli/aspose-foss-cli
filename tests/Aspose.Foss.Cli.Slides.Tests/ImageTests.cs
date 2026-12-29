@@ -102,6 +102,25 @@ public class ImageTests
         Assert.False(Directory.Exists(workspace.PathOf("images")));
     }
 
+    [Fact]
+    public void Adding_a_picture_frame_with_non_image_bytes_returns_file_corrupt_and_writes_nothing()
+    {
+        using var workspace = new Workspace();
+        string deck = Deck.MakeStandard(workspace.PathOf("deck.pptx"));
+        string fake = Write(workspace, "fake.png", "not actually a png"u8.ToArray());
+        string ops = new JsonObject
+        {
+            ["ops"] = new JsonArray(new JsonObject
+            {
+                ["add"] = "pictureFrame",
+                ["in"] = "slide/3",
+                ["args"] = new JsonObject { ["image"] = fake, ["x"] = 10, ["y"] = 20, ["width"] = 50, ["height"] = 40 },
+            }),
+        }.ToJsonString();
+
+        Slides.Refused(deck, workspace.PathOf("out.pptx"), ops, "FILE_CORRUPT", 3);
+    }
+
     /// <summary>
     /// One slide with a picture frame of each source in reverse order, so that the frames' order is not
     /// the pictures', and a video part that sorts before every picture in ppt/media.

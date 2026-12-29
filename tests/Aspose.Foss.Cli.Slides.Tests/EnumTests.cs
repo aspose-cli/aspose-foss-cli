@@ -7,10 +7,7 @@ namespace Aspose.Foss.Cli.Slides.Tests;
 // schema slides/ops is set on the object of its persistence case, and the saved presentation holds that member.
 public class EnumTests
 {
-    public static TheoryData<string, string> RowMembers => [.. Expect.Success(Slides.Run("schema", "slides/ops"))["kinds"]!.AsArray()
-        .SelectMany(kind => kind!["rows"]!.AsArray()
-            .Where(row => row!["set"] is not null && row["value"]?["enum"] is JsonArray)
-            .SelectMany(row => Expect.Strings(row!["value"]!["enum"]).Select(member => ($"{kind!["name"]}.{row!["name"]}", member))))];
+    public static TheoryData<string, string> RowMembers => [.. PersistenceTests.Table.SettableEnumMembers];
 
     [Theory]
     [MemberData(nameof(RowMembers))]
@@ -22,5 +19,12 @@ public class EnumTests
             : [new JsonObject { ["set"] = item.At, ["props"] = new JsonObject { [row[(row.IndexOf('.') + 1)..]] = item.Value.DeepClone() } }.ToJsonString()];
 
         PersistenceTests.Table.Check(item with { Value = member, Prepare = [.. item.Prepare, .. first] });
+    }
+
+    [Fact]
+    public void Every_declared_add_and_action_enum_argument_is_covered()
+    {
+        Assert.Equal(["autoShape.shapeType"], PersistenceTests.Table.AddEnumMembers.Select(item => item.Argument).Distinct());
+        Assert.Empty(PersistenceTests.Table.ActionEnumMembers);
     }
 }
